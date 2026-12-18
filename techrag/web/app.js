@@ -36,7 +36,7 @@ const I18N = {
     tTools: "— bunun {0} araç çağrısı", tVerify: "Doğrulama (bağımsız denetçi)", tRegenerate: "Hatalı ifadeleri düzeltme",
     tLocate: "Kanıt konumu", tTotal: "Toplam", tCalls: "Model çağrıları",
     cStage_plan: "planlayıcı", cStage_answer: "cevap", cStage_judge: "denetçi", cStage_regenerate: "düzeltme", cStage_figure: "görsel model", cStage_tools: "araçlar", cStage_other: "diğer",
-    cLine: "{0}: {1} çağrı, {2} — {3} token{4}{5}{6}", cTotal: "Toplam: {0} token (düşünme dahil)", cThink: " (düşünme {0})", cSpeed: ", {0} token/sn", cFirst: ", ilk token en geç {0}",
+    cLine: "{0}: {1} çağrı, {2} — {3} token{4}{7}{5}{6}", cPrompt: ", istem {0} token", cCached: " (önbellekten: {0})", cTotal: "Toplam: {0} token (düşünme dahil)", cThink: " (düşünme {0})", cSpeed: ", {0} token/sn", cFirst: ", ilk token en geç {0}",
     notifySetting: "Pencere küçültülmüş, gizli veya arkadayken cevap hazır olunca Windows bildirimi göster",
     advToolRounds: "En fazla araç turu (her tur ayrı bir model çağrısı; az tur daha hızlı)",
     vSupported: "✓ Cevaptaki {0} ifadenin tamamı kaynaklarla doğrulandı (sayı/atıf kontrolü ve bağımsız denetçi).",
@@ -393,7 +393,7 @@ const I18N = {
     tTools: "— of which {0} tool calls", tVerify: "Verification (independent judge)", tRegenerate: "Correcting failed statements",
     tLocate: "Evidence location", tTotal: "Total", tCalls: "Model calls",
     cStage_plan: "planner", cStage_answer: "answer", cStage_judge: "judge", cStage_regenerate: "correction", cStage_figure: "vision model", cStage_tools: "tools", cStage_other: "other",
-    cLine: "{0}: {1} calls, {2} — {3} tokens{4}{5}{6}", cTotal: "Total: {0} tokens (thinking included)", cThink: " (thinking {0})", cSpeed: ", {0} tokens/s", cFirst: ", first token at most {0}",
+    cLine: "{0}: {1} calls, {2} — {3} tokens{4}{7}{5}{6}", cPrompt: ", prompt {0} tokens", cCached: " ({0} from cache)", cTotal: "Total: {0} tokens (thinking included)", cThink: " (thinking {0})", cSpeed: ", {0} tokens/s", cFirst: ", first token at most {0}",
     notifySetting: "Show a Windows notification when an answer is ready while the window is minimized, hidden or behind",
     advToolRounds: "Maximum tool rounds (each round is a separate model call; fewer rounds are faster)",
     vSupported: "✓ All {0} statements of the answer were verified against the sources (number/citation check and independent judge).",
@@ -1659,10 +1659,14 @@ function timingDetailHtml(ev) {
   const lines = Object.keys(calls).sort((a, b) => order.indexOf(a) - order.indexOf(b)).map((k) => {
     const c = calls[k];
     const approx = c.estimated ? "≈" : "";
+    // The prompt the server read, and how much of it came from its prefix cache (only when the server reports it:
+    // vLLM --enable-prompt-tokens-details).
+    const prompt = c.prompt_tokens ? t("cPrompt", fmtInt(c.prompt_tokens))
+      + (c.cached_tokens ? t("cCached", fmtInt(c.cached_tokens)) : "") : "";
     return t("cLine", t("cStage_" + k) || k, c.calls, fmtDuration(c.seconds), approx + fmtInt(c.completion_tokens),
       c.reasoning_tokens ? t("cThink", approx + fmtInt(c.reasoning_tokens)) : "",
       c.tokens_per_second ? t("cSpeed", c.tokens_per_second) : "",
-      c.first_token_max ? t("cFirst", fmtDuration(c.first_token_max)) : "");
+      c.first_token_max ? t("cFirst", fmtDuration(c.first_token_max)) : "", prompt);
   });
   if (lines.length) {
     // the question's total: the same number the usage log records for it

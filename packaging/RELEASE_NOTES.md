@@ -1,6 +1,16 @@
 
 ## STU Plus — Windows masaüstü uygulaması
 
+### 0.1.2 — önek önbelleği görünür
+- Cevabın altındaki **"Süre"** dökümü her aşama için sunucunun okuduğu istem token'larını ve bunun önek
+  önbelleğinden gelen kısmını da gösterir: "Cevap: 3 çağrı, … — 1.234 token, istem 31.000 token (önbellekten:
+  28.500), …". "Önbellekten" yalnızca model sunucusu bunu bildirince görünür.
+- `deploy/vllm-serve-example.sh`: sohbet modeline `--enable-prefix-caching --enable-prompt-tokens-details`.
+  Uygulamanın istemleri önbelleğe uygun dizilidir (sabit talimatlar ve araç tanımları başta; bir sorunun araç
+  turları ve düzeltme adımı aynı mesajları uzatır), bu yüzden kodda değişiklik gerekmedi.
+- Doğrulanan: tarayıcıda Süre dökümü (önbellek bildiren ve bildirmeyen sunucu, Türkçe/İngilizce). Gerçek bir vLLM
+  sunucusuyla denenmedi.
+
 ### 0.1.1 — vurgu çıkmayan atıflarda nedeni
 - PDF'te vurgu çıkmadığında şeritteki **"⚠ Konum eşleştirilemedi"** ve **"Konum belirsiz"** etiketinin açıklaması
   (üzerine gelince) artık hangi adımın tutmadığını da söyler:

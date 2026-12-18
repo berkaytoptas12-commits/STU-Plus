@@ -91,7 +91,9 @@ değilse veya netleştirici soru soruluyorsa cevap modeli hiç çağrılmaz.
 **Süre nereye gidiyor:** her cevabın altındaki **"Süre: …"** düğmesi dökümü açar: soru çözümleme, arama,
 şekil sayfaları, cevap yazma (kaç model çağrısı, düşünme açık mı, araç çağrılarının payı), doğrulama, hatalı
 ifadeleri düzeltme, kanıt konumu; ayrıca her aşamanın model çağrıları (sayı, süre, üretilen token, bunun
-düşünme kısmı, token/sn, ilk token'a kadar en uzun bekleme). Sunucu token sayısını bildirmiyorsa sayılar metin
+düşünme kısmı, sunucunun okuduğu istem token'ları ve bunun önbellekten gelen kısmı, token/sn, ilk token'a kadar en
+uzun bekleme). "Önbellekten" yalnızca sunucu bunu bildirince görünür (vLLM `--enable-prompt-tokens-details`; bkz.
+2.2). Sunucu token sayısını bildirmiyorsa sayılar metin
 uzunluğundan tahmin edilir (≈). Aynı döküm günlüğe de yazılır. Tipik olarak sürenin büyük kısmı cevap modelinin
 ürettiği token'lardır: düşünme açıkken her araç turu ayrı ayrı düşünür. Hızlandırmak için (doğrulama
 gevşetilmeden): Ayarlar → Düşünme `auto`/`off`, Gelişmiş → en fazla araç turu (varsayılan 4), sunucuda vLLM önek
@@ -128,6 +130,12 @@ Bir kütüphaneyi güncellemek için o satır bilerek değiştirilir; testler ve
 * Sohbet modeli: `--enable-auto-tool-choice --tool-call-parser hermes` (araçlar için) ve
   `--reasoning-parser qwen3` (düşünme metni cevaba karışmasın). Görsel giriş için `--limit-mm-per-prompt`.
   Modelinizin kartında önerilen parser adlarını kullanın.
+* Önek önbelleği: `--enable-prefix-caching` (yeni vLLM sürümlerinde zaten açık) istemin daha önce hesaplanmış
+  başını yeniden kullanır. Uygulamanın istemleri buna göre dizilidir: her istek sabit talimatlar ve araç
+  tanımlarıyla başlar; bir sorunun araç turları ve düzeltme adımı aynı mesajları uzatır, kaynaklar her turda
+  yeniden hesaplanmaz. `--enable-prompt-tokens-details` önbellekten gelen kısmı bildirir; cevabın altındaki
+  "Süre" dökümünde aşama başına "istem N token (önbellekten: M)" olarak görünür. Araç turu olan bir soruda cevap
+  aşamasında "önbellekten" hiç görünmüyorsa önbellek kapalı ya da sunucu bunu bildirmiyor demektir.
 * Embedding: `--runner pooling` (eski sürümlerde `--task embed`), ör. Qwen3-Embedding-0.6B.
 * Reranker: Qwen3-Reranker için `--hf_overrides` (dosyada); bge-reranker-v2-m3 ek ayar istemez.
 

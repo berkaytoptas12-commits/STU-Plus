@@ -6,11 +6,16 @@ set -euo pipefail
 
 # 1) Chat + vision model (answers, query planning, judge, VLM table extraction).
 #    Tool calling must be enabled for the agent tools; a reasoning parser keeps thinking out of the answer.
+#    Prefix caching reuses the computed start of a prompt: the fixed instructions and tool definitions of every
+#    request, and within one question the sources again in every tool round and in the correction (each of them
+#    extends the same messages). Recent vLLM has it on by default; the flag makes it explicit for older releases.
+#    --enable-prompt-tokens-details reports the cached part, shown in the app's time panel ("from cache").
 vllm serve "${CHAT_MODEL:?set CHAT_MODEL to your Qwen model path}" \
   --port 8000 --served-model-name chat \
   --enable-auto-tool-choice --tool-call-parser hermes \
   --reasoning-parser qwen3 \
   --max-model-len 65536 \
+  --enable-prefix-caching --enable-prompt-tokens-details \
   --limit-mm-per-prompt '{"image": 4}' &
 
 # 2) Embeddings (pooling runner). Older vLLM: --task embed
