@@ -1,5 +1,6 @@
-"""The app's icon: the bronze circuit-board disc of the Sayısal Tasarım Uzmanı, shared with the department's
-"Yapay Zeka Asistanları" launcher (techrag/resources/sayisal-tasarim.png, 256 x 256, transparent corners).
+"""The app's icon: the bronze circuit-board disc of Sayısal Tasarım Uzmanı (STU), kept by STU Plus and shared with
+the department's "Yapay Zeka Asistanları" launcher (techrag/resources/sayisal-tasarim.png, 256 x 256, transparent
+corners).
 
 The same picture is the round launcher icon on the desktop (techrag.launcher.render_icon) and the exe's Windows .ico
 (Explorer, taskbar, title bar, notifications), written at build time by packaging/techrag.spec. The PNG is decoded and

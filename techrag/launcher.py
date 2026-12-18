@@ -35,8 +35,8 @@ SIZE_DIP = 60        # icon window edge in device-independent pixels (the disc)
 MARGIN_DIP = 16      # default distance from the work-area edges (bottom-right corner)
 DRAG_DIP = 4         # a press that moves farther than this is a drag, not a click
 IDM_OPEN, IDM_SETTINGS, IDM_QUIT = 1001, 1002, 1003
-# Internal names keep the former "TechRAG" prefix on purpose: an older build still running is detected as the same app.
-ACTIVATE_MESSAGE = "TechRAG.Launcher.Activate"
+# Internal names carry the app's own prefix: a running Sayısal Tasarım Uzmanı (STU, "TechRAG.*") is another app.
+ACTIVATE_MESSAGE = "STUPlus.Launcher.Activate"
 
 TEXTS = {
     "tr": {
@@ -632,7 +632,7 @@ class SingleInstance:
         if os.name != "nt":
             return True
         a = win32()
-        handle = a.CreateMutexW(None, False, f"Local\\TechRAG.{self.key}")
+        handle = a.CreateMutexW(None, False, f"Local\\STUPlus.{self.key}")
         err = a.ctypes.get_last_error()
         if not handle:
             log.warning("single-instance mutex unavailable (error %s): starting anyway", err)
@@ -729,7 +729,7 @@ class Launcher:
 
     @staticmethod
     def class_name(key: str) -> str:
-        return f"TechRAG.Launcher.{key}"
+        return f"STUPlus.Launcher.{key}"
 
     # -------------------------------------------------------------- called from other threads
     def start(self, timeout: float = 10.0) -> bool:

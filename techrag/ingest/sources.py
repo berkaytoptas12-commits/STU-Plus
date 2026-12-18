@@ -294,7 +294,7 @@ def plan_changes(scan: ScanResult, docs: list, fingerprint: str, root_id: Option
 
 
 def _fp_ok(doc, fingerprint: str) -> bool:
-    # Documents indexed before fingerprints existed (0.2.x) carry none: treat them as current.
+    # Documents indexed before fingerprints existed (STU 0.2.x) carry none: treat them as current.
     return not getattr(doc, "ingest_fp", "") or doc.ingest_fp == fingerprint
 
 

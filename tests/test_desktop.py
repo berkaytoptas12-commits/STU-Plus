@@ -537,12 +537,11 @@ def test_backend_port_is_the_same_at_every_start():
     taken.close()
 
 
-def test_former_app_folders_keep_being_used(tmp_path):
+def test_own_app_folder_beside_stu(tmp_path):
     from techrag.config import app_dir
 
-    assert app_dir(tmp_path).name == "SayisalTasarimUzmani", "new installations"
+    assert app_dir(tmp_path).name == "STUPlus", "new installations"
     (tmp_path / "TechRAG").mkdir()
-    assert app_dir(tmp_path).name == "TechRAG", "settings, keys and library stay where they were"
     (tmp_path / "SayisalTasarimUzmani").mkdir()
-    assert app_dir(tmp_path).name == "SayisalTasarimUzmani"
-    assert app_dir(tmp_path, lower=True).name == "sayisaltasarimuzmani"
+    assert app_dir(tmp_path).name == "STUPlus", "the folders of STU (and its former name) are never used"
+    assert app_dir(tmp_path, lower=True).name == "stuplus"
