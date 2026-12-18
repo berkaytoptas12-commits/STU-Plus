@@ -11,7 +11,11 @@ A location record (per claim and cited source):
      "quotes": ["the supporting sentence/row as in the source text"],
      "regions": [{"doc_id", "doc_sha256", "page", "page_label", "role", "rects": [[x0, y0, x1, y1] 0..1 of the
                   rendered page], "pdf_rects": [[...] PDF points], "quote", "match": "exact" | "approximate"}],
-     "inputs": [...]}   # calculations: the inputs and where each of them is located
+     "inputs": [...],   # calculations: the inputs and where each of them is located
+     "reason": "...", "diag": {...}}   # only when nothing was marked: why (see REASONS), with its figures
+
+The reason never changes what is marked; it says which step failed, so a missing highlight can be told apart
+from another (and the cases that are common in real documents can be found).
 """
 
 from __future__ import annotations
@@ -29,6 +33,27 @@ _STOP = set("""a an and are as at be by for from in is it of on or the to with t
 may must can will its their there which who what when where how than then also ve veya ile bir bu için
 olarak de da göre olan""".split())
 _SEP = re.compile(r"^\|?\s*:?-{2,}")
+
+# Why a cited source got no region (rec["reason"]); diag holds the figures: coverage (0..1) and page of the
+# nearest match, alternatives (how many places), value (the table value tried).
+REASONS = (
+    "no_support_numbers",   # no sentence/row of the source writes the claim's numbers
+    "no_support_terms",     # none shares enough words or technical terms with the claim (Turkish claim, English source)
+    "tie",                  # two different sentences carry the claim equally well: none is chosen
+    "low_match",            # a sentence was chosen, but its words match the page's text layer only partly (diag.coverage)
+    "repeated",             # the chosen sentence occurs in several places on the page
+    "cell_value_missing",   # a table value: not in the page's text layer
+    "cell_row_missing",     # on the page, but not in the row of its label
+    "cell_header_missing",  # in its row, but no matching column header above it
+    "cell_conflict",        # in its row, but under another column header
+    "cell_ambiguous",       # fits several cells
+    "value_repeated",       # a value of a table's header row printed in several places
+    "param_no_position",    # a parameter row without cell positions in the index (its table was not grounded)
+    "no_page",              # the index has no word positions for the cited page(s)
+    "no_document",          # the cited document is not in the library any more
+    "error",                # locating failed (rec["error"])
+)
+_CELL_RANK = {"conflict": 0, "header_missing": 1, "row_missing": 2, "value_missing": 3}   # nearest to grounded first
 
 
 # Technical terms: acronyms and symbols (ODT, RTT, VDDQ, tRFC, tCK) and names with digits (MR1, DDR3, I2C). They are
@@ -124,6 +149,11 @@ def support_units(claim: str, source_text: str, limit: int = 3, ignore: Iterable
     writes them. A claim without numbers is carried by its words or, in another language than the source, by
     its technical terms (RTT, MR1, tRFC); ``ignore`` names terms every part shares (the document's standard).
     When two different parts carry such a claim equally well, none is returned - no guess."""
+    return _support(claim, source_text, limit, ignore)[0]
+
+
+def _support(claim: str, source_text: str, limit: int = 3, ignore: Iterable[str] = ()) -> tuple[list[dict], str]:
+    """support_units, with the reason when it chooses nothing: no_support_numbers, no_support_terms or tie."""
     nums, words = _numbers(claim), _content(claim)
     terms = _terms(claim, {t for e in ignore for t in norm_tokens(e)})
     claim_q = [q for q in find_quantities(CITATION.sub(" ", claim)) if _key(q.number) in nums]
@@ -151,8 +181,10 @@ def support_units(claim: str, source_text: str, limit: int = 3, ignore: Iterable
             continue
         scored.append((3 * len(hits) + len(shared) + hit_w, u, hits))
     scored.sort(key=lambda x: -x[0])
+    if not scored:
+        return [], ("no_support_numbers" if nums else "no_support_terms")
     if not nums and len(scored) > 1 and scored[0][0] == scored[1][0] and scored[0][1]["text"] != scored[1][1]["text"]:
-        return []
+        return [], "tie"
     chosen, covered = [], set()
     for score, u, hits in scored:
         got = set(hits)
@@ -162,7 +194,7 @@ def support_units(claim: str, source_text: str, limit: int = 3, ignore: Iterable
         covered |= got
         if len(chosen) >= limit or (nums and covered >= nums) or not nums:
             break
-    return chosen
+    return chosen, ""
 
 
 class EvidenceLocator:
@@ -176,19 +208,20 @@ class EvidenceLocator:
                 "role": role, "rects": [geom.to_display(b.rect()) for b in boxes],
                 "pdf_rects": [geom.to_pdf(b.rect()) for b in boxes], "quote": quote, "match": match}
 
-    def _geoms(self, doc, first: int, last: int) -> tuple[list[PageGeom], str]:
+    def _geoms(self, doc, first: int, last: int) -> tuple[list[PageGeom], str, str]:
+        """The pages' geometry, or the status (and reason) that stops locating."""
         if doc is None:
-            return [], "not_located"
+            return [], "not_located", "no_document"
         if doc.legacy or not self.store.has_geometry:
-            return [], "legacy_index"
+            return [], "legacy_index", ""
         if not str(doc.path).lower().endswith(".pdf"):
-            return [], "not_pdf"
+            return [], "not_pdf", ""
         geoms = [g for p in range(first, max(first, last) + 1) if (g := self.store.page_geom(doc.id, p))]
         if not geoms:
-            return [], "not_located"
+            return [], "not_located", "no_page"
         if not any(g.has_text for g in geoms):
-            return geoms, "no_text_layer"
-        return geoms, ""
+            return geoms, "no_text_layer", ""
+        return geoms, "", ""
 
     # ------------------------------------------------------------------ public
     def locate(self, claim_text: str, src) -> dict:
@@ -203,26 +236,38 @@ class EvidenceLocator:
         doc = self.catalog.docs().get(src.doc_id) if src.doc_id is not None else None
         if src.kind == "parameter":
             return self._parameter(rec, src, doc)
-        units = support_units(claim_text, src.evidence(), ignore=getattr(src, "entities", None) or ())
+        units, why = _support(claim_text, src.evidence(), ignore=getattr(src, "entities", None) or ())
         rec["quotes"] = [u["text"] for u in units]
-        geoms, problem = self._geoms(doc, src.page_start, src.page_end)
+        geoms, problem, reason = self._geoms(doc, src.page_start, src.page_end)
         if problem:
             rec["status"] = problem
+            if reason:
+                rec["reason"] = reason
             return rec
         if not units:
             rec["status"] = "not_located"
+            rec["reason"] = why
             return rec
-        states = []
+        states, diags = [], []
         for u in units:
             find = {"row": self._row, "header": self._header}.get(u["kind"], self._text)
-            st, regions = find(u, geoms, doc)
+            st, regions, diag = find(u, geoms, doc)
             states.append(st)
+            diags.append(diag)
             rec["regions"] += regions
         rec["regions"] = _dedupe(rec["regions"])
         rec["status"] = "located" if rec["regions"] and all(s == "located" for s in states) else (
             "located" if rec["regions"] else ("ambiguous" if "ambiguous" in states else "not_located"))
         if rec["regions"] and any(s != "located" for s in states):
             rec["partial"] = True
+        if not rec["regions"]:
+            # The best-scored part's reason, from a part whose outcome is the record's status where there is one.
+            diag = next((d for s, d in zip(states, diags) if d and s == rec["status"]), None) or \
+                next((d for d in diags if d), {"reason": "low_match", "coverage": 0.0})
+            diag = dict(diag)
+            rec["reason"] = diag.pop("reason")
+            if diag:
+                rec["diag"] = diag
         return rec
 
     def locate_value(self, value: str, src) -> dict:
@@ -231,19 +276,28 @@ class EvidenceLocator:
         return rec
 
     # ----------------------------------------------------------------- helpers
-    def _text(self, u: dict, geoms: list[PageGeom], doc) -> tuple[str, list[dict]]:
+    def _text(self, u: dict, geoms: list[PageGeom], doc) -> tuple[str, list[dict], dict]:
         best = None
-        amb = False
+        amb: Optional[tuple[int, int]] = None      # (places, page)
+        near = (0.0, 0)                             # the best coverage below the threshold, and its page
         for g in geoms:
             m = g.locate_text(u["text"])
             if m.status in ("exact", "approximate") and (best is None or m.score > best[1].score):
                 best = (g, m)
             elif m.status == "ambiguous":
-                amb = True
+                if amb is None or m.alternatives > amb[0]:
+                    amb = (max(2, m.alternatives), g.page)
+            elif m.score > near[0]:
+                near = (m.score, g.page)
         if best is None:
-            return ("ambiguous" if amb else "not_located"), []
+            if amb:
+                return "ambiguous", [], {"reason": "repeated", "alternatives": amb[0], "page": amb[1]}
+            diag = {"reason": "low_match", "coverage": round(near[0], 2)}
+            if near[1]:
+                diag["page"] = near[1]
+            return "not_located", [], diag
         g, m = best
-        return "located", [self._region(g, doc, m.words, "text", u["text"], m.status)]
+        return "located", [self._region(g, doc, m.words, "text", u["text"], m.status)], {}
 
     def _row(self, u: dict, geoms: list[PageGeom], doc) -> tuple[str, list[dict]]:
         cells, header = u["cells"], u["header"]
@@ -255,6 +309,8 @@ class EvidenceLocator:
                 break
         want = set(u.get("numbers") or [])
         regions, state = [], "not_located"
+        tried: Optional[tuple[int, str, str]] = None   # (rank, why, value): the attempt nearest to grounded
+        amb_value = ""
         for j, cell in enumerate(cells):
             cell = CITATION.sub("", cell).strip()
             if not cell or cell in labels or not re.search(r"\d", cell):
@@ -281,18 +337,28 @@ class EvidenceLocator:
                     break
                 if res.status == "ambiguous" and state != "located":
                     state = "ambiguous"
+                    amb_value = amb_value or cell
+                elif res.why in _CELL_RANK and (tried is None or _CELL_RANK[res.why] < tried[0]):
+                    tried = (_CELL_RANK[res.why], res.why, cell)
         if regions:
-            return "located", _dedupe(regions)
+            return "located", _dedupe(regions), {}
         # Fall back to the row as a text sequence (PDF tables whose header could not be matched).
-        st, regs = self._text({"text": " ".join(CITATION.sub("", c) for c in cells)}, geoms, doc)
+        st, regs, text_diag = self._text({"text": " ".join(CITATION.sub("", c) for c in cells)}, geoms, doc)
         for r in regs:
             r["role"] = "row"
-        return (st if regs else state), regs
+        if regs:
+            return st, regs, {}
+        if state == "ambiguous":
+            return state, [], {"reason": "cell_ambiguous", "value": amb_value}
+        if tried:
+            return state, [], {"reason": f"cell_{tried[1]}", "value": tried[2]}
+        return state, [], text_diag     # no label and header to tie it to: the row matched as text
 
     def _header(self, u: dict, geoms: list[PageGeom], doc) -> tuple[str, list[dict]]:
         """Header cells holding the claim's numbers ("DDR3-1600"), each where it is printed once on the page."""
         want = set(u.get("numbers") or [])
         regions, state = [], "not_located"
+        amb_value = ""
         for cell in u["cells"]:
             cell = CITATION.sub("", cell).strip()
             if not cell or not (_numbers(cell) & want):
@@ -303,18 +369,23 @@ class EvidenceLocator:
                 regions.append(self._region(g, doc, b.words, "header", cell))
             elif found:
                 state = "ambiguous"
+                amb_value = amb_value or cell
         if regions:
-            return "located", _dedupe(regions)
-        st, regs = self._text({"text": " ".join(CITATION.sub("", c) for c in u["cells"])}, geoms, doc)
+            return "located", _dedupe(regions), {}
+        st, regs, text_diag = self._text({"text": " ".join(CITATION.sub("", c) for c in u["cells"])}, geoms, doc)
         for r in regs:
             r["role"] = "header"
-        return (st if regs else state), regs
+        if regs:
+            return st, regs, {}
+        return state, [], ({"reason": "value_repeated", "value": amb_value} if state == "ambiguous" else text_diag)
 
     def _parameter(self, rec: dict, src, doc) -> dict:
         ev = src.extra.get("evidence") or {}
         items = ev.get("items") or []
         if not items:
             rec["status"] = "legacy_index" if (doc and doc.legacy) else "not_located"
+            if rec["status"] == "not_located":
+                rec["reason"] = "no_document" if doc is None else "param_no_position"
             return rec
         for it in items:
             g = self.store.page_geom(doc.id, it["page"]) if doc else None
@@ -326,6 +397,8 @@ class EvidenceLocator:
                                    "pdf_rects": [g.to_pdf(r)], "quote": it.get("text", ""), "match": "exact"})
         rec["quotes"] = [src.text]
         rec["status"] = "located" if rec["regions"] else "not_located"
+        if not rec["regions"]:
+            rec["reason"] = "no_document" if doc is None else "no_page"
         return rec
 
 

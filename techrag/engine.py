@@ -12,6 +12,7 @@ Events from ask_stream():
 from __future__ import annotations
 
 import copy
+import json
 import logging
 import re
 import threading
@@ -1010,8 +1011,12 @@ class RAGEngine:
                                                   "locations": locs})
                 except Exception as exc:  # a location problem must never break the answer
                     rec = {"n": n, "kind": s.kind, "status": "not_located", "regions": [], "quotes": [],
-                           "error": f"{exc.__class__.__name__}: {exc}"}
+                           "reason": "error", "error": f"{exc.__class__.__name__}: {exc}"}
                 c.evidence.append(rec)
+                if rec.get("reason"):   # one line per missing highlight: which step failed (no document text)
+                    log.info("evidence not located: claim %s cites [%s] %r p. %s-%s: %s %s %s", c.id, n,
+                             (s.doc_title or "")[:60], s.page_start, s.page_end, rec.get("status"), rec["reason"],
+                             json.dumps(rec.get("diag") or {}, ensure_ascii=False, sort_keys=True))
 
     def ask(self, question: str, history: Optional[Sequence[dict]] = None,
             domains: Optional[Sequence[str]] = None, doc_ids: Optional[Sequence[int]] = None,

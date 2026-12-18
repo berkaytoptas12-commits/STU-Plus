@@ -677,8 +677,17 @@ Sekmeler:
    Türkçe harfler (ı, ş, ç, ğ, ö, ü) kelimeyi bölmez. İki farklı cümle ifadeyi eşit taşıyorsa hiçbiri seçilmez.
    Tablo başlık satırında yazan değerler (hız sınıfları: "DDR3-800 | DDR3-1066 | …") başlık hücresinde işaretlenir.
 5. Vurgu çıkmadığında nedeni şeritte kısaca yazar (⚠ "Konum eşleştirilemedi", "Konum belirsiz", "Metin katmanı
-   yok", "Eski indeks: konum yok"; üzerine gelince açıklaması). Metin katmanı yoksa veya kütüphane eski sürümle
-   indekslenmişse vurgu çıkmaz. Çıkarılan metin sayfanın altında
+   yok", "Eski indeks: konum yok"; üzerine gelince açıklaması). "Eşleştirilemedi" ve "belirsiz" açıklaması hangi
+   adımın tutmadığını da söyler: kaynakta ifadeyle ortak sayı ya da teknik terim içeren cümle yok; ifadedeki sayılar
+   kaynakta yok; iki cümle eşit derecede uygun (hiçbiri seçilmez); seçilen cümle sayfanın metin katmanıyla en fazla
+   %62 örtüştü (en az %80 gerekir; en yakın sayfa); cümle sayfada birkaç yerde geçiyor; tablo değeri sayfada yok,
+   satır etiketinin yanında değil, üstünde eşleşen sütun başlığı yok, başka bir başlığın altında ya da birkaç hücreye
+   uyuyor; parametre satırının hücre konumları indekste yok; sayfanın konum verisi yok. Aynı neden cevabın altındaki
+   **İfade ayrıntıları**'nda her atıf için yazar ("[2] Konum eşleştirilemedi — …") ve günlük dosyasına
+   (`%APPDATA%\STUPlus\STUPlus.log`) belge ve cevap metni olmadan tek satır düşer
+   (`evidence not located: claim 3 cites [1] 'PCIe Base 5.0' p. 12-12: not_located no_support_terms {}`); bu satırlar
+   gerçek belgelerde vurgunun en çok hangi nedenle çıkmadığını gösterir. Neden bilgisi neyin işaretlendiğini
+   değiştirmez. Metin katmanı yoksa veya kütüphane eski sürümle indekslenmişse vurgu çıkmaz. Çıkarılan metin sayfanın altında
    ayrıca listelenmez (metin indekste kalır, arama ve doğrulama onu kullanır).
    Sayfa görüntülenemiyorsa (dosya taşınmış/silinmiş) bu yazılır ve alıntılanan metin incelenebilir. PDF olmayan
    kaynaklarda belge bilgisi, "Orijinal dosyayı aç" ve "Kaynak metnini incele" (kanıt işaretli) gösterilir. **Hesap** kaynaklarında sonuç PDF'te aranmaz; girdileri ve her girdinin kaynağı listelenir

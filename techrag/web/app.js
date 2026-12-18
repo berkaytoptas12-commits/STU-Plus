@@ -180,6 +180,23 @@ const I18N = {
     loc_not_pdf: "PDF değil: kanıt aşağıdaki metinde işaretlendi.", loc_none: "Bu kaynak için konum bilgisi yok (cevapta atıf almadı).",
     locShort_not_located: "Konum eşleştirilemedi", locShort_ambiguous: "Konum belirsiz", locShort_no_text_layer: "Metin katmanı yok",
     locShort_legacy_index: "Eski indeks: konum yok",
+    locWhy: "Neden: {0}", claimLoc: "[{0}] {1}",
+    locWhy_no_support_numbers: "ifadedeki sayılar bu kaynağın metninde bulunamadı.",
+    locWhy_no_support_terms: "kaynakta bu ifadeyle ortak sayı ya da teknik terim içeren bir cümle yok (ör. Türkçe ifade, İngilizce kaynak).",
+    locWhy_tie: "kaynakta ifadeyi eşit derecede taşıyan birden fazla cümle var; hiçbiri seçilmedi.",
+    locWhy_low_match: "seçilen kaynak cümle sayfanın metin katmanıyla en fazla %{0} örtüştü (en az %80 gerekir).",
+    locWhy_low_match_page: "seçilen kaynak cümle sayfanın metin katmanıyla en fazla %{0} örtüştü (en az %80 gerekir; en yakın: sayfa {1}).",
+    locWhy_repeated: "seçilen kaynak cümle sayfa {1} üzerinde {0} yerde geçiyor.",
+    locWhy_cell_value_missing: "tablo değeri '{0}' sayfanın metin katmanında yok.",
+    locWhy_cell_row_missing: "'{0}' değeri sayfada var, ama satır etiketinin yanında bulunamadı.",
+    locWhy_cell_header_missing: "'{0}' değeri satırında bulundu, ama üstünde eşleşen bir sütun başlığı yok.",
+    locWhy_cell_conflict: "'{0}' değeri satırında, ama başka bir sütun başlığının altında.",
+    locWhy_cell_ambiguous: "'{0}' değeri satırı ve sütunuyla birden fazla hücreye uyuyor.",
+    locWhy_value_repeated: "'{0}' sayfada birden fazla yerde geçiyor.",
+    locWhy_param_no_position: "bu parametre satırının hücre konumları indekste yok (tablosu hücre hücre doğrulanamamış olabilir).",
+    locWhy_no_page: "atıf yapılan sayfanın kelime konumları indekste yok.",
+    locWhy_no_document: "belge artık kütüphanede değil.",
+    locWhy_error: "konum aranırken bir hata oluştu ({0}).",
     loc_calc: "Hesap sonucu PDF'de yer almaz; girdileri ve kaynakları:", loc_user: "Kullanıcı girdisi — sorudan alınan değerler, bir doküman değildir.",
     locNote: "Vurgu kanıtın sayfadaki yerini gösterir; ifadenin doğru olup olmadığını 'Doğrulama' durumu belirtir.",
     role_value: "değer", role_label: "parametre", role_header: "sütun başlığı", role_unit: "birim", role_condition: "koşul", role_footnote: "dipnot", role_text: "metin", role_row: "tablo satırı",
@@ -520,6 +537,23 @@ const I18N = {
     loc_not_pdf: "Not a PDF: the evidence is marked in the text below.", loc_none: "No location for this source (not cited in the answer).",
     locShort_not_located: "Location not matched", locShort_ambiguous: "Location ambiguous", locShort_no_text_layer: "No text layer",
     locShort_legacy_index: "Old index: no location",
+    locWhy: "Why: {0}", claimLoc: "[{0}] {1}",
+    locWhy_no_support_numbers: "the statement's numbers are not in this source's text.",
+    locWhy_no_support_terms: "no sentence of the source shares a number or a technical term with the statement (e.g. a Turkish statement, an English source).",
+    locWhy_tie: "several sentences of the source carry the statement equally well; none was chosen.",
+    locWhy_low_match: "the chosen source sentence matches the page's text layer by {0}% at most (80% needed).",
+    locWhy_low_match_page: "the chosen source sentence matches the page's text layer by {0}% at most (80% needed; nearest: page {1}).",
+    locWhy_repeated: "the chosen source sentence occurs in {0} places on page {1}.",
+    locWhy_cell_value_missing: "the table value '{0}' is not in the page's text layer.",
+    locWhy_cell_row_missing: "the value '{0}' is on the page, but not next to its row label.",
+    locWhy_cell_header_missing: "the value '{0}' was found in its row, but no matching column header is above it.",
+    locWhy_cell_conflict: "the value '{0}' is in its row, but under another column header.",
+    locWhy_cell_ambiguous: "the value '{0}' fits more than one cell by its row and column.",
+    locWhy_value_repeated: "'{0}' is printed in more than one place on the page.",
+    locWhy_param_no_position: "the index has no cell positions for this parameter row (its table may not have been verified cell by cell).",
+    locWhy_no_page: "the index has no word positions for the cited page.",
+    locWhy_no_document: "the document is no longer in the library.",
+    locWhy_error: "locating failed ({0}).",
     loc_calc: "A calculated result is not in any PDF; its inputs and their sources:", loc_user: "User input — values taken from the question, not a document.",
     locNote: "The highlight shows where the evidence is on the page; whether the statement is right is given by its 'Verification' status.",
     role_value: "value", role_label: "parameter", role_header: "column header", role_unit: "unit", role_condition: "condition", role_footnote: "footnote", role_text: "text", role_row: "table row",
@@ -1370,10 +1404,27 @@ function kindLabel(s) {
   return { parameter: t("parameter"), table: t("table"), page: t("pageKind"), calc: t("calc"), user: t("userKind") }[s.kind] || "";
 }
 
-// Why a cited source got no highlight, for the strip over the page (the full text in its tooltip).
+// Why a cited source got no highlight, for the strip over the page (the full text in its tooltip, with the step
+// that failed when the record says).
 function locNote(recs) {
   const st = ["no_text_layer", "legacy_index", "ambiguous", "not_located"].find((k) => (recs || []).some((r) => r.status === k));
-  return st ? { short: t("locShort_" + st), full: t("loc_" + st) } : null;
+  if (!st) return null;
+  const why = locWhy((recs || []).find((r) => r.status === st && r.reason));
+  return { short: t("locShort_" + st), full: t("loc_" + st) + (why ? " " + t("locWhy", why) : "") };
+}
+
+// The step that failed for a location record (its reason and figures); "" for a record without one (older answers).
+function locWhy(rec) {
+  if (!rec || !rec.reason) return "";
+  const d = rec.diag || {};
+  const key = rec.reason === "low_match" && d.page ? "locWhy_low_match_page" : "locWhy_" + rec.reason;
+  if (!(key in I18N.en)) return "";
+  const args = {
+    low_match: [Math.round((d.coverage || 0) * 100), d.page],
+    repeated: [d.alternatives || 2, d.page || ""],
+    error: [rec.error || ""],
+  }[rec.reason] || [d.value || ""];
+  return t(key, ...args);
 }
 
 // Location records of the claims that cite source s (or of one claim) in an answer message.
@@ -1567,7 +1618,10 @@ function renderVerification(el, v, confidence) {
     html += `<details><summary>${t("claimDetails")} (${kept.length})</summary><ul>${kept.map((c) => {
       const extra = [c.uses_user_input ? t("usesUser") : "", c.uses_calculation ? t("usesCalc") : ""].filter(Boolean).join(", ");
       const fix = c.citation_fix && c.citation_fix.added ? `<br><span class="small muted">${esc(citeFixText(c))}</span>` : "";
-      return `<li><span class="badge st-${c.status}">${esc(t("st_" + c.status))}</span> ${esc(c.text)}${extra ? ` <span class="small muted">(${esc(extra)})</span>` : ""}${fix}</li>`;
+      // A cited source without a highlight: which step failed.
+      const loc = (c.evidence || []).filter((e) => e.reason && (e.status === "not_located" || e.status === "ambiguous"))
+        .map((e) => `<br><span class="small muted">${esc(t("claimLoc", e.n, `${t("locShort_" + e.status)} — ${locWhy(e)}`))}</span>`).join("");
+      return `<li><span class="badge st-${c.status}">${esc(t("st_" + c.status))}</span> ${esc(c.text)}${extra ? ` <span class="small muted">(${esc(extra)})</span>` : ""}${fix}${loc}</li>`;
     }).join("")}</ul></details>`;
   }
   box.innerHTML = html;

@@ -492,6 +492,9 @@ class CellGrounding:
     reason: str = ""
     page: int = 0
     header_page: int = 0
+    # Why it is not grounded, for the location diagnostics: value_missing (not in the text layer) | row_missing
+    # (not in the row of the label) | header_missing (no matching column header above it) | conflict | ambiguous
+    why: str = ""
 
 
 def _left_of(a: Box, b: Box, tol: float = 2.0) -> bool:
@@ -545,10 +548,11 @@ def ground_cell(geom: PageGeom, value: str, row_labels: Sequence[str], headers: 
     prev: the previous page, whose header row is used for a table continued from there.
     """
     if not geom.has_text:
-        return CellGrounding("no_text_layer", page=geom.page)
+        return CellGrounding("no_text_layer", page=geom.page, why="no_text_layer")
     cands = geom.find_phrase(value)
     if not cands:
-        return CellGrounding("not_found", reason=f"'{value}' is not in the text layer", page=geom.page)
+        return CellGrounding("not_found", reason=f"'{value}' is not in the text layer", page=geom.page,
+                             why="value_missing")
     labels = []
     for lab in row_labels:
         if lab:
@@ -608,14 +612,16 @@ def ground_cell(geom: PageGeom, value: str, row_labels: Sequence[str], headers: 
     if len(good) == 1:
         return good[0]
     if len(good) > 1:
-        return CellGrounding("ambiguous", reason=f"'{value}' matches {len(good)} cells", page=geom.page)
+        return CellGrounding("ambiguous", reason=f"'{value}' matches {len(good)} cells", page=geom.page,
+                             why="ambiguous")
     if conflicts:
         return CellGrounding("conflict", reason=f"'{value}' is in the row but under '{conflicts[0]}'",
-                             page=geom.page)
+                             page=geom.page, why="conflict")
     if not row_hits:
         return CellGrounding("not_found", reason=f"'{value}' not found in the row of {[x for x in row_labels if x][:2]}",
-                             page=geom.page)
-    return CellGrounding("not_found", reason=f"no column header {list(headers)[:2]} above '{value}'", page=geom.page)
+                             page=geom.page, why="row_missing")
+    return CellGrounding("not_found", reason=f"no column header {list(headers)[:2]} above '{value}'", page=geom.page,
+                         why="header_missing")
 
 
 def find_unit(geom: PageGeom, unit: str, value: Box, header: Optional[Box]) -> tuple[str, Optional[Box]]:
