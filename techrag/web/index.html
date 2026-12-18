@@ -1,0 +1,437 @@
+<!doctype html>
+<html lang="tr" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sayısal Tasarım Uzmanı</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <button class="ghost icon" id="btn-toggle-left" aria-controls="sources-panel" data-i18n-title="toggleLeft">☰</button>
+    <div class="brand"><span class="brand-name">Sayısal Tasarım Uzmanı</span> <span class="muted small" id="lib-info"></span></div>
+    <div class="top-actions">
+      <button class="ghost" id="btn-new-chat" data-i18n="newChat"></button>
+      <span class="admin-wrap" id="admin-wrap"><button class="ghost" id="btn-admin" data-i18n="admin"></button></span>
+      <button class="ghost" id="btn-settings" data-i18n="settings"></button>
+      <button class="ghost" id="btn-toggle-right" aria-controls="viewer-panel" data-i18n="toggleRight"></button>
+      <div class="lang-toggle" role="group">
+        <button class="ghost lang" data-lang="tr">TR</button><button class="ghost lang" data-lang="en">EN</button>
+      </div>
+    </div>
+  </header>
+  <div class="banner" id="banner" hidden></div>
+
+  <main class="layout" id="layout">
+    <aside class="panel sources" id="sources-panel">
+      <div class="panel-head">
+        <div class="side-tabs" role="tablist">
+          <button type="button" class="side-tab active" role="tab" data-side="side-src"><span data-i18n="sources"></span>
+            <span class="count" id="doc-count"></span></button>
+          <button type="button" class="side-tab" role="tab" data-side="side-chats" data-i18n="chats"></button>
+        </div>
+        <button class="ghost icon small" id="btn-collapse-left" data-i18n-title="collapseLeft">«</button>
+      </div>
+      <div class="side-page" id="side-src" role="tabpanel">
+        <input type="search" id="doc-filter" class="doc-filter" autocomplete="off">
+        <div class="scope-line small" id="scope-line"></div>
+        <div class="missing-box small" id="missing-box" hidden></div>
+        <div class="src-split" id="src-split">
+          <div class="src-pane" id="src-shared">
+            <h3 class="src-group"><button type="button" class="src-toggle" data-pane="shared" aria-expanded="true"
+              aria-controls="collections" data-i18n="sharedGroup"></button></h3>
+            <div class="bucket-list" id="collections"></div>
+          </div>
+          <div class="src-splitter" id="src-splitter" role="separator" tabindex="0" aria-orientation="horizontal"
+               aria-controls="src-shared src-personal" aria-valuemin="15" aria-valuemax="85" data-i18n-title="srcSplitter"></div>
+          <div class="src-pane" id="src-personal">
+            <h3 class="src-group"><button type="button" class="src-toggle" data-pane="personal" aria-expanded="true"
+              aria-controls="personal-box personal-collections" data-i18n="personalGroup"></button>
+              <button type="button" class="ghost src-reindex" id="btn-personal-rescan" data-i18n="personalReindex"
+                data-i18n-title="personalRescan"></button></h3>
+            <div class="personal-box" id="personal-box">
+              <div class="row">
+                <button id="btn-personal-folder" data-i18n="personalFolder" data-i18n-title="personalFolderTitle"></button>
+                <button class="ghost" id="btn-personal-add" data-i18n="personalAdd"></button>
+                <input type="file" id="personal-file-input" accept=".pdf,.txt,.md,.html,.htm,.docx" multiple hidden>
+              </div>
+              <div class="small muted personal-dir"><span data-i18n="personalDir"></span>: <code id="personal-dir"></code>
+                <a href="#" id="personal-change" data-i18n="personalChange"></a></div>
+              <div class="small personal-status" id="personal-status" hidden></div>
+            </div>
+            <div class="bucket-list" id="personal-collections"></div>
+          </div>
+        </div>
+      </div>
+      <div class="side-page" id="side-chats" role="tabpanel" hidden>
+        <div class="row chat-actions">
+          <button type="button" id="btn-chat-new" data-i18n="newChat"></button>
+          <button type="button" class="ghost small" id="btn-chat-clear" data-i18n="chatsClear"></button>
+        </div>
+        <p class="hint" data-i18n="chatsHint"></p>
+        <div class="chat-list" id="chat-list"></div>
+      </div>
+      <div class="job-box" id="job-box" hidden>
+        <div class="job-head small"><span id="job-title"></span><button class="ghost icon small" id="btn-job-close">✕</button></div>
+        <div class="bar"><div class="bar-fill" id="job-bar"></div></div>
+        <div class="small job-now" id="job-now"></div>
+        <div class="small job-errors" id="job-errors"></div>
+        <details><summary class="small" data-i18n="jobLog"></summary><pre class="job-log" id="job-log"></pre></details>
+      </div>
+    </aside>
+
+    <section class="panel chat">
+      <div class="messages" id="messages">
+        <div class="empty" id="empty-state">
+          <h1 data-i18n="emptyTitle"></h1>
+          <p data-i18n="emptyText"></p>
+        </div>
+      </div>
+      <div class="pending-clarify" id="pending-clarify" hidden>
+        <span id="pending-text"></span>
+        <button type="button" class="ghost small" id="btn-pending-cancel" data-i18n="pendingCancel"></button>
+      </div>
+      <form class="composer" id="composer">
+        <div class="mode-pick" id="mode-pick" role="radiogroup" hidden>
+          <button type="button" data-mode="deep" role="radio" data-i18n="modeDeep"></button>
+          <button type="button" data-mode="fast" role="radio" data-i18n="modeFast"></button>
+        </div>
+        <textarea id="question" rows="2" required></textarea>
+        <button type="submit" id="btn-send" data-i18n="ask"></button>
+        <button type="button" id="btn-stop" class="btn-stop" data-i18n="stop" data-i18n-title="stopTitle" hidden></button>
+      </form>
+    </section>
+
+    <div class="splitter" id="splitter" role="separator" tabindex="0" aria-orientation="vertical"
+         aria-controls="viewer-panel" data-i18n-title="splitter"></div>
+    <aside class="panel viewer" id="viewer-panel">
+      <div class="panel-head viewer-head">
+        <h2 data-i18n="tabSource"></h2>
+        <button class="ghost icon small viewer-close" id="btn-close-right" data-i18n-title="hideRight">✕</button>
+      </div>
+      <div class="tab-body" id="tab-source"><p class="muted" data-i18n="viewerEmpty"></p></div>
+    </aside>
+  </main>
+
+  <!-- First start: where the organization settings are -->
+  <dialog id="dlg-org">
+    <form method="dialog" class="dlg">
+      <h2 data-i18n="orgAskTitle"></h2>
+      <p data-i18n="orgAskText"></p>
+      <div class="row"><input id="org-ask-path" placeholder="\\sunucu\paylasim\library"><button type="button" class="ghost" id="btn-pick-org-ask">…</button></div>
+      <div class="dlg-actions">
+        <span class="small" id="org-ask-status" role="status"></span>
+        <button type="button" class="ghost" id="btn-org-none" data-i18n="orgAskNone"></button>
+        <button type="button" id="btn-org-use" data-i18n="orgAskUse"></button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Settings -->
+  <dialog id="dlg-settings">
+    <form method="dialog" class="dlg">
+      <h2 data-i18n="settings"></h2>
+      <p class="notice" id="settings-org-hint" hidden></p>
+      <fieldset id="auth-box">
+        <legend data-i18n="apiKey"></legend>
+        <div class="row wide key-row"><input type="password" id="set-api-key" autocomplete="off">
+          <button type="button" class="ghost key-lock" id="btn-key-lock"></button></div>
+        <p class="small wide key-source" id="key-source" hidden><span id="key-source-text"></span>
+          <button type="button" class="linkish" id="btn-key-org" hidden data-i18n="keyUseOrg"></button></p>
+        <p class="hint wide" data-i18n="apiKeyHint"></p>
+      </fieldset>
+      <div class="svc-grid" id="svc-grid"></div>
+      <fieldset id="user-box">
+        <legend data-i18n="general"></legend>
+        <div class="wide theme-row"><span data-i18n="themeSetting"></span>
+          <div class="seg theme-toggle" role="group" data-i18n-title="themeHint">
+            <button type="button" class="ghost theme" data-theme-choice="dark" data-i18n="themeDark"></button><button type="button" class="ghost theme" data-theme-choice="light" data-i18n="themeLight"></button>
+          </div></div>
+        <label class="wide"><input type="checkbox" id="set-notify"> <span data-i18n="notifySetting"></span></label>
+        <p class="hint wide" id="admin-settings-hint" data-i18n="adminSettingsHint"></p>
+      </fieldset>
+      <fieldset id="pstatus-box">
+        <legend data-i18n="pStatusTitle"></legend>
+        <div class="row wide pstatus-head"><span class="small" id="pstatus-summary"></span>
+          <button type="button" class="ghost small" id="btn-pstatus-refresh" data-i18n="pStatusRefresh"></button></div>
+        <p class="hint wide" data-i18n="pStatusHint"></p>
+        <div class="pstatus wide" id="pstatus-list"></div>
+      </fieldset>
+      <fieldset id="trace-box">
+        <legend data-i18n="admTrace"></legend>
+        <p class="hint wide" data-i18n="traceHint"></p>
+        <div id="trace-list" class="trace-list wide"></div>
+      </fieldset>
+      <div class="dlg-actions">
+        <span class="muted small" id="settings-status"></span>
+        <button type="button" class="ghost" data-close data-i18n="cancel"></button>
+        <button id="btn-save-settings" value="default" data-i18n="save"></button>
+      </div>
+    </form>
+  </dialog>
+
+
+  <!-- Indexing quality report -->
+  <dialog id="dlg-quality">
+    <form method="dialog" class="dlg">
+      <h2 data-i18n="qualityReport"></h2>
+      <p class="hint" data-i18n="qualityHint"></p>
+      <div id="q-run" class="q-run"></div>
+      <div id="q-retry" class="q-retry"></div>
+      <div class="row q-filter"><label class="small"><input type="checkbox" id="q-all"> <span data-i18n="qShowAll"></span></label>
+        <span class="muted small" id="q-count"></span></div>
+      <div id="q-docs" class="q-docs"></div>
+      <div class="dlg-actions">
+        <span class="muted small" id="q-status"></span>
+        <button type="button" data-close data-i18n="close"></button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Answer feedback (👎 / correction) -->
+  <dialog id="dlg-feedback">
+    <form method="dialog" class="dlg">
+      <h2 data-i18n="fbTitle"></h2>
+      <p class="hint" data-i18n="fbHint"></p>
+      <p class="small fb-question" id="fb-question"></p>
+      <div class="fb-grid">
+        <label><span data-i18n="fbValue"></span><input id="fb-value" maxlength="200"></label>
+        <label><span data-i18n="fbUnit"></span><input id="fb-unit" maxlength="40" placeholder="ns, V, mA…"></label>
+        <label><span data-i18n="fbParameter"></span><input id="fb-parameter" maxlength="200" placeholder="tRFC"></label>
+        <label><span data-i18n="fbDocument"></span><input id="fb-document" maxlength="300" placeholder="JESD79-5"></label>
+        <label><span data-i18n="fbPage"></span><input type="number" id="fb-page" min="1" step="1"></label>
+      </div>
+      <label class="wide"><span data-i18n="fbNote"></span><textarea id="fb-note" rows="2" maxlength="2000"></textarea></label>
+      <label class="small"><input type="checkbox" id="fb-unanswerable"> <span data-i18n="fbUnanswerable"></span></label>
+      <div class="dlg-actions">
+        <span class="muted small" id="fb-status"></span>
+        <button type="button" class="ghost" data-close data-i18n="cancel"></button>
+        <button id="btn-fb-send" value="default" data-i18n="fbSend"></button>
+      </div>
+    </form>
+  </dialog>
+
+
+  <!-- Admin: the shared library, thinking and searches, evaluation, usage log -->
+  <dialog id="dlg-admin">
+    <form method="dialog" class="dlg dlg-admin">
+      <h2 data-i18n="admin"></h2>
+      <div class="adm-tabs" role="tablist">
+        <button type="button" class="adm-tab" role="tab" data-page="adm-library" data-i18n="admShared"></button>
+        <button type="button" class="adm-tab" role="tab" data-page="adm-settings" data-i18n="admSettings"></button>
+        <button type="button" class="adm-tab" role="tab" data-page="adm-eval" data-i18n="evaluation"></button>
+        <button type="button" class="adm-tab" role="tab" data-page="adm-usage" data-i18n="admUsage"></button>
+      </div>
+      <section class="adm-page" id="adm-library" role="tabpanel">
+        <h3 data-i18n="admSharedSource"></h3>
+        <p class="hint" data-i18n="admSharedHint"></p>
+        <div id="adm-roots" class="adm-roots small"></div>
+        <details class="adm-docs-box" id="adm-docs-box">
+          <summary><span data-i18n="admDocs"></span> <span class="small muted" id="adm-docs-count"></span></summary>
+          <p class="hint" data-i18n="admDocsHint"></p>
+          <input type="search" id="adm-doc-filter" class="doc-filter" autocomplete="off">
+          <div class="small adm-docs" id="adm-docs"></div>
+          <div class="small" id="adm-docs-status" role="status"></div>
+        </details>
+        <details class="adm-docs-box" id="adm-removed-box">
+          <summary><span data-i18n="admRemoved"></span> <span class="small muted" id="adm-removed-count"></span></summary>
+          <p class="hint" data-i18n="admRemovedHint"></p>
+          <div class="small adm-docs" id="adm-removed"></div>
+        </details>
+        <div class="row" id="adm-shared-actions">
+          <button type="button" id="btn-add-folder" data-i18n="addFolder"></button>
+          <button type="button" class="ghost" id="btn-rescan" data-i18n="rescan"></button>
+          <button type="button" class="ghost" id="btn-quality" data-i18n="qualityReport"></button>
+        </div>
+        <details class="add-box" id="add-box">
+          <summary class="small" data-i18n="addDocs"></summary>
+          <label class="small"><span data-i18n="collection"></span>
+            <input id="add-collection" list="collection-list" value="general">
+            <datalist id="collection-list"></datalist>
+          </label>
+          <div class="row">
+            <button type="button" class="ghost" id="btn-add-files" data-i18n="chooseFiles"></button>
+            <input type="file" id="add-file-input" accept=".pdf,.txt,.md,.html,.htm,.docx" multiple hidden>
+          </div>
+        </details>
+        <hr>
+      <p class="small"><span data-i18n="currentLibrary"></span>: <code id="lib-path"></code> <span id="lib-ro" class="pill" data-i18n="readOnly" hidden></span></p>
+      <div class="small lib-mirror" id="lib-mirror">
+        <span id="lib-mirror-text" role="status"></span>
+        <button type="button" class="ghost small" id="btn-mirror-sync" data-i18n="mirrorSync" hidden></button>
+        <label class="small"><input type="checkbox" id="lib-mirror-on"> <span data-i18n="mirrorUse"></span></label>
+      </div>
+      <p class="hint" data-i18n="libraryHint"></p>
+      <div class="verify warning" id="lib-legacy" hidden><span id="lib-legacy-text"></span>
+        <div class="row" style="margin-top:6px"><button type="button" id="btn-migrate" data-i18n="migrate"></button></div></div>
+      <label><span data-i18n="libraryFolder"></span>
+        <div class="row"><input id="lib-new-path" placeholder="C:\SayisalTasarimUzmani\library"><button type="button" class="ghost" id="btn-pick-lib">…</button></div></label>
+      <label><input type="checkbox" id="lib-readonly"> <span data-i18n="openReadOnly"></span></label>
+      <div class="row"><button type="button" id="btn-open-lib" data-i18n="openLibrary"></button></div>
+      <p class="small lib-pending" id="lib-pending" role="status" hidden></p>
+      <hr>
+      <label><span data-i18n="publishTo"></span>
+        <div class="row"><input id="lib-publish-path"><button type="button" class="ghost" id="btn-pick-publish">…</button></div></label>
+      <div class="row"><button type="button" class="ghost" id="btn-publish" data-i18n="publish"></button>
+        <label class="small"><input type="checkbox" id="lib-rebuild"> <span data-i18n="rebuild"></span></label>
+        <button type="button" class="ghost" id="btn-reindex-all" data-i18n="reindexAll"></button></div>
+      <p class="small muted" id="lib-status"></p>
+      </section>
+      <section class="adm-page" id="adm-settings" role="tabpanel" hidden>
+        <p class="hint" data-i18n="adminSettingsIntro"></p>
+        <div class="svc-grid" id="adm-svc-grid"></div>
+      <fieldset>
+        <legend data-i18n="answering"></legend>
+        <label><span data-i18n="thinking"></span>
+          <select id="set-thinking"><option value="on">on</option><option value="auto">auto</option><option value="off">off</option></select></label>
+        <label><span data-i18n="thinkingControl"></span>
+          <select id="set-thinking-control"><option value="chat_template">chat_template (Qwen)</option><option value="reasoning_effort">reasoning_effort</option><option value="none">none</option></select></label>
+        <label><span data-i18n="fastThinking"></span>
+          <select id="set-fast-thinking"><option value="on">on</option><option value="auto">auto</option><option value="off">off</option></select></label>
+        <label><span data-i18n="fastThinkingControl"></span>
+          <select id="set-fast-thinking-control"><option value="" data-i18n="sameAsDeep"></option><option value="chat_template">chat_template (Qwen)</option><option value="reasoning_effort">reasoning_effort</option><option value="none">none</option></select></label>
+        <label><span data-i18n="tools"></span>
+          <select id="set-tools"><option value="auto">auto</option><option value="on">on</option><option value="off">off</option></select></label>
+        <label><input type="checkbox" id="set-judge"> <span data-i18n="judge"></span></label>
+        <p class="hint wide warn-text" id="judge-off-hint" data-i18n="judgeOffHint" hidden></p>
+        <label><input type="checkbox" id="set-regenerate"> <span data-i18n="regenerate"></span></label>
+        <label><span data-i18n="failedClaims"></span>
+          <select id="set-failed"><option value="strip" data-i18n="strip"></option><option value="flag" data-i18n="flag"></option></select></label>
+        <label><input type="checkbox" id="set-vision-enabled"> <span data-i18n="visionEnabled"></span></label>
+      </fieldset>
+      <fieldset id="adv-box">
+        <legend data-i18n="advanced"></legend>
+        <label><span data-i18n="advContext"></span>
+          <input type="number" id="set-context" min="2048" max="1048576" step="1024">
+          <span class="small muted" id="ctx-info"></span></label>
+        <label><span data-i18n="advJudgeBatch"></span>
+          <input type="number" id="set-judge-batch" min="1" max="32" step="1"></label>
+        <label><span data-i18n="advTopK"></span>
+          <input type="number" id="set-top-k" min="1" max="30" step="1"></label>
+        <label><span data-i18n="advRerankCand"></span>
+          <input type="number" id="set-rerank-cand" min="5" max="300" step="5"></label>
+        <label><span data-i18n="advBm25K"></span>
+          <input type="number" id="set-bm25-k" min="5" max="500" step="5"></label>
+        <label><span data-i18n="advDenseK"></span>
+          <input type="number" id="set-dense-k" min="5" max="500" step="5"></label>
+        <p class="hint wide" data-i18n="advTopKHint"></p>
+        <label><input type="checkbox" id="set-repair-cites"> <span data-i18n="advRepair"></span></label>
+        <label><input type="checkbox" id="set-search-more"> <span data-i18n="advSearchMore"></span></label>
+        <label><span data-i18n="advToolRounds"></span>
+          <input type="number" id="set-tool-rounds" min="0" max="10" step="1"></label>
+        <label><span data-i18n="advRefs"></span>
+          <input type="number" id="set-follow-refs" min="0" max="10" step="1"></label>
+        <label><span data-i18n="advPageScore"></span>
+          <input type="number" id="set-page-score" min="0" max="50" step="0.5"></label>
+        <label><span data-i18n="advMaxPages"></span>
+          <input type="number" id="set-max-pages" min="0" max="100000" step="10"></label>
+        <p class="hint wide" data-i18n="advHint"></p>
+      </fieldset>
+      <fieldset id="tls-box">
+        <legend data-i18n="tlsTitle"></legend>
+        <label class="wide"><input type="checkbox" id="set-tls-system"> <span data-i18n="tlsSystem"></span></label>
+        <label class="wide"><input type="checkbox" id="set-tls-proxy"> <span data-i18n="tlsProxy"></span></label>
+        <label class="wide"><span data-i18n="tlsCa"></span>
+          <div class="row"><input id="set-tls-ca" placeholder="C:\certs\company-root.cer"><button type="button" class="ghost" id="btn-pick-ca">…</button></div></label>
+        <p class="hint wide" data-i18n="tlsHint"></p>
+      </fieldset>
+        <div class="dlg-actions">
+          <span class="muted small" id="adm-settings-status"></span>
+          <button type="button" id="btn-save-admin-settings" data-i18n="save"></button>
+        </div>
+      <fieldset id="org-box">
+        <legend data-i18n="orgTitle"></legend>
+        <p class="hint wide" data-i18n="orgHint"></p>
+        <p class="small wide" id="org-status"></p>
+        <label class="wide"><span data-i18n="orgFolder"></span>
+          <div class="row"><input id="org-path" placeholder="\\sunucu\paylasim\library"><button type="button" class="ghost" id="btn-pick-org">…</button></div></label>
+        <label class="wide"><input type="checkbox" id="org-readonly" checked> <span data-i18n="orgReadOnly"></span></label>
+        <label class="wide"><input type="checkbox" id="org-include-key" checked> <span data-i18n="orgIncludeKey"></span></label>
+        <p class="hint wide warn-text" data-i18n="orgIncludeKeyHint"></p>
+        <label class="wide"><span data-i18n="orgAdmins"></span>
+          <textarea id="org-admins" rows="3" spellcheck="false" autocomplete="off" placeholder="ahmet.yilmaz&#10;ayse.demir"></textarea></label>
+        <p class="hint wide"><span data-i18n="orgAdminsHint"></span> <span id="org-admins-me"></span></p>
+        <div class="row wide"><button type="button" id="btn-org-save" data-i18n="orgSave"></button></div>
+        <div class="small wide" id="org-save-status" role="status"></div>
+      </fieldset>
+      </section>
+      <section class="adm-page" id="adm-eval" role="tabpanel" hidden>
+      <p class="hint" data-i18n="evalHint"></p>
+      <div class="eval-sets">
+        <label><input type="radio" name="eval-set" value="bundled" checked> <span id="eval-set-bundled"></span>
+          <button type="button" class="ghost small" id="btn-eval-download" data-i18n="evalDownload"></button></label>
+        <label><input type="radio" name="eval-set" value="feedback"> <span id="eval-set-feedback"></span></label>
+        <label><input type="radio" name="eval-set" value="custom"> <span data-i18n="evalSetCustom"></span>
+          <input type="file" id="eval-file" accept=".yaml,.yml"></label>
+      </div>
+      <label class="small"><input type="checkbox" id="eval-retrieval-only"> <span data-i18n="evalRetrievalOnly"></span></label>
+      <label class="small" id="eval-mode-row" hidden><span data-i18n="evalMode"></span>
+        <select id="eval-mode"><option value="deep" data-i18n="modeDeep"></option><option value="fast" data-i18n="modeFast"></option></select></label>
+      <div class="row">
+        <button type="button" id="btn-eval-run" data-i18n="evalRun"></button>
+        <button type="button" class="ghost" id="btn-eval-stop" data-i18n="evalStop" hidden></button>
+        <span class="small muted" id="eval-status"></span>
+      </div>
+      <div class="bar" id="eval-bar-box" hidden><div class="bar-fill" id="eval-bar"></div></div>
+      <div id="eval-result" class="eval-result"></div>
+      <details id="eval-history"><summary class="small" data-i18n="evalHistory"></summary><div id="eval-reports"></div></details>
+      <hr>
+      <h3 data-i18n="fbHeading"></h3>
+      <p class="small" id="fb-summary"></p>
+      <div class="row">
+        <button type="button" class="ghost" id="btn-fb-export" data-i18n="fbExport"></button>
+      </div>
+      <details><summary class="small" data-i18n="fbList"></summary><ul class="fb-list" id="fb-list"></ul></details>
+      </section>
+      <section class="adm-page" id="adm-usage" role="tabpanel" hidden>
+        <p class="hint" data-i18n="usageHint"></p>
+        <label class="wide"><input type="checkbox" id="usage-enabled"> <span data-i18n="usageEnabled"></span></label>
+        <label class="wide"><span data-i18n="usageDir"></span>
+          <div class="row"><input id="usage-dir"><button type="button" class="ghost" id="btn-pick-usage">…</button></div></label>
+        <div class="row">
+          <button type="button" id="btn-usage-save" data-i18n="save"></button>
+          <button type="button" class="ghost" id="btn-usage-open" data-i18n="openFolder"></button>
+          <span class="small muted" id="usage-status"></span>
+        </div>
+        <p class="small" id="usage-me"></p>
+        <div id="usage-table"></div>
+      </section>
+      <div class="dlg-actions"><button type="button" data-close data-i18n="close"></button></div>
+    </form>
+  </dialog>
+
+  <!-- Folder / rescan preview -->
+  <dialog id="dlg-folder">
+    <form method="dialog" class="dlg">
+      <h2 id="folder-title"></h2>
+      <div id="folder-body" class="folder-body"></div>
+      <div class="dlg-actions">
+        <span class="muted small" id="folder-status"></span>
+        <button type="button" class="ghost" data-close data-i18n="cancel"></button>
+        <button id="btn-folder-go" value="default" data-i18n="indexNow"></button>
+      </div>
+    </form>
+  </dialog>
+
+  <template id="tpl-answer">
+    <div class="msg assistant">
+      <div class="status small"></div>
+      <div class="elapsed small muted" hidden></div>
+      <div class="body markdown"></div>
+      <div class="verify" hidden></div>
+      <div class="cites"></div>
+      <div class="msg-actions" hidden>
+        <button class="ghost small btn-copy" data-i18n="copy"></button>
+        <button class="ghost small icon btn-fb-up" data-i18n-title="fbUp">👍</button>
+        <button class="ghost small icon btn-fb-down" data-i18n-title="fbDown">👎</button>
+        <span class="small muted fb-state"></span>
+        <button type="button" class="ghost small timing" hidden></button>
+      </div>
+      <div class="timing-detail small" hidden></div>
+    </div>
+  </template>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
