@@ -10,6 +10,7 @@ import queue
 import re
 import secrets
 import shutil
+import sqlite3
 import subprocess
 import sys
 import threading
@@ -19,7 +20,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Optional
 
-from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -127,9 +128,10 @@ class FeedbackRequest(BaseModel):
 
 
 class EvalRequest(BaseModel):
-    set: str = "bundled"              # bundled | feedback | custom
+    set: str = "bundled"              # bundled | feedback | library | custom
     yaml: Optional[str] = Field(default=None, max_length=2_000_000)   # the custom set's file content
     name: str = Field(default="", max_length=200)                      # the custom set's file name
+    limit: int = Field(default=100, ge=1, le=2000)                     # questions of the library's own set
     retrieval_only: bool = False
     mode: str = ""                    # which chat model answers: "fast" | "deep"/""
 
@@ -558,6 +560,10 @@ def create_app(cfg: Config, engine: Optional[RAGEngine] = None, warmup: bool = T
             target = store.publish(dest, c.sources_dir, c.vlm_cache_dir)
         except ValueError as exc:
             raise HTTPException(400, str(exc))
+        except (OSError, sqlite3.Error) as exc:   # disk full, connection dropped, index open elsewhere
+            log.warning("publishing failed: %s", exc)
+            raise HTTPException(500, f"not published ({exc.__class__.__name__}: {exc}); a version published there "
+                                     "before is unchanged")
         return {"ok": True, "path": str(target.parent), "report": getattr(store, "last_publish", {})}
 
     # ------------------------------------------------------------- documents
@@ -1429,24 +1435,31 @@ def create_app(cfg: Config, engine: Optional[RAGEngine] = None, warmup: bool = T
 
     @app.get("/api/eval", dependencies=admin_guard)
     def eval_info():
+        from techrag.evallibrary import library_items
         from techrag.evaluation import bundled_questions, list_reports, load_items
         from techrag.feedback import candidate_items
 
+        e = state["engine"]
         try:
             bundled = len(load_items(bundled_questions()))
         except Exception:
             bundled = 0
         running = next((j["id"] for j in jobs.items.values()
                         if j["kind"] == "eval" and j["status"] in ("queued", "running")), None)
-        return {"sets": {"bundled": bundled, "feedback": len(candidate_items(feedback_store().items()))},
+        return {"sets": {"bundled": bundled, "feedback": len(candidate_items(feedback_store().items())),
+                         "library": library_items(e.store, 1)[1] if e else 0},
                 "reports": list_reports(eval_dir()), "running": running}
 
     @app.get("/api/eval/questions", dependencies=admin_guard)
-    def eval_questions():
-        """The bundled example question set, to check and complete it against the library and load it back as an
-        own question file."""
+    def eval_questions(set: str = "bundled", limit: int = Query(100, ge=1, le=2000)):
+        """The example question set, or the questions made from the library's own tables, to check and complete them
+        against the documents and load them back as an own question file."""
+        from techrag.evallibrary import export_yaml, library_items
         from techrag.evaluation import bundled_questions
 
+        if set == "library":
+            return Response(export_yaml(library_items(eng().store, limit)[0]), media_type="text/yaml; charset=utf-8",
+                            headers={"Content-Disposition": 'attachment; filename="library_questions.yaml"'})
         return Response(bundled_questions().read_text(encoding="utf-8"), media_type="text/yaml; charset=utf-8",
                         headers={"Content-Disposition": 'attachment; filename="questions.yaml"'})
 
@@ -1479,6 +1492,7 @@ def create_app(cfg: Config, engine: Optional[RAGEngine] = None, warmup: bool = T
         from techrag.evaluation import (EvalStopped, bundled_questions, load_items, load_items_text, parse_items,
                                         run_eval, save_report)
         from techrag.evalcompare import run_setup
+        from techrag.evallibrary import library_items
         from techrag.feedback import candidate_items
         from techrag.ingest.quality import scrub
 
@@ -1489,6 +1503,8 @@ def create_app(cfg: Config, engine: Optional[RAGEngine] = None, warmup: bool = T
                 items, label = load_items(bundled_questions()), "bundled"
             elif req.set == "feedback":
                 items, label = parse_items(candidate_items(feedback_store().items())), "feedback"
+            elif req.set == "library":
+                items, label = parse_items(library_items(eng().store, req.limit)[0]), "library"
             elif req.set == "custom":
                 items, label = load_items_text(req.yaml or ""), Path(req.name or "custom.yaml").name
             else:

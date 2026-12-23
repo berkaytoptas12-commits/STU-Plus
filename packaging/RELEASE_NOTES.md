@@ -1,6 +1,29 @@
 
 ## STU Plus — Windows masaüstü uygulaması
 
+### 0.1.7 — başka belgeye başvurular, eksik vurgular, otomatik sorular
+- **Başka belgedeki tablo:** kaynak "Table 4-12 of JESD79-5" diyorsa tablo artık o belgeden getirilir (yüklüyse).
+  **Düzeltme:** önceden yanlışlıkla pasajın kendi belgesindeki Tablo 4-12 getiriliyordu.
+- **Yeri bulunamayan alıntılar:** denetçinin onayladığı ama sayfada işaretlenemeyen ifade için modele kaynağın kendi
+  cümlesi sorulur. Cümle yalnızca kaynakta aynen geçiyorsa işaretlenir ve "Cümleyi model gösterdi" yazar.
+  Admin › Ayarlar › Gelişmiş'ten kapatılır.
+- **Otomatik soru seti:** Admin › Değerlendirme'de kütüphanenin doğrulanmış tablo değerlerinden yüzlerce değer sorusu
+  üretilir (model kullanmadan, hep aynı sorular). İki ayarı karşılaştırmak içindir; uzman sorularının yerini tutmaz.
+- **Birimler:** "5 volts", "10 saniye", "85 ºC", "%5", "8 Gb", "V/ns", "ppm/°C" gibi yazılışlar tanınır. Önceden bazı doğru
+  ifadeler bu yüzden cevaptan çıkıyor, bazı yanlış birimler fark edilmiyordu. "DDR 5", "LPDDR 5", "USB-C" de tanınır.
+- **Kaybolan metin:** Word'de içerik denetimlerindeki ve izlenen değişikliklerdeki metin okunmuyordu; PDF'te sayfanın ilk ya
+  da son satırındaki değerler ve tablo başlıkları üstbilgi sanılıp atılabiliyordu. Okunamayan Word metin kutuları ve
+  denklemleri artık belge uyarısında yazar.
+- **Yayımlama yarıda kalırsa** önceki yayımlanmış indeks bozulmadan kalır ve hata gösterilir. Bozulmuş geri bildirim
+  dosyasının üzerine yazılmaz, yedeği saklanır. Alınamayan yerel kopya kendiliğinden yeniden denenir.
+- Belge bilgisi için gelen boş ya da yarım model cevabı artık kalıcı olarak saklanmaz, yeniden sorulur.
+- Cevaptaki kaynaklar dosya adını taşır: geri bildirimde dosya adı boş kalıyordu ve değerlendirmede belgeyi dosya adıyla
+  yazan sorular "yanlış belge" sayılıyordu.
+- **Yapmanız gereken:** Word ve PDF okuma düzeltmeleri yalnızca yeni indekslenen belgelere uygulanır. Mevcut belgeler için
+  kütüphaneyi bir kez "Tamamen yeniden oluştur" ile tarayın (VLM cevapları önbellekten gelir).
+- Doğrulanan: testler (sahte model sunucusu, gerçek tarayıcı, yapay belgeler). Gerçek model sunucusu ve gerçek
+  standart belgeleriyle denenmedi.
+
 ### 0.1.6 — teknik arıza artık "bulunamadı" diye gösterilmez
 - **Önemli düzeltme:** model cevap yazamadığında (düşünme uzunluk sınırını doldurunca, model sunucusu cevap ortasında
   durunca ya da boş cevap gelince) uygulama "Bu bilgi yüklenen dokümanlarda bulunamadı" diyordu. Artık önce düşünmeden

@@ -76,6 +76,19 @@ def judge_user_prompt(items: list[dict]) -> str:
     return "\n\n".join(parts)
 
 
+QUOTE_SYSTEM = """You find the place in a source that a statement rests on. For each ITEM copy from the named SOURCE the one sentence or table row that states what the STATEMENT says - word for word, in the source's own language, exactly as printed. Never translate, shorten, correct, combine or invent text. The statement may be in another language than the source. If no single sentence or row states it, give an empty text.
+
+Return ONLY JSON with exactly one entry per item id:
+{"quotes": [{"id": <item id>, "text": "the sentence or row, or empty"}]}"""
+
+
+def quote_user_prompt(sources: list[tuple[int, str]], items: list[tuple[int, int, str]]) -> str:
+    """sources: (source number, text); items: (item id, source number, statement)."""
+    parts = [f"SOURCE [{n}]:\n{text}" for n, text in sources]
+    parts += [f"ITEM {i} (SOURCE [{n}])\nSTATEMENT: {claim}" for i, n, claim in items]
+    return "\n\n".join(parts)
+
+
 SEARCH_BEFORE_NOT_FOUND = """Before concluding that the sources do not answer the question: the standard may state the requirement in its own normative terms rather than in the words of the question. Think which requirements of the standard govern what was asked (limits, timing or electrical parameters a design must satisfy, mandatory procedures) and look for them with search_docs, get_parameter or get_table in the standard's own terminology, if you have not done so yet. Then answer following the same answer contract: the requirements with their citations, and the design conclusion in the inference section. If the sources still contain neither the answer nor a requirement that governs it, answer exactly: "{not_found}"."""
 
 

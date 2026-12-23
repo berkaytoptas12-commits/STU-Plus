@@ -46,6 +46,7 @@ class FakeOpenAI:
         self.answer: Optional[Callable[[list, Optional[list]], dict]] = None  # override answer behaviour
         # override the judge: return the response text, an httpx.Response, or raise (e.g. httpx.ReadTimeout)
         self.judge: Optional[Callable[[list], object]] = None
+        self.quote: Optional[Callable[[list], str]] = None  # names the source's sentence for a statement (JSON)
         self.vlm: Optional[Callable[[str], dict]] = None  # override VLM table extraction (page text -> JSON)
         self.plan_extra: dict = {}
         self.corrections: list = []   # the failed statements each correction request listed  # fields merged into every retrieval plan (e.g. spec_phrasing)
@@ -101,6 +102,8 @@ class FakeOpenAI:
                 out = {"content": res}
             else:
                 out = {"content": self._judge(msgs)}
+        elif system.startswith("You find the place in a source"):
+            out = {"content": self.quote(msgs) if self.quote else '{"quotes": []}'}
         elif "ANSWER CONTRACT" in system:
             out = (self.answer or self._answer)(msgs, tools)
         else:

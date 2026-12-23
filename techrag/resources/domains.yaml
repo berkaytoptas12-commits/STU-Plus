@@ -47,11 +47,11 @@ domains:
       - '\b(dimm|rdimm|udimm|lrdimm|sodimm)\b'
       - '\bt(rfc|rcd|rp|ras|rc|faw|rrd|wr|wtr|ccd|refi|xs|dqss|dqsck)\b'
     standards:
-      - {id: "DDR3", patterns: ['(?<![a-z])ddr3l?\b', 'jesd79[\s-]?3']}
-      - {id: "DDR4", patterns: ['(?<![a-z])ddr4\b', 'jesd79[\s-]?4']}
-      - {id: "DDR5", patterns: ['(?<![a-z])ddr5\b', 'jesd79[\s-]?5']}
-      - {id: "LPDDR4", patterns: ['\blpddr4x?\b', 'jesd209[\s-]?4']}
-      - {id: "LPDDR5", patterns: ['\blpddr5x?\b', 'jesd209[\s-]?5']}
+      - {id: "DDR3", patterns: ['(?<![a-z])ddr[\s-]?3l?\b(?!\.\d)', 'jesd79[\s-]?3']}
+      - {id: "DDR4", patterns: ['(?<![a-z])ddr[\s-]?4\b(?!\.\d)', 'jesd79[\s-]?4']}
+      - {id: "DDR5", patterns: ['(?<![a-z])ddr[\s-]?5\b(?!\.\d)', 'jesd79[\s-]?5']}
+      - {id: "LPDDR4", patterns: ['\blpddr[\s-]?4x?\b', 'jesd209[\s-]?4']}
+      - {id: "LPDDR5", patterns: ['\blpddr[\s-]?5x?\b', 'jesd209[\s-]?5']}
     glossary:
       tRFC: Refresh Cycle Time
       tREFI: Average Refresh Interval
@@ -85,10 +85,10 @@ domains:
       - '\b(tlp|dllp)s?\b'
       - '\b(\d+(\.\d+)?)\s?gt/s\b'
     standards:
-      - {id: "PCIe 3.x", patterns: ['\bpci[\s_-]?e(?:xpress)?(?:[\s_-]+(?:base|specification|spec))*[\s_-]*(?:gen[\s-]*)?3(?:\.\d)?\b', 'pci express base specification[^\n]{0,30}revision\s*3\.\d']}
-      - {id: "PCIe 4.0", patterns: ['\bpci[\s_-]?e(?:xpress)?(?:[\s_-]+(?:base|specification|spec))*[\s_-]*(?:gen[\s-]*)?4(?:\.0)?\b', 'pci express base specification[^\n]{0,30}revision\s*4\.0']}
-      - {id: "PCIe 5.0", patterns: ['\bpci[\s_-]?e(?:xpress)?(?:[\s_-]+(?:base|specification|spec))*[\s_-]*(?:gen[\s-]*)?5(?:\.0)?\b', 'pci express base specification[^\n]{0,30}revision\s*5\.0']}
-      - {id: "PCIe 6.x", patterns: ['\bpci[\s_-]?e(?:xpress)?(?:[\s_-]+(?:base|specification|spec))*[\s_-]*(?:gen[\s-]*)?6(?:\.\d)?\b', 'pci express base specification[^\n]{0,30}revision\s*6\.\d']}
+      - {id: "PCIe 3.x", patterns: ['\bpci[\s_-]?e(?:xpress)?(?:[\s_-]+(?:base|specification|spec))*[\s_-]*(?:gen[\s-]*)?3(?:\.\d)?\b', '\bgen[\s-]*3\b(?:\s+x\d+)?\s+pci[\s_-]?e', 'pci express base specification[^\n]{0,30}revision\s*3\.\d']}
+      - {id: "PCIe 4.0", patterns: ['\bpci[\s_-]?e(?:xpress)?(?:[\s_-]+(?:base|specification|spec))*[\s_-]*(?:gen[\s-]*)?4(?:\.0)?\b', '\bgen[\s-]*4\b(?:\s+x\d+)?\s+pci[\s_-]?e', 'pci express base specification[^\n]{0,30}revision\s*4\.0']}
+      - {id: "PCIe 5.0", patterns: ['\bpci[\s_-]?e(?:xpress)?(?:[\s_-]+(?:base|specification|spec))*[\s_-]*(?:gen[\s-]*)?5(?:\.0)?\b', '\bgen[\s-]*5\b(?:\s+x\d+)?\s+pci[\s_-]?e', 'pci express base specification[^\n]{0,30}revision\s*5\.0']}
+      - {id: "PCIe 6.x", patterns: ['\bpci[\s_-]?e(?:xpress)?(?:[\s_-]+(?:base|specification|spec))*[\s_-]*(?:gen[\s-]*)?6(?:\.\d)?\b', '\bgen[\s-]*6\b(?:\s+x\d+)?\s+pci[\s_-]?e', 'pci express base specification[^\n]{0,30}revision\s*6\.\d']}
       - {id: "PCIe CEM", patterns: ['\bcem\b', 'card electromechanical']}
       - {id: "M.2", patterns: ['\bm\.2\b', 'ngff']}
     glossary:
@@ -198,7 +198,7 @@ domains:
       - {id: "USB 2.0", patterns: ['\busb\s*2(?:\.0)?\b', 'universal serial bus specification[^\n]{0,30}revision\s*2\.0']}
       - {id: "USB 3.x", patterns: ['\busb\s*3(?:\.\d)?\b', '\bsuperspeed\b']}
       - {id: "USB4", patterns: ['\busb\s*4\b']}
-      - {id: "USB Type-C", patterns: ['\btype[\s-]?c\b']}
+      - {id: "USB Type-C", patterns: ['\btype[\s-]?c\b', '\busb[\s-]?c\b']}
       - {id: "USB PD", patterns: ['\bpower delivery\b', '\busb[\s-]?pd\b']}
     glossary:
       PD: Power Delivery

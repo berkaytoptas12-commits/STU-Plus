@@ -94,10 +94,11 @@ class QueryPlan:
 
 def _no_values(text: str) -> str:
     """A value the planner put into its phrasing anyway is replaced by X: it is a search aid, not a source."""
-    from techrag.units import find_quantities
+    from techrag.units import find_quantities, short_bit
 
     for q in find_quantities(text):
-        text = text.replace(q.text, "X", 1)
+        if not short_bit(q):        # "an 8Gb device" is the condition asked about, not a value
+            text = text.replace(q.text, "X", 1)
     return text
 
 

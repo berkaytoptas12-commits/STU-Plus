@@ -880,7 +880,7 @@ def migrate_index(cfg: Config, store: Store, progress: Progress = lambda m: None
             store.set_pages(doc.id, [(p, g.label, *g.encode()) for p, g in sorted(geoms.items())], meta)
         rep["documents"] += 1
         rep["pages"] += len(geoms)
-    pairs = compute_supersedence(store.documents())
+    pairs = compute_supersedence([d for d in store.documents() if not d.missing])   # as after indexing (_finish)
     with gate.write():
         store.set_superseded(pairs)
     return rep

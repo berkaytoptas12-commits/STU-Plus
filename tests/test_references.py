@@ -10,12 +10,12 @@ OVERVIEW = ("The quokka controller refresh overview. The quokka refresh timing v
             "The exit procedure is described in Section 5.3.")
 
 
-def _xref_pdf(path, table_label="4-12"):
+def _xref_pdf(path, table_label="4-12", standard="DDR4"):
     sections = [(1, "1 Overview", 2), (1, "4 Timing", 3), (2, "4.1 Refresh timing tables", 3),
                 (1, "5 Self refresh", 4), (2, "5.3 Exit procedure", 4)]
     doc = pymupdf.open()
     page = doc.new_page()
-    page.insert_text((72, 90), "JEDEC STANDARD DDR4 SDRAM Supplement", fontsize=14)
+    page.insert_text((72, 90), f"JEDEC STANDARD {standard} SDRAM Supplement", fontsize=14)
     page = doc.new_page()
     page.insert_text((72, 90), "1 Overview", fontsize=14)
     page.insert_textbox(pymupdf.Rect(72, 120, 540, 300), OVERVIEW, fontsize=11)
@@ -91,7 +91,7 @@ def test_the_reference_makes_room_by_dropping_the_lowest_ranked_passage(engine, 
 
     top, low, mid = passage(0.9, "x " * 400), passage(0.1, "y " * 400), passage(0.5, "z " * 400)
     ref = passage(0.8, "t " * 400, "Table 1-1")
-    monkeypatch.setattr(r, "follow_references", lambda ps: [(0, ref)])
+    monkeypatch.setattr(r, "follow_references", lambda ps, scope=None: [(0, ref)])
     out = r.with_references([top, mid, low], budget=3 * 530)
     assert out == [top, mid, ref], [p.score for p in out]
     out = r.with_references([top, mid, low], budget=1000)

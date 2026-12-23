@@ -24,6 +24,7 @@ import numpy as np
 
 from techrag.askctx import Cancelled
 from techrag.config import Config
+from techrag.crossref import DocumentNames, choose
 from techrag.embeddings import Embedder
 from techrag.ingest.chunker import estimate_tokens
 from techrag.ingest.quality import scrub
@@ -148,8 +149,10 @@ def join_chunks(rows: Sequence[ChunkRow]) -> str:
 class DocCatalog:
     """Small in-memory view of the documents table, refreshed when the index changes."""
 
-    def __init__(self, store: Store):
+    def __init__(self, store: Store, registry=None):
         self.store = store
+        self.registry = registry        # the standards and how they are written (techrag.domains)
+        self._names: Optional[DocumentNames] = None
         self._version: Optional[str] = None
         self._docs: dict[int, DocumentRow] = {}
         self._amends: dict[int, list[int]] = {}
@@ -162,8 +165,23 @@ class DocCatalog:
                 self._docs = {d.id: d for d in self.store.documents()}
                 docs = list(self._docs.values())
                 self._amends = {d.id: amended_targets(d, docs) for d in docs if d.doc_type in AMENDING_TYPES}
+                self._names = None
                 self._version = version
             return self._docs
+
+    def names(self) -> DocumentNames:
+        docs = self.docs()
+        with self._lock:
+            if self._names is None:
+                self._names = DocumentNames(docs.values(), self.registry)
+            return self._names
+
+    def allowed(self, scope: Optional[Scope]) -> set[int]:
+        """Documents a reference to another document may lead to: those of the question's scope when the user or a
+        standard named in the question set it, otherwise every current document."""
+        if scope is not None and scope.doc_ids is not None and scope.reason not in ("domain", "all"):
+            return set(scope.doc_ids)
+        return {d.id for d in self.docs().values() if not d.missing and d.superseded_by is None}
 
     def amends(self, doc_id: int) -> list[int]:
         """Base documents an errata/ECN/amendment applies to ([] when not identified)."""
@@ -426,7 +444,7 @@ class Retriever:
                     confidence = conf if confidence is None else min(confidence, conf)
             passages = self.build_passages(selected, budget)
             rescored = self._rescore(plan, passages, timings)
-            passages = self.with_references(passages, budget)
+            passages = self.with_references(passages, budget, scope)
             if rescored:
                 confidence = min((max((p.score for p in passages if p.doc_id in ids and not p.referenced_as),
                                       default=0.0) for ids in scope.per_entity.values()), default=None)
@@ -448,7 +466,7 @@ class Retriever:
             ranked, confidence = self._rank(plan, scope, timings)
         passages = self.build_passages(ranked[:k], budget)
         rescored = self._rescore(plan, passages, timings)
-        passages = self.with_references(passages, budget)
+        passages = self.with_references(passages, budget, scope)
         if rescored:
             confidence = max((p.score for p in passages if not p.referenced_as), default=None)
         params = []
@@ -621,15 +639,17 @@ class Retriever:
         section = next((s for s in self.store.doc_sections(doc_id) if _section_number(s, number)), None)
         return self.store.section_chunks(doc_id, section) if section else []
 
-    def follow_references(self, passages: list[Passage]) -> list[tuple[int, Passage]]:
-        """Tables and sections the passages refer to, from the passage's own document (so always inside the
-        scope that produced it): [(index of the referring passage, passage)], at most
-        retrieval.follow_references, each cut to retrieval.reference_tokens. Already included text is skipped."""
+    def follow_references(self, passages: list[Passage], scope: Optional[Scope] = None) -> list[tuple[int, Passage]]:
+        """Tables and sections the passages refer to: from the passage's own document or, when the reference names
+        another one ("Table 4-12 of JESD79-5"), from that document if it is loaded and inside the question's scope
+        (techrag.crossref). [(index of the referring passage, passage)], at most retrieval.follow_references, each
+        cut to retrieval.reference_tokens. Already included text is skipped."""
         rc = self.cfg.retrieval
         if rc.follow_references <= 0 or not passages:
             return []
         have = {cid for p in passages for cid in p.chunk_ids}
         docs = self.catalog.docs()
+        names, allowed = self.catalog.names(), self.catalog.allowed(scope)
         out: list[tuple[int, Passage]] = []
         seen: set[tuple] = set()
         for i, p in enumerate(passages):
@@ -640,11 +660,18 @@ class Retriever:
                     kind, label = "table", m.group("table").rstrip(".")
                 else:
                     kind, label = "section", (m.group("section") or m.group("para")).rstrip(".")
-                key = (p.doc_id, kind, label.lower())
+                doc_id: Optional[int] = p.doc_id
+                own = docs.get(p.doc_id)
+                meant = names.meant(p.text, m.start(), m.end(), own) if own is not None else None
+                if meant is not None:
+                    doc_id = choose(meant, own, allowed)
+                    if doc_id is None:
+                        continue
+                key = (doc_id, kind, label.lower())
                 if key in seen:
                     continue
                 seen.add(key)
-                rows = self._table_rows(p.doc_id, label) if kind == "table" else self._section_rows(p.doc_id, label)
+                rows = self._table_rows(doc_id, label) if kind == "table" else self._section_rows(doc_id, label)
                 rows = [r for r, _ in self._evidence_rows([(r, 0.0) for r in rows])]
                 if not rows or all(r.id in have for r in rows):
                     continue
@@ -664,10 +691,10 @@ class Retriever:
                     out.append((i, self._passage(g, {}, docs, referenced_as=name, score=p.score * 0.9)))
         return out
 
-    def with_references(self, passages: list[Passage], budget: int) -> list[Passage]:
+    def with_references(self, passages: list[Passage], budget: int, scope: Optional[Scope] = None) -> list[Passage]:
         """The passages plus what they refer to. When the token budget is full, the lowest ranked passages that
         no reference came from make room; a reference that still does not fit is left out."""
-        refs = self.follow_references(passages)
+        refs = self.follow_references(passages, scope)
         if not refs:
             return passages
         keep = list(range(len(passages)))

@@ -251,7 +251,7 @@ class RetrievalConfig:
     clarify_ambiguous: bool = True
     parameter_rows: int = 12        # typed parameter rows pre-fetched for numeric questions
     # Tables / sections a retrieved passage refers to ("see Table 4-12", "Section 3.2") are added from the same
-    # document: at most this many, each cut to reference_tokens (0 = off).
+    # document, or from the loaded one the reference names ("Table 4-12 of JESD79-5"): at most this many, each cut to reference_tokens (0 = off).
     follow_references: int = 3
     reference_tokens: int = 1200
 
@@ -263,6 +263,10 @@ class AnswerConfig:
     judge_batch: int = 8
     regenerate: bool = True         # one regeneration pass for failing claims
     repair_citations: bool = True   # add the citation of the given source that states a claim's values
+    # A supported statement whose source sentence could not be found by its numbers and terms (a Turkish statement, an
+    # English standard): the model names the sentence, used only when it stands word for word in the source (one more
+    # short model call, only for answers with such statements).
+    source_quotes: bool = True
     # Before a "not found" answer the model is asked once to search for the requirement that governs the question
     # in the standard's own terms (needs tool calling; one more model turn only for such answers).
     search_before_not_found: bool = True

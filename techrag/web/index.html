@@ -317,6 +317,7 @@
           <input type="number" id="set-dense-k" min="5" max="500" step="5"></label>
         <p class="hint wide" data-i18n="advTopKHint"></p>
         <label><input type="checkbox" id="set-repair-cites"> <span data-i18n="advRepair"></span></label>
+        <label><input type="checkbox" id="set-quotes"> <span data-i18n="advQuotes"></span></label>
         <label><input type="checkbox" id="set-search-more"> <span data-i18n="advSearchMore"></span></label>
         <label><span data-i18n="advToolRounds"></span>
           <input type="number" id="set-tool-rounds" min="0" max="10" step="1"></label>
@@ -362,6 +363,11 @@
         <label><input type="radio" name="eval-set" value="bundled" checked> <span id="eval-set-bundled"></span>
           <button type="button" class="ghost small" id="btn-eval-download" data-i18n="evalDownload"></button></label>
         <label><input type="radio" name="eval-set" value="feedback"> <span id="eval-set-feedback"></span></label>
+        <label><input type="radio" name="eval-set" value="library"> <span id="eval-set-library"></span></label>
+        <div class="eval-library"><label class="small"><span data-i18n="evalLibraryLimit"></span>
+          <input type="number" id="eval-library-limit" min="1" max="2000" step="1" value="100"></label>
+          <button type="button" class="ghost small" id="btn-eval-download-library" data-i18n="evalDownload"></button>
+          <p class="hint" data-i18n="evalLibraryHint"></p></div>
         <label><input type="radio" name="eval-set" value="custom"> <span data-i18n="evalSetCustom"></span>
           <input type="file" id="eval-file" accept=".yaml,.yml"></label>
       </div>

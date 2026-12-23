@@ -24,7 +24,7 @@ from dataclasses import asdict, dataclass, field
 from typing import Callable, Optional, Sequence
 
 from techrag.prompts import HEADINGS, NOT_FOUND
-from techrag.units import _quantity, find_quantities, table_quantities
+from techrag.units import _quantity, find_quantities, short_bit, table_quantities
 
 SUPPORTED, UNSUPPORTED, UNVERIFIED, NOT_CHECKED = "supported", "unsupported", "unverified", "not_checked"
 VERDICTS = ("supported", "partial", "unsupported")
@@ -393,6 +393,15 @@ def deterministic_check(claims: list[Claim], registry) -> None:
                 if hit:
                     origin = {"text": q.text.strip(), "from": name, "sources": hit}
                     break
+            if origin is None and short_bit(q) and not any(x.base == "byte" and x.number == q.number
+                                                           for s in good_docs for x in qty_all[s.n]):
+                # A density ("for an 8Gb device") is mostly a condition, and stands in a source as "8Gb" but also as
+                # "8G" or bare under "Density": its number is checked like any other number (a single digit is left to
+                # the judge) - unless the source states it as bytes: 8 Gb is not 8 GB.
+                if q.number.isdigit() and len(q.number) == 1:
+                    continue
+                same = [s.n for s in good_docs if _value_present(q.number, pools_val[s.n])]
+                origin = {"text": q.text.strip(), "from": "document", "sources": same} if same else None
             if origin:
                 c.values.append(origin)
                 continue
@@ -541,6 +550,33 @@ def correction_schema(ids: Sequence[int]) -> dict:
     return {"type": "object",
             "properties": {"fixes": {"type": "array", "items": item, "minItems": len(ids), "maxItems": len(ids)}},
             "required": ["fixes"], "additionalProperties": False}
+
+
+def quote_schema(ids: Sequence[int]) -> dict:
+    """The reply to a request for the source's own sentences: one text per item (empty: there is none)."""
+    item = {"type": "object", "properties": {"id": {"type": "integer", "enum": list(ids)}, "text": {"type": "string"}},
+            "required": ["id", "text"], "additionalProperties": False}
+    return {"type": "object",
+            "properties": {"quotes": {"type": "array", "items": item, "minItems": len(ids), "maxItems": len(ids)}},
+            "required": ["quotes"], "additionalProperties": False}
+
+
+def parse_quotes(obj, ids: Sequence[int]) -> dict[int, str]:
+    """{item id: text} for the items that got one text; an id named twice says nothing."""
+    out: dict[int, str] = {}
+    twice: set[int] = set()
+    for q in (obj.get("quotes") if isinstance(obj, dict) else None) or []:
+        if not isinstance(q, dict) or not isinstance(q.get("text"), str):
+            continue
+        try:
+            i = int(q.get("id"))
+        except (TypeError, ValueError):
+            continue
+        if i in out:
+            twice.add(i)
+        if i in ids:
+            out[i] = q["text"].strip()
+    return {i: text for i, text in out.items() if text and i not in twice}
 
 
 def parse_verdicts(obj, ids: Sequence[int]) -> dict[int, tuple[str, str]]:

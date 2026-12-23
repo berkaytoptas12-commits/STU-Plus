@@ -273,3 +273,47 @@ def test_a_fast_mode_view_follows_the_switch_to_the_copy(shared, engine, fake):
     assert mgr.check()                            # renewed copy; the first copy's file is cleaned up
     assert not first.exists() and Path(view.shared.db_path) == swaps[1]
     assert view.retrieve("DDR5 tRFC").passages, "the view keeps answering from the renewed copy"
+
+
+def test_a_copy_that_failed_is_tried_again_by_itself(shared, engine, monkeypatch):
+    """The page says so ("tried again shortly"); it was not, until the app was started again."""
+    import time
+
+    monkeypatch.setattr(mirror, "RETRY_SECONDS", (0.05, 0.05, 0.05))
+    mgr, swaps = _manager(engine)
+    mgr.configure(shared)
+    real, tries = mirror.source_identity, []
+
+    def flaky(db):
+        tries.append(1)
+        if len(tries) < 5:
+            return real(db) + f"|{len(tries)}"      # the library changes while it is copied
+        return real(db)
+    monkeypatch.setattr(mirror, "source_identity", flaky)
+    mgr.start()
+    try:
+        for _ in range(200):
+            if swaps:
+                break
+            time.sleep(0.02)
+        assert len(swaps) == 1 and mgr.status()["state"] == "ready"
+        n = len(tries)
+        time.sleep(0.4)
+        assert len(tries) == n, "and then the network is left alone again"
+    finally:
+        mgr.stop()
+
+
+def test_a_copy_that_keeps_failing_is_not_tried_for_ever(shared, engine, monkeypatch):
+    import time
+
+    monkeypatch.setattr(mirror, "RETRY_SECONDS", (0.02, 0.02))
+    mgr, _ = _manager(engine)
+    mgr.configure(shared)
+    mgr._wake.clear()
+    calls = []
+    monkeypatch.setattr(mgr.mirror, "sync", lambda *a: calls.append(1) or mgr.mirror.status.update(state="error"))
+    mgr.start()
+    time.sleep(0.6)
+    mgr.stop()
+    assert len(calls) in (3, 4), "the first try, then once per wait"

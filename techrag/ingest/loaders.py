@@ -310,6 +310,24 @@ def load_html(path: Path) -> LoadedDocument:
 
 # -------------------------------------------------------------------------- DOCX
 
+_W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+
+
+def _as_shown(body) -> None:
+    """The document as Word shows it with every change accepted, in memory only: python-docx passes over text that
+    stands in a content control or was inserted with "Track changes" - "the limit is 3.3 V" lost its 3.3 V."""
+    for el in list(body.iter(_W + "del", _W + "moveFrom")):
+        if el.getparent() is not None:
+            el.getparent().remove(el)
+    for el in list(body.iter(_W + "sdt", _W + "ins", _W + "moveTo", _W + "customXml", _W + "smartTag")):
+        content = el.find(_W + "sdtContent") if el.tag == _W + "sdt" else el
+        parent = el.getparent()
+        at = parent.index(el)
+        for k, child in enumerate(list(content) if content is not None else []):
+            parent.insert(at + k, child)
+        parent.remove(el)
+
+
 def load_docx(path: Path) -> LoadedDocument:
     try:
         import docx  # python-docx
@@ -320,6 +338,16 @@ def load_docx(path: Path) -> LoadedDocument:
     d = docx.Document(str(path))
     blocks: list[Block] = []
     toc: list[tuple[int, str, int]] = []
+    warnings: list[str] = []
+    _as_shown(d.element.body)
+    # Word writes a text box twice, the second time for older versions (mc:Fallback)
+    boxes = sum(1 for b in d.element.body.iter(_W + "txbxContent")
+                if not any(a.tag.endswith("}Fallback") for a in b.iterancestors()))
+    if boxes:
+        warnings.append(f"{boxes} text box(es) are not read; put their text into the document's body")
+    equations = sum(1 for _ in d.element.body.iter("{http://schemas.openxmlformats.org/officeDocument/2006/math}oMath"))
+    if equations:
+        warnings.append(f"{equations} equation(s) are not read; the text around them is")
     for child in d.element.body.iterchildren():
         tag = child.tag.rsplit("}", 1)[-1]
         if tag == "p":
@@ -328,6 +356,8 @@ def load_docx(path: Path) -> LoadedDocument:
             if not text:
                 continue
             style = (para.style.name or "").lower() if para.style is not None else ""
+            if re.match(r"toc\s*\d|table of figures", style):
+                continue        # Word's own table of contents
             m = re.match(r"heading\s*(\d)", style)
             if m:
                 toc.append((int(m.group(1)), text, 1))
@@ -337,6 +367,7 @@ def load_docx(path: Path) -> LoadedDocument:
             blocks.append(Block(1, text))
         elif tag == "tbl":
             rows = [[_cell(c.text) for c in row.cells] for row in Table(child, d).rows]
+            rows = [r for r in rows if any(r)]
             if len(rows) >= 2:
                 width = max(len(r) for r in rows)
                 rows = [r + [""] * (width - len(r)) for r in rows]
@@ -345,4 +376,4 @@ def load_docx(path: Path) -> LoadedDocument:
                     + ["| " + " | ".join(r) + " |" for r in rows[1:]]
                 )
                 blocks.append(Block(1, md, TABLE_KIND))
-    return LoadedDocument(path, title_from_path(path), blocks, 1, toc)
+    return LoadedDocument(path, title_from_path(path), blocks, 1, toc, warnings=warnings)

@@ -71,6 +71,7 @@ answer:
   verify: true                       # deterministic number/unit/citation check (off -> answers are "not checked")
   judge: true                        # fresh-context entailment judge (off -> statements are "not checked")
   regenerate: true                   # one correction pass for failing claims
+  source_quotes: true                # no highlight found: ask the model for the source's sentence (used only word for word)
   failed_claims: strip               # strip | flag
 
 tls:                                 # HTTPS model endpoints (SSL: CERTIFICATE_VERIFY_FAILED -> see README)

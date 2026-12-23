@@ -232,3 +232,49 @@ def test_an_unreachable_server_is_worded_for_the_place_it_is_seen(ui, engine, mo
     ui.press("#question", "Enter")
     ui.wait_for_selector(".msg.assistant .verify.warning")
     assert "Model sunucusuna bağlanılamadı" in ui.inner_text(".msg.assistant"), "a question: what the user can do"
+
+
+# ------------------------------------------------------------------------ sentences named by the model, own questions
+
+def test_a_sentence_named_by_the_model_is_marked_and_said_so(ui, engine, fake):  # noqa: F811
+    from fakeserver import sources_in
+
+    def answer(msgs, tools):
+        src = sources_in(msgs)
+        n = next(k for k in sorted(src) if "REFRESH command every" in re.sub(r"\s+", " ", src[k]))
+        return {"content": f"Denetleyici yenileme komutunu düzenli aralıklarla göndermelidir [{n}]."}
+    fake.answer = answer
+    fake.judge = lambda msgs: json.dumps({"verdicts": [{"id": int(i), "verdict": "supported", "reason": ""}
+                                                       for i in re.findall(r"^CLAIM (\d+):", msgs[-1]["content"], re.M)]})
+    fake.quote = lambda msgs: json.dumps({"quotes": [{"id": 1, "text": "The controller shall issue a REFRESH command every tREFI = 7.8 us."}]})
+    _ask(ui, "DDR4 controller REFRESH command")
+    ui.click(".msg.assistant .body button.cite")
+    ui.wait_for_selector("#tab-source .hl", timeout=15000)
+    note = ui.locator("#tab-source .pv-note")
+    assert "Cümleyi model gösterdi" in note.inner_text() and "aynen geçiyor" in note.get_attribute("title")
+    assert "⚠" not in note.inner_text(), "it was found: no warning"
+    assert ui.evaluate("() => t('cStage_quote')") == "alıntı yeri"
+
+
+def test_questions_from_the_library_s_own_tables(ui):  # noqa: F811
+    _admin(ui, "adm-eval")
+    ui.wait_for_function("() => document.querySelector('#eval-set-library').textContent.includes('4 soru')")
+    ui.fill("#eval-library-limit", "2")
+    with ui.expect_download() as d:
+        ui.click("#btn-eval-download-library")
+    text = Path(d.value.path()).read_text(encoding="utf-8")
+    assert d.value.suggested_filename == "library_questions.yaml" and text.count("- id: lib-") == 2
+    ui.check("input[name=eval-set][value=library]")
+    ui.check("#eval-retrieval-only")
+    ui.click("#btn-eval-run")
+    ui.wait_for_selector(".ev-item >> nth=1", timeout=30000)
+    assert ui.locator(".ev-item").count() == 2
+    ui.wait_for_function("() => document.querySelector('#eval-reports').textContent.includes('kütüphane tablolarından')")
+
+
+def test_a_library_without_checked_tables_offers_no_own_questions(ui, engine):  # noqa: F811
+    with engine.store.connect() as con:
+        con.execute("UPDATE parameters SET verified = 0")
+    _admin(ui, "adm-eval")
+    ui.wait_for_function("() => document.querySelector('#eval-set-library').textContent.includes('0 soru')")
+    assert ui.is_disabled("input[name=eval-set][value=library]") and ui.is_disabled("#btn-eval-download-library")

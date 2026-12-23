@@ -26,14 +26,15 @@ from techrag import askctx, clarify
 from techrag.config import Config, same_path, write_text_atomic
 from techrag.domains import DomainRegistry
 from techrag.embeddings import Embedder, create_embedder
-from techrag.evidence import EvidenceLocator
+from techrag.evidence import QUOTE_REASONS, EvidenceLocator
 from techrag.ingest.metadata import AMENDING_TYPES
 from techrag.ingest.quality import scrub
 from techrag.ingest.vlm import render_page as _render
 from techrag.library import LibraryView
 from techrag.llm import LLMClient, LLMError, ToolsUnsupported, image_part, parse_json_object
-from techrag.prompts import (ANSWER_NOW, JUDGE_SYSTEM, NOT_FOUND, answer_system_prompt, correct_prompt,
-                             answer_user_prompt, judge_user_prompt, message, search_before_not_found)
+from techrag.prompts import (ANSWER_NOW, JUDGE_SYSTEM, NOT_FOUND, QUOTE_SYSTEM, answer_system_prompt, correct_prompt,
+                             answer_user_prompt, judge_user_prompt, message, quote_user_prompt,
+                             search_before_not_found)
 from techrag.query import QueryPlan, QueryPlanner
 from techrag.reranker import Reranker, create_reranker
 from techrag.retrieval import DocCatalog, RetrievalResult, Retriever, Scope
@@ -43,7 +44,7 @@ from techrag.verify import (CITATION, NOT_CHECKED, SUPPORTED, UNSUPPORTED, UNVER
                             JUDGE_FAILURE_CODES, Verification, apply_verdict, deterministic_check, is_not_found,
                             judge_failed,
                             parse_answer, parse_citations, parse_verdicts, render, repair_citations, verdict_schema,
-                            correction_schema)
+                            correction_schema, parse_quotes, quote_schema)
 
 log = logging.getLogger("techrag.engine")
 _UNSET = object()
@@ -57,6 +58,8 @@ JUDGE_SOURCE_CHARS = 6000
 JUDGE_MIN_SOURCE_CHARS = 700        # the shortest excerpt a source is cut to when a request must fit
 JUDGE_REPLY_BASE, JUDGE_REPLY_PER_CLAIM = 300, 160
 JUDGE_RETRY_REPLY = 2048            # a claim whose verdict was cut off is asked again with this much room
+QUOTE_REPLY = 200                   # tokens for one sentence or table row
+MAX_QUOTES = 12                     # statements the model is asked to name the source's sentence for, per answer
 _CONTEXT_ERROR = re.compile(r"context length|context window|maximum context|max_model_len|too long|too many tokens|"
                             r"exceeds|prompt is too|input length", re.I)
 
@@ -177,7 +180,7 @@ class RAGEngine:
     def _set_view(self) -> None:
         self.store = (LibraryView(self.shared, self.personal, self.cfg.personal_config().sources_dir)
                       if self.personal is not None else self.shared)
-        self.catalog = DocCatalog(self.store)
+        self.catalog = DocCatalog(self.store, self.domains)
 
     def replace_shared(self, store: Store) -> None:
         """Answer from another copy of the shared library's index from now on (the local copy of a network library
@@ -377,7 +380,7 @@ class RAGEngine:
         if fixes:
             notes.append("Errata/ECN loaded for this document: " + "; ".join(f"'{f.title}'" for f in fixes))
         return {"entities": list(d.entities), "doc_type": d.doc_type, "revision": d.revision,
-                "relation": " | ".join(notes)}
+                "relation": " | ".join(notes), "doc_path": d.path}
 
     def _link_clauses(self, registry: SourceRegistry) -> None:
         """Tie errata/ECN passages to the base-document passages of the clauses they address."""
@@ -766,6 +769,10 @@ class RAGEngine:
         askctx.check()
         t = time.time()
         self._locate(verification.claims, registry)
+        missing = self._unquoted(verification.claims, registry) if self.cfg.answer.source_quotes else []
+        if missing:
+            yield {"type": "status", "stage": "locating"}
+            self._locate_by_quote(missing, registry)
         timings["locate"] = round(time.time() - t, 3)
         timings["total"] = round(time.time() - t0, 3)
         ctx = askctx.current()
@@ -1069,6 +1076,63 @@ class RAGEngine:
                     log.info("evidence not located: claim %s cites [%s] %r p. %s-%s: %s %s %s", c.id, n,
                              (s.doc_title or "")[:60], s.page_start, s.page_end, rec.get("status"), rec["reason"],
                              json.dumps(rec.get("diag") or {}, ensure_ascii=False, sort_keys=True))
+
+    @staticmethod
+    def _unquoted(claims: list[Claim], registry: SourceRegistry) -> list[tuple[Claim, int]]:
+        """(claim, index of the location record) of statements the judge confirmed whose sentence in a cited source was
+        not found by its numbers and terms; those without any highlight first."""
+        out = [(c, i) for c in claims if c.status == SUPPORTED and c.judge.get("completed")
+               for i, rec in enumerate(c.evidence)
+               if rec.get("reason") in QUOTE_REASONS and rec.get("kind") not in ("parameter", "calc", "user")]
+        out.sort(key=lambda x: any(rec.get("regions") for rec in x[0].evidence))
+        return out[:MAX_QUOTES]
+
+    def _locate_by_quote(self, missing: list[tuple[Claim, int]], registry: SourceRegistry) -> None:
+        """Ask the model for the source's own sentence behind each of these statements and mark it - only when it
+        stands word for word in the source and on the page. It changes no verdict, and when anything fails the
+        statement simply stays without a highlight, with the reason it had."""
+        items = [(k, c.evidence[i]["n"], c.text) for k, (c, i) in enumerate(missing, 1)]
+        room = self.context_tokens() - self._tokens(QUOTE_SYSTEM) - 200
+        reply, texts, used, asked = 0, {}, 0, []
+        for k, n, claim in items:       # as many as fit into one request
+            about = " ".join(c for _, m, c in items if m == n)
+            text = texts.get(n) or judge_excerpt(registry.get(n).evidence(), about, JUDGE_SOURCE_CHARS)
+            cost = (0 if n in texts else self._tokens(text)) + self._tokens(claim) + 20
+            if used + cost + reply + QUOTE_REPLY > room:
+                continue
+            texts[n] = text
+            used, reply = used + cost, reply + QUOTE_REPLY
+            asked.append((k, n, claim))
+        if not asked:
+            return
+        ids = [k for k, _, _ in asked]
+        try:
+            with askctx.stage("quote"):
+                res = self.llm.chat([{"role": "system", "content": QUOTE_SYSTEM},
+                                     {"role": "user", "content": quote_user_prompt(list(texts.items()), asked)}],
+                                    json_mode=True, schema=quote_schema(ids), temperature=0.0, thinking=False,
+                                    max_tokens=reply + 100)
+            quotes = parse_quotes(parse_json_object(res.content), ids)
+        except askctx.Cancelled:
+            raise
+        except Exception as exc:
+            log.warning("the source's sentences were not named: %s", scrub(exc, 200))
+            return
+        locator = EvidenceLocator(self.store, self.catalog)
+        why: dict[str, int] = {}
+        for k, n, _claim in asked:
+            c, i = missing[k - 1]
+            if k not in quotes:
+                rec, problem = None, "none named"
+            else:
+                try:
+                    rec, problem = locator.locate_quote(c.text, registry.get(n), quotes[k])
+                except Exception as exc:    # a location problem must never break the answer
+                    rec, problem = None, exc.__class__.__name__
+            if rec is not None:
+                c.evidence[i] = rec
+            why[problem or "located"] = why.get(problem or "located", 0) + 1
+        log.info("sentences named by the model for %d statement(s): %s", len(asked), why)
 
     def ask(self, question: str, history: Optional[Sequence[dict]] = None,
             domains: Optional[Sequence[str]] = None, doc_ids: Optional[Sequence[int]] = None,

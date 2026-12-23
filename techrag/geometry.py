@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 from typing import Iterable, Optional, Sequence
 
-_FOLD = str.maketrans({"µ": "u", "μ": "u", "Ω": " ohm ", "−": "-", "–": "-", "—": "-", "‐": "-",
+_FOLD = str.maketrans({"µ": "u", "μ": "u", "Ω": " ohm ", "\u2126": " ohm ", "−": "-", "–": "-", "—": "-", "‐": "-",
                        "ﬁ": "fi", "ﬂ": "fl", "ﬀ": "ff", "ﬃ": "ffi", "ﬄ": "ffl", " ": " "})
 # A minus sign belongs to the number it stands in front of ("-40", "(-40"), not to "DDR4-3200" or "1-5".
 _TOKEN = re.compile(r"(?:(?<![a-z0-9.,])-(?=\d))?[a-z0-9]+(?:[.,][0-9]+)*")

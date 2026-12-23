@@ -24,7 +24,7 @@ const I18N = {
     publishTo: "Yayımlanacak hedef klasör (ör. ağ paylaşımı)", publish: "Yayımla", rebuild: "Tamamen yeniden oluştur",
     reasoning: "Model düşünmesi", copy: "Kopyala", copied: "Kopyalandı ✓",
     placeholder: "Sorunuzu yazın (Türkçe veya İngilizce)… Enter: gönder, Shift+Enter: yeni satır",
-    stPlanning: "Soru çözümleniyor ve kaynaklar aranıyor…", stAnswering: "Cevap yazılıyor…", stVerifying: "İfadeler kaynaklara karşı doğrulanıyor…",
+    stPlanning: "Soru çözümleniyor ve kaynaklar aranıyor…", stAnswering: "Cevap yazılıyor…", stVerifying: "İfadeler kaynaklara karşı doğrulanıyor…", stLocating: "Alıntıların yeri sayfada aranıyor…",
     stRegenerating: "{0} ifade doğrulanamadı, düzeltiliyor…", stNoTools: "Sunucu araç çağrısını desteklemiyor; araçsız devam ediliyor.",
     stAnsweringAgain: "Model cevap yazmadan durdu; düşünmeden yeniden soruluyor…", stContextFull: "Araç sonuçları modelin bağlamına sığmadı; ilk kaynaklarla cevaplanıyor…",
     scopeEntity: "kapsam: {0} (soruda geçen standart)", scopeUser: "kapsam: seçili bucket / dokümanlar", scopeDomain: "koleksiyon: {0}", scopeAll: "kapsam: tüm kütüphane",
@@ -36,7 +36,7 @@ const I18N = {
     tFigures: "Şekil sayfaları (görsel model)", tGenerate: "Cevap yazma ({0} model çağrısı)", tGenerateThink: "Cevap yazma ({0} model çağrısı, düşünme açık)",
     tTools: "— bunun {0} araç çağrısı", tVerify: "Doğrulama (bağımsız denetçi)", tRegenerate: "Hatalı ifadeleri düzeltme",
     tLocate: "Kanıt konumu", tTotal: "Toplam", tCalls: "Model çağrıları",
-    cStage_plan: "planlayıcı", cStage_answer: "cevap", cStage_judge: "denetçi", cStage_regenerate: "düzeltme", cStage_figure: "görsel model", cStage_tools: "araçlar", cStage_other: "diğer",
+    cStage_plan: "planlayıcı", cStage_answer: "cevap", cStage_judge: "denetçi", cStage_regenerate: "düzeltme", cStage_quote: "alıntı yeri", cStage_figure: "görsel model", cStage_tools: "araçlar", cStage_other: "diğer",
     cLine: "{0}: {1} çağrı, {2} — {3} token{4}{7}{5}{6}", cPrompt: ", istem {0} token", cCached: " (önbellekten: {0})", cTotal: "Toplam: {0} token (düşünme dahil)", cThink: " (düşünme {0})", cSpeed: ", {0} token/sn", cFirst: ", ilk token en geç {0}",
     notifySetting: "Pencere küçültülmüş, gizli veya arkadayken cevap hazır olunca Windows bildirimi göster",
     advToolRounds: "En fazla araç turu (her tur ayrı bir model çağrısı; az tur daha hızlı)",
@@ -125,6 +125,7 @@ const I18N = {
     advContext: "Model bağlam uzunluğu (token)", ctxInfo: "sunucunun bildirdiği: {0} · kullanılan: {1}",
     ctxUnknown: "sunucu bağlam uzunluğunu bildirmiyor; bu değer kullanılır",
     advJudgeBatch: "Denetleyici: bir istekte en fazla ifade", advRepair: "Yanlış atıfı düzelt (değer, verilen başka bir kaynakta geçiyorsa)",
+    advQuotes: "Yeri bulunamayan alıntı için kaynağın kendi cümlesini modele sor (yalnızca kaynakta aynen geçiyorsa işaretlenir)",
     advSearchMore: "\"Bulunamadı\" demeden önce modele ilgili gereksinimi bir kez daha arat",
     advRefs: "İzlenecek tablo / bölüm başvurusu (0 = kapalı)", advPageScore: "VLM tablo sayfası eşiği", advMaxPages: "Belge başına en fazla VLM sayfası",
     advTopK: "Modele verilen pasaj sayısı (top k)", advRerankCand: "Rerank'e giden aday sayısı",
@@ -141,7 +142,8 @@ const I18N = {
     fbHeading: "Cevap geri bildirimleri", fbSummary: "{0} kayıt: {1} 👍, {2} 👎 ({3} tanesinde doğru değer var) — {4} aday değerlendirme maddesi",
     fbExport: "Aday maddeleri dışa aktar (.yaml)", fbList: "Son kayıtlar", fbNone: "Henüz geri bildirim yok.", fbDelete: "Sil",
     evalHint: "Soru setini mevcut kütüphaneye karşı arka planda çalıştırır; pencere kullanılabilir kalır. Örnek set ve geri bildirimden çıkan maddeler bir uzman doğrulamadıkça benchmark değildir; sonuçlar göstergedir. Her oran pay/payda ile gösterilir; paydası 0 olan oran ölçülmemiştir.",
-    evalSetBundled: "Örnek soru seti ({0} soru, taslak)", evalSetFeedback: "Geri bildirimden aday maddeler ({0})", evalSetCustom: "Kendi soru dosyam (.yaml)",
+    evalSetBundled: "Örnek soru seti ({0} soru, taslak)", evalSetFeedback: "Geri bildirimden aday maddeler ({0})", evalSetLibrary: "Kütüphanenin kendi tablolarından otomatik sorular ({0} soru çıkarılabiliyor)",
+    evalLibraryLimit: "Kaç soru", evalLibraryHint: "Cevabı, dizinleme sırasında sayfadaki hücreyle karşılaştırılmış tablo değerlerinden değer soruları üretir; model kullanılmaz ve aynı kütüphane hep aynı soruları verir. Bir ayarı değiştirmeden önce ve sonra çalıştırıp karşılaştırmak içindir. Yalnızca değer sorularını ölçer: dizinlemenin kaçırdığı değerleri, kural ve tasarım sorularını ölçmez; uzman sorularının yerini tutmaz.", evalSetCustom: "Kendi soru dosyam (.yaml)",
     evalRetrievalOnly: "Yalnızca erişim (model cevabı üretmeden recall@k / MRR)", evalRun: "Çalıştır", evalStop: "Durdur",
     evalRunning: "{0}/{1} soru", evalDone: "Tamamlandı — rapor kaydedildi", evalCancelled: "Durduruldu (rapor kaydedilmedi)",
     evalFailed: "Başarısız: {0}", evalNoFile: "Bir .yaml dosyası seçin.", evalHistory: "Önceki raporlar", evalNoReports: "Kayıtlı rapor yok.",
@@ -157,7 +159,7 @@ const I18N = {
     m_page_accuracy: "Doğru sayfa", m_evidence_location_accuracy: "Doğru kanıt konumu",
     m_internal_verification_pass_rate: "İç doğrulamanın kabul ettiği ifadeler (bağımsız doğruluk ölçüsü değildir)", m_avg_seconds: "Ortalama süre (sn)",
     evalDownload: "Dosyayı indir (düzenleyip kendi dosyanız olarak yükleyin)",
-    evalSetNameBundled: "örnek soru seti", evalSetNameFeedback: "geri bildirimden",
+    evalSetNameBundled: "örnek soru seti", evalSetNameFeedback: "geri bildirimden", evalSetNameLibrary: "kütüphane tablolarından",
     evalCompare: "Karşılaştırma", cmpRun: "Karşılaştır", cmpBefore: "Önce", cmpAfter: "Sonra", cmpDiff: "Fark",
     cmpHint: "İki raporu yan yana koyar: neyin düzeldiğini, neyin bozulduğunu ve iki çalıştırma arasında neyin değiştiğini gösterir.",
     cmpN: "{0} soru", cmpCorrect: "{0} doğru", cmpPoints: "{0} puan", cmpOn: "açık", cmpOff: "kapalı", cmpUnknown: "bilinmiyor",
@@ -178,7 +180,7 @@ const I18N = {
     cmpSet_version: "Uygulama sürümü", cmpSet_model: "Sohbet modeli", cmpSet_mode: "Cevaplayan", cmpSet_llm_context_tokens: "Bağlam uzunluğu (token)",
     cmpSet_llm_thinking: "Düşünme", cmpSet_llm_tools: "Araç kullanımı", cmpSet_llm_max_tool_rounds: "En fazla araç turu", cmpSet_llm_temperature: "Sıcaklık",
     cmpSet_answer_verify: "Doğrulama", cmpSet_answer_judge: "Bağımsız denetçi", cmpSet_answer_judge_batch: "Denetçiye bir istekte giden ifade",
-    cmpSet_answer_regenerate: "Hatalı ifadeleri düzeltme", cmpSet_answer_repair_citations: "Atıf düzeltme", cmpSet_answer_search_before_not_found: "Bulunamadı demeden önce yeniden arama",
+    cmpSet_answer_regenerate: "Hatalı ifadeleri düzeltme", cmpSet_answer_repair_citations: "Atıf düzeltme", cmpSet_answer_source_quotes: "Alıntı yerini kaynağın cümlesiyle bulma", cmpSet_answer_search_before_not_found: "Bulunamadı demeden önce yeniden arama",
     cmpSet_retrieval_final_top_k: "Modele verilen pasaj (top k)", cmpSet_retrieval_bm25_top_k: "Anahtar kelime arama adayı", cmpSet_retrieval_dense_top_k: "Vektör arama adayı",
     cmpSet_retrieval_follow_references: "Takip edilen başvuru", cmpSet_reranker_enabled: "Reranker", cmpSet_reranker_candidates: "Rerank adayı", cmpSet_vision_enabled: "Görsel model (VLM)",
     evResults: "Sorular ve cevaplar", evOnlyProblems: "Yalnızca sorunlu olanları göster", evAskChat: "Sohbette sor",
@@ -204,7 +206,8 @@ const I18N = {
     loc_legacy_index: "Bu doküman eski sürümle indekslenmiş; vurgulama için Kütüphane > 'Konum verisini oluştur'.",
     loc_not_pdf: "PDF değil: kanıt aşağıdaki metinde işaretlendi.", loc_none: "Bu kaynak için konum bilgisi yok (cevapta atıf almadı).",
     locShort_not_located: "Konum eşleştirilemedi", locShort_ambiguous: "Konum belirsiz", locShort_no_text_layer: "Metin katmanı yok",
-    locShort_legacy_index: "Eski indeks: konum yok",
+    locShort_legacy_index: "Eski indeks: konum yok", locQuoteShort: "Cümleyi model gösterdi",
+    locQuote: "Bu ifadenin kaynaktaki yeri sayılar ve terimlerle tek başına bulunamadı; dayandığı cümleyi model gösterdi. İşaretlenen cümle kaynakta aynen geçiyor; ifadeyi destekleyip desteklemediğini kendiniz okuyun.",
     locWhy: "Neden: {0}", claimLoc: "[{0}] {1}",
     locWhy_no_support_numbers: "ifadedeki sayılar bu kaynağın metninde bulunamadı.",
     locWhy_no_support_terms: "kaynakta bu ifadeyle ortak sayı ya da teknik terim içeren bir cümle yok (ör. Türkçe ifade, İngilizce kaynak).",
@@ -414,7 +417,7 @@ const I18N = {
     publishTo: "Publish to folder (e.g. a network share)", publish: "Publish", rebuild: "Full rebuild",
     reasoning: "Model reasoning", copy: "Copy", copied: "Copied ✓",
     placeholder: "Type your question (English or Turkish)… Enter: send, Shift+Enter: new line",
-    stPlanning: "Analysing the question and searching…", stAnswering: "Writing the answer…", stVerifying: "Checking statements against the sources…",
+    stPlanning: "Analysing the question and searching…", stAnswering: "Writing the answer…", stVerifying: "Checking statements against the sources…", stLocating: "Finding the quotations on the page…",
     stRegenerating: "{0} statement(s) failed verification, correcting…", stNoTools: "The server does not support tool calls; continuing without tools.",
     stAnsweringAgain: "The model stopped without an answer; asking again without thinking…", stContextFull: "The tool results do not fit the model's context; answering from the first sources…",
     scopeEntity: "scope: {0} (named in the question)", scopeUser: "scope: selected buckets / documents", scopeDomain: "collection: {0}", scopeAll: "scope: whole library",
@@ -426,7 +429,7 @@ const I18N = {
     tFigures: "Figure pages (vision model)", tGenerate: "Writing the answer ({0} model calls)", tGenerateThink: "Writing the answer ({0} model calls, thinking on)",
     tTools: "— of which {0} tool calls", tVerify: "Verification (independent judge)", tRegenerate: "Correcting failed statements",
     tLocate: "Evidence location", tTotal: "Total", tCalls: "Model calls",
-    cStage_plan: "planner", cStage_answer: "answer", cStage_judge: "judge", cStage_regenerate: "correction", cStage_figure: "vision model", cStage_tools: "tools", cStage_other: "other",
+    cStage_plan: "planner", cStage_answer: "answer", cStage_judge: "judge", cStage_regenerate: "correction", cStage_quote: "quotation", cStage_figure: "vision model", cStage_tools: "tools", cStage_other: "other",
     cLine: "{0}: {1} calls, {2} — {3} tokens{4}{7}{5}{6}", cPrompt: ", prompt {0} tokens", cCached: " ({0} from cache)", cTotal: "Total: {0} tokens (thinking included)", cThink: " (thinking {0})", cSpeed: ", {0} tokens/s", cFirst: ", first token at most {0}",
     notifySetting: "Show a Windows notification when an answer is ready while the window is minimized, hidden or behind",
     advToolRounds: "Maximum tool rounds (each round is a separate model call; fewer rounds are faster)",
@@ -515,6 +518,7 @@ const I18N = {
     advContext: "Model context length (tokens)", ctxInfo: "server reports: {0} · used: {1}",
     ctxUnknown: "the server does not report its context length; this value is used",
     advJudgeBatch: "Checker: statements per request (max)", advRepair: "Repair wrong citations (value found in another given source)",
+    advQuotes: "Ask the model for the source's own sentence when a quotation was not found (marked only when the source has it word for word)",
     advSearchMore: "Before a \"not found\" answer, let the model search once more for the governing requirement",
     advRefs: "Table / section references to follow (0 = off)", advPageScore: "VLM table page threshold", advMaxPages: "Max VLM pages per document",
     advTopK: "Passages given to the model (top k)", advRerankCand: "Candidates sent to the reranker",
@@ -531,7 +535,8 @@ const I18N = {
     fbHeading: "Answer feedback", fbSummary: "{0} entries: {1} 👍, {2} 👎 ({3} with the correct value) — {4} candidate evaluation items",
     fbExport: "Export candidate items (.yaml)", fbList: "Recent entries", fbNone: "No feedback yet.", fbDelete: "Delete",
     evalHint: "Runs a question set against the current library in the background; the window stays usable. The example set and items from feedback are not a benchmark until an expert verifies them; results are indicative. Every rate shows its numerator/denominator; a rate with denominator 0 was not measured.",
-    evalSetBundled: "Example question set ({0} questions, draft)", evalSetFeedback: "Candidate items from feedback ({0})", evalSetCustom: "My own question file (.yaml)",
+    evalSetBundled: "Example question set ({0} questions, draft)", evalSetFeedback: "Candidate items from feedback ({0})", evalSetLibrary: "Automatic questions from the library's own tables ({0} available)",
+    evalLibraryLimit: "How many", evalLibraryHint: "Makes value questions whose answer is a table value that was checked against the cell on the page while indexing; no model is used and the same library always gives the same questions. Run it before and after changing a setting and compare. It measures value questions only: not values the indexing missed, nor rules or design questions, and it does not replace questions checked by an expert.", evalSetCustom: "My own question file (.yaml)",
     evalRetrievalOnly: "Retrieval only (recall@k / MRR, no model answers)", evalRun: "Run", evalStop: "Stop",
     evalRunning: "{0}/{1} questions", evalDone: "Finished — report saved", evalCancelled: "Stopped (no report saved)",
     evalFailed: "Failed: {0}", evalNoFile: "Choose a .yaml file.", evalHistory: "Previous reports", evalNoReports: "No saved reports.",
@@ -547,7 +552,7 @@ const I18N = {
     m_page_accuracy: "Correct page", m_evidence_location_accuracy: "Correct evidence location",
     m_internal_verification_pass_rate: "Statements accepted by the internal checks (not an independent accuracy measure)", m_avg_seconds: "Average time (s)",
     evalDownload: "Download the file (edit it and load it as your own file)",
-    evalSetNameBundled: "example set", evalSetNameFeedback: "from feedback",
+    evalSetNameBundled: "example set", evalSetNameFeedback: "from feedback", evalSetNameLibrary: "from the library's tables",
     evalCompare: "Comparison", cmpRun: "Compare", cmpBefore: "Before", cmpAfter: "After", cmpDiff: "Change",
     cmpHint: "Puts two reports side by side: what got better, what got worse, and what was different between the two runs.",
     cmpN: "{0} questions", cmpCorrect: "{0} correct", cmpPoints: "{0} points", cmpOn: "on", cmpOff: "off", cmpUnknown: "unknown",
@@ -568,7 +573,7 @@ const I18N = {
     cmpSet_version: "Application version", cmpSet_model: "Chat model", cmpSet_mode: "Answered by", cmpSet_llm_context_tokens: "Context length (tokens)",
     cmpSet_llm_thinking: "Thinking", cmpSet_llm_tools: "Tool use", cmpSet_llm_max_tool_rounds: "Tool rounds at most", cmpSet_llm_temperature: "Temperature",
     cmpSet_answer_verify: "Verification", cmpSet_answer_judge: "Independent judge", cmpSet_answer_judge_batch: "Statements per judge request",
-    cmpSet_answer_regenerate: "Correcting failed statements", cmpSet_answer_repair_citations: "Citation repair", cmpSet_answer_search_before_not_found: "Another search before 'not found'",
+    cmpSet_answer_regenerate: "Correcting failed statements", cmpSet_answer_repair_citations: "Citation repair", cmpSet_answer_source_quotes: "Finding quotations by the source's sentence", cmpSet_answer_search_before_not_found: "Another search before 'not found'",
     cmpSet_retrieval_final_top_k: "Passages given to the model (top k)", cmpSet_retrieval_bm25_top_k: "Keyword search candidates", cmpSet_retrieval_dense_top_k: "Vector search candidates",
     cmpSet_retrieval_follow_references: "References followed", cmpSet_reranker_enabled: "Reranker", cmpSet_reranker_candidates: "Rerank candidates", cmpSet_vision_enabled: "Vision model (VLM)",
     evResults: "Questions and answers", evOnlyProblems: "Show only the problems", evAskChat: "Ask in the chat",
@@ -594,7 +599,8 @@ const I18N = {
     loc_legacy_index: "This document was indexed by an older version; for highlights use Library > 'Build location data'.",
     loc_not_pdf: "Not a PDF: the evidence is marked in the text below.", loc_none: "No location for this source (not cited in the answer).",
     locShort_not_located: "Location not matched", locShort_ambiguous: "Location ambiguous", locShort_no_text_layer: "No text layer",
-    locShort_legacy_index: "Old index: no location",
+    locShort_legacy_index: "Old index: no location", locQuoteShort: "Sentence named by the model",
+    locQuote: "The place of this statement in the source was not found by its numbers and terms alone; the model named the sentence it rests on. The marked sentence stands in the source word for word; read for yourself whether it supports the statement.",
     locWhy: "Why: {0}", claimLoc: "[{0}] {1}",
     locWhy_no_support_numbers: "the statement's numbers are not in this source's text.",
     locWhy_no_support_terms: "no sentence of the source shares a number or a technical term with the statement (e.g. a Turkish statement, an English source).",
@@ -1313,7 +1319,7 @@ function pageViewer(container, docId, page, nPages, opts = {}) {
       <span class="pv-label"></span><button type="button" class="pv-btn pv-next" title="${esc(t("next"))}" aria-label="${esc(t("next"))}">›</button>
       <span class="pv-sep"></span><button type="button" class="pv-btn pv-zout" title="${esc(t("zoomOut"))}" aria-label="${esc(t("zoomOut"))}">−</button><span class="pv-zl"></span>
       <button type="button" class="pv-btn pv-zin" title="${esc(t("zoomIn"))}" aria-label="${esc(t("zoomIn"))}">+</button>
-      ${evCtl}${opts.note ? `<span class="pv-sep"></span><span class="pv-note" title="${esc(opts.note.full)}">⚠ ${esc(opts.note.short)}</span>` : ""}${state.info && state.info.desktop ? `<span class="pv-sep"></span><button type="button" class="pv-btn pv-open" title="${esc(t("openOriginal"))}">${t("openShort")}</button>` : ""}</div>`;
+      ${evCtl}${opts.note ? `<span class="pv-sep"></span><span class="pv-note" title="${esc(opts.note.full)}">${opts.note.icon || "⚠"} ${esc(opts.note.short)}</span>` : ""}${state.info && state.info.desktop ? `<span class="pv-sep"></span><button type="button" class="pv-btn pv-open" title="${esc(t("openOriginal"))}">${t("openShort")}</button>` : ""}</div>`;
   const img = $("img", box);
   const wrap = $(".page-wrap", box);
   const layer = $(".hl-layer", box);
@@ -1479,6 +1485,11 @@ function locNote(recs) {
   return { short: t("locShort_" + st), full: t("loc_" + st) + (why ? " " + t("locWhy", why) : "") };
 }
 
+// The marked sentence was named by the model because its numbers and terms did not single it out: said so on the page.
+function quoteNote(recs) {
+  return (recs || []).some((r) => r.by_model && (r.regions || []).length) ? { icon: "ⓘ", short: t("locQuoteShort"), full: t("locQuote") } : null;
+}
+
 // The step that failed for a location record (its reason and figures); "" for a record without one (older answers).
 function locWhy(rec) {
   if (!rec || !rec.reason) return "";
@@ -1568,7 +1579,7 @@ function showSource(s, msg, claimId, override) {
   }
   if (isPdf) {
     pageViewer($(".pv", pane), s.doc_id, s.page_start || 1, doc ? doc.n_pages : 0,
-      { regions, note: regions.length ? null : locNote(recs), fallback: () => inspect(true), toc: "src" });
+      { regions, note: regions.length ? quoteNote(recs) : locNote(recs), fallback: () => inspect(true), toc: "src" });
   }
   $$(".cite-chip.active").forEach((c) => c.classList.remove("active"));
 }
@@ -1721,7 +1732,7 @@ function timingDetailHtml(ev) {
   html += `<table>${rows.map(([label, v]) => `<tr><td>${esc(label)}</td><td class="num">${esc(fmtDuration(v))}</td></tr>`).join("")}`;
   html += `<tr><td><b>${esc(t("tTotal"))}</b></td><td class="num"><b>${esc(fmtDuration(tm.total))}</b></td></tr></table>`;
   const calls = ev.calls || {};
-  const order = ["plan", "figure", "answer", "tools", "judge", "regenerate", "other"];
+  const order = ["plan", "figure", "answer", "tools", "judge", "regenerate", "quote", "other"];
   const lines = Object.keys(calls).sort((a, b) => order.indexOf(a) - order.indexOf(b)).map((k) => {
     const c = calls[k];
     const approx = c.estimated ? "≈" : "";
@@ -1745,7 +1756,7 @@ function timingDetailHtml(ev) {
 }
 
 function stageText(ev) {
-  return { planning: t("stPlanning"), answering: t("stAnswering"), verifying: t("stVerifying"),
+  return { planning: t("stPlanning"), answering: t("stAnswering"), verifying: t("stVerifying"), locating: t("stLocating"),
     regenerating: t("stRegenerating", ev.failed || ""), tools_unsupported: t("stNoTools"),
     searching_more: t("stSearchingMore"), answering_again: t("stAnsweringAgain"), context_full: t("stContextFull") }[ev.stage] || "";
 }
@@ -2646,7 +2657,7 @@ function evalSummaryHtml(s, meta = {}) {
   return h + "</table>";
 }
 function evalSetName(set) {
-  return set === "bundled" ? t("evalSetNameBundled") : set === "feedback" ? t("evalSetNameFeedback") : set || "";
+  return set === "bundled" ? t("evalSetNameBundled") : set === "feedback" ? t("evalSetNameFeedback") : set === "library" ? t("evalSetNameLibrary") : set || "";
 }
 
 // ---- two reports side by side (/api/eval/compare)
@@ -2759,6 +2770,8 @@ async function loadEvalInfo() {
   fillCompare(info.reports);
   $("#eval-set-bundled").textContent = t("evalSetBundled", info.sets.bundled);
   $("#eval-set-feedback").textContent = t("evalSetFeedback", info.sets.feedback);
+  $("#eval-set-library").textContent = t("evalSetLibrary", info.sets.library);
+  $("input[name=eval-set][value=library]").disabled = $("#btn-eval-download-library").disabled = !info.sets.library;
   const box = $("#eval-reports");
   if (!info.reports.length) box.innerHTML = `<p class="small muted">${esc(t("evalNoReports"))}</p>`;
   else {
@@ -2796,10 +2809,15 @@ async function loadEvalPage() {
     if (info.running) pollEval(info.running);
   } catch (e) { $("#eval-status").textContent = `${t("errorPrefix")}: ${e.message}`; }
 }
+function evalLibraryLimit() {
+  const n = parseInt($("#eval-library-limit").value, 10);
+  return Number.isFinite(n) ? Math.min(2000, Math.max(1, n)) : 100;
+}
 async function runEval() {
   const set = ($("input[name=eval-set]:checked") || {}).value || "bundled";
   const body = { set, retrieval_only: $("#eval-retrieval-only").checked,
     mode: $("#eval-mode-row").hidden ? "deep" : $("#eval-mode").value };
+  if (set === "library") body.limit = evalLibraryLimit();
   if (set === "custom") {
     const f = $("#eval-file").files[0];
     if (!f) { $("#eval-status").textContent = t("evalNoFile"); return; }
@@ -2971,6 +2989,7 @@ async function loadAdminSettings() {
   $("#set-bm25-k").value = SETTINGS.retrieval.bm25_top_k;
   $("#set-dense-k").value = SETTINGS.retrieval.dense_top_k;
   $("#set-repair-cites").checked = SETTINGS.answer.repair_citations !== false;
+  $("#set-quotes").checked = SETTINGS.answer.source_quotes !== false;
   $("#set-search-more").checked = SETTINGS.answer.search_before_not_found !== false;
   $("#set-follow-refs").value = SETTINGS.retrieval.follow_references ?? 3;
   $("#set-page-score").value = SETTINGS.vision.min_page_score;
@@ -3086,7 +3105,7 @@ async function saveAdminSettings() {
   patch.vision = Object.assign(patch.vision || {}, { enabled: $("#set-vision-enabled").checked });
   const num = (id, int) => { const v = int ? parseInt($(id).value, 10) : parseFloat($(id).value); return Number.isFinite(v) ? v : undefined; };
   const adv = { llm: { context_tokens: num("#set-context", true), max_tool_rounds: num("#set-tool-rounds", true) }, answer: { judge_batch: num("#set-judge-batch", true),
-    repair_citations: $("#set-repair-cites").checked, search_before_not_found: $("#set-search-more").checked },
+    repair_citations: $("#set-repair-cites").checked, source_quotes: $("#set-quotes").checked, search_before_not_found: $("#set-search-more").checked },
     retrieval: { follow_references: num("#set-follow-refs", true), final_top_k: num("#set-top-k", true),
       bm25_top_k: num("#set-bm25-k", true), dense_top_k: num("#set-dense-k", true) },
     reranker: { candidates: num("#set-rerank-cand", true) },
@@ -3713,6 +3732,9 @@ function bind() {
   $("#btn-fb-export").addEventListener("click", exportFeedback);
   $("#btn-eval-download").addEventListener("click", () => downloadText("/api/eval/questions", "questions.yaml")
     .catch((e) => { $("#eval-status").textContent = `${t("errorPrefix")}: ${e.message}`; }));
+  $("#btn-eval-download-library").addEventListener("click", () =>
+    downloadText(`/api/eval/questions?set=library&limit=${evalLibraryLimit()}`, "library_questions.yaml")
+      .catch((e) => { $("#eval-status").textContent = `${t("errorPrefix")}: ${e.message}`; }));
   $("#btn-fb-send").addEventListener("click", submitFeedback);
   $("#btn-pick-lib").addEventListener("click", async () => { await pickFolder($("#lib-new-path")); showLibPending(); });
   $("#lib-new-path").addEventListener("input", showLibPending);

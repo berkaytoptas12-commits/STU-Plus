@@ -55,6 +55,7 @@ class Source:
     evidence_text: str = ""   # what verification checks against ("" = text); excludes VLM descriptions
     relation: str = ""        # precedence note: which document an errata amends, superseded revision, ...
     extra: dict = field(default_factory=dict)  # parameter fields / calculation inputs / chunk ids
+    doc_path: str = ""        # the document's path in the library (feedback and evaluation name documents by it)
 
     def evidence(self) -> str:
         return self.evidence_text or self.text
@@ -381,7 +382,7 @@ class ToolExecutor:
         d = self.retriever.catalog.docs().get(doc_id)
         if not d:
             return {}
-        return {"entities": list(d.entities), "doc_type": d.doc_type, "revision": d.revision}
+        return {"entities": list(d.entities), "doc_type": d.doc_type, "revision": d.revision, "doc_path": d.path}
 
     def _scope_ids(self, standard: str) -> tuple[Optional[list[int]], str]:
         """(doc ids or None = whole library, note for the model)."""

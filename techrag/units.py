@@ -13,28 +13,63 @@ PREFIX = {"p": 1e-12, "n": 1e-9, "u": 1e-6, "µ": 1e-6, "μ": 1e-6, "m": 1e-3, "
 
 # unit spelling -> (canonical base, factor to base). Prefixable units are marked True.
 BASES: dict[str, tuple[str, float, bool]] = {
-    "s": ("s", 1.0, True), "sec": ("s", 1.0, False),
+    "s": ("s", 1.0, True), "sec": ("s", 1.0, True), "secs": ("s", 1.0, True),       # msec, usec, nsec
     "Hz": ("Hz", 1.0, True),
     "V": ("V", 1.0, True), "A": ("A", 1.0, True), "W": ("W", 1.0, True),
     "Ω": ("ohm", 1.0, True), "ohm": ("ohm", 1.0, True), "ohms": ("ohm", 1.0, True), "Ohm": ("ohm", 1.0, True),
     "Ohms": ("ohm", 1.0, True),
     "F": ("F", 1.0, True), "H": ("H", 1.0, True),
     "bps": ("bit/s", 1.0, True), "b/s": ("bit/s", 1.0, True), "bit/s": ("bit/s", 1.0, True),
-    "bits/s": ("bit/s", 1.0, True), "B/s": ("B/s", 1.0, True), "Bps": ("B/s", 1.0, True),
-    "T/s": ("T/s", 1.0, True),
+    "bits/s": ("bit/s", 1.0, True), "B/s": ("byte/s", 1.0, True), "Bps": ("byte/s", 1.0, True),
+    "T/s": ("T/s", 1.0, True), "T/sec": ("T/s", 1.0, True), "baud": ("baud", 1.0, True), "Bd": ("baud", 1.0, True),
     "m": ("m", 1.0, True), "inch": ("m", 0.0254, False), "inches": ("m", 0.0254, False), "mil": ("m", 25.4e-6, False),
     "mils": ("m", 25.4e-6, False), "ft": ("m", 0.3048, False), "feet": ("m", 0.3048, False),
+    "inç": ("m", 0.0254, False),
     "dB": ("dB", 1.0, False), "dBm": ("dBm", 1.0, False), "%": ("%", 1.0, False),
-    "°C": ("degC", 1.0, False), "degC": ("degC", 1.0, False), "ppm": ("ppm", 1.0, False),
+    "percent": ("%", 1.0, False), "per cent": ("%", 1.0, False),
+    # the degree sign is often another character in a PDF (see normalize_signs) or a lost superscript o
+    "°C": ("degC", 1.0, False), "° C": ("degC", 1.0, False), "℃": ("degC", 1.0, False), "oC": ("degC", 1.0, False),
+    "degC": ("degC", 1.0, False), "deg C": ("degC", 1.0, False), "degrees C": ("degC", 1.0, False),
+    "degrees Celsius": ("degC", 1.0, False), "ppm": ("ppm", 1.0, False),
     "UI": ("UI", 1.0, False), "bit": ("bit", 1.0, True), "bits": ("bit", 1.0, True),
-    "byte": ("byte", 1.0, True), "bytes": ("byte", 1.0, True), "B": ("byte", 1.0, True),
+    "byte": ("byte", 1.0, True), "bytes": ("byte", 1.0, True), "B": ("byte", 1.0, True), "bayt": ("byte", 1.0, True),
+    "Byte": ("byte", 1.0, True), "Bytes": ("byte", 1.0, True), "Bit": ("bit", 1.0, True), "Bits": ("bit", 1.0, True),
+    # a small b is a bit only with its prefix ("16 Gb"); alone it is a letter
+    **{f"{p}b": ("bit", PREFIX[p], False) for p in "kKMGT"},
+    "minute": ("s", 60.0, False), "minutes": ("s", 60.0, False), "dakika": ("s", 60.0, False),
+    "hour": ("s", 3600.0, False), "hours": ("s", 3600.0, False),
 }
+
+
+def _spelled_out() -> dict[str, tuple[str, float, bool]]:
+    """Units written as words, as standards do in running text ("5 volts", "20 nanoseconds") and a Turkish answer
+    may ("5 saniye")."""
+    out = {}
+    for words, prefixes, plural in (
+            ({"second": "s", "volt": "V", "amp": "A", "ampere": "A", "hertz": "Hz", "farad": "F", "ohm": "ohm", "watt": "W",
+              "meter": "m", "metre": "m", "henry": "H"},
+             {"": 1.0, "milli": 1e-3, "micro": 1e-6, "nano": 1e-9, "pico": 1e-12, "kilo": 1e3, "mega": 1e6, "giga": 1e9}, "s"),
+            ({"saniye": "s", "volt": "V", "amper": "A", "metre": "m", "ohm": "ohm", "farad": "F", "watt": "W"},
+             {"": 1.0, "mili": 1e-3, "mikro": 1e-6, "nano": 1e-9, "piko": 1e-12, "kilo": 1e3, "mega": 1e6}, "")):
+        for word, base in words.items():
+            for prefix, factor in prefixes.items():
+                for w in {prefix + word, prefix + word + plural}:
+                    for spelling in (w, w[0].upper() + w[1:]):
+                        out.setdefault(spelling, (base, factor, False))
+    return out
+
+
+BASES.update({k: v for k, v in _spelled_out().items() if k not in BASES})
+# "in" is a word of every sentence: an inch only below a fraction line ("0.5 dB/in").
+_PER = {"in": ("m", 0.0254)}
 
 _units_sorted = sorted(BASES, key=len, reverse=True)
 _prefixable = [u for u in _units_sorted if BASES[u][2]]
 _fixed = [u for u in _units_sorted if not BASES[u][2]]
-UNIT_RE = (r"(?:" + "|".join(re.escape(u) for u in _fixed) + r"|(?:[pnuµμmkKMGT])?(?:"
-           + "|".join(re.escape(u) for u in _prefixable) + r"))")
+_ONE_UNIT = (r"(?:" + "|".join(re.escape(u) for u in _fixed) + r"|(?:[pnuµμmkKMGT])?(?:"
+             + "|".join(re.escape(u) for u in _prefixable) + r"))")
+# A rate is a unit of its own: 1 V/ns is neither 1 V nor 1 V/µs.
+UNIT_RE = r"(?:" + _ONE_UNIT + r"(?:/(?:" + _ONE_UNIT + "|" + "|".join(_PER) + r")(?![A-Za-z0-9]))?)"
 NUM_RE = r"[-+±]?\d+(?:[.,]\d+)*"
 # Voltage/current spellings with a qualifier glued to the unit: 800 mVpp, 5 VDC, 3.3Vaux, 1 Arms. The number and
 # its unit are what the verifier compares; whether "peak-to-peak" was kept is the judge's question.
@@ -43,6 +78,8 @@ _QTY = re.compile(
     r"(?<![\w.,])(?P<a>" + NUM_RE + r")(?:\s*(?:–|-|to|ile|~|\.\.\.?)\s*(?P<b>" + NUM_RE + r"))?"
     r"(?:\s?|-)(?P<u>" + UNIT_RE + r")" + _SUFFIX + r"(?![A-Za-z0-9])"   # "1.2 V", "1.2V", "1.2-V signaling"
 )
+# Turkish writes the sign first: "%5", "%45-55", "yüzde 5".
+_PERCENT_FIRST = re.compile(r"(?:(?<![\d%])%|(?<!\w)[Yy]üzde\s)(?P<a>" + NUM_RE + r")(?:\s?[–-]\s?(?P<b>" + NUM_RE + r"))?(?![\d%]|\s?%)")
 
 
 @dataclass
@@ -101,13 +138,22 @@ def unit_info(unit: str) -> Optional[tuple[str, float]]:
     if len(unit) > 1 and unit[0] in PREFIX and unit[1:] in BASES and BASES[unit[1:]][2]:
         base, factor, _ = BASES[unit[1:]]
         return base, factor * PREFIX[unit[0]]
+    top, slash, per = unit.partition("/")
+    if slash:
+        a, b = unit_info(top), _PER.get(per) or unit_info(per)
+        if a and b:
+            return f"{a[0]}/{b[0]}", a[1] / b[1]
     return None
+
+
+_SIGNS = str.maketrans({"\u2212": "-", "\u00ba": "°", "\u02da": "°", "\u2126": "Ω"})
 
 
 def normalize_signs(text: str) -> str:
     """U+2212 (−), common in PDF text layers, is a minus; so is an en/em dash directly in front of a number that
-    does not follow another number ("–40 °C", but "1–5 ns" stays a range). Same length as the input."""
-    text = text.replace("\u2212", "-")
+    does not follow another number ("–40 °C", but "1–5 ns" stays a range). The signs PDFs use for a degree (º, ˚) and
+    for ohm (U+2126) become the usual ones. Same length as the input."""
+    text = text.translate(_SIGNS)
     return re.sub(r"(?<![\w.,])[–—](?=\d)", "-", text)
 
 
@@ -136,7 +182,18 @@ def find_quantities(text: str) -> list[Quantity]:
             vals = tuple(v * factor for v in parse_number(num))
             if vals:
                 out.append(Quantity(m.group(0), num, m.group("u"), base, vals))
+    if "%" in text or "üzde" in text:
+        for m in _PERCENT_FIRST.finditer(text):
+            for num in filter(None, (m.group("a"), m.group("b"))):
+                vals = tuple(parse_number(num))
+                if vals:
+                    out.append(Quantity(m.group(0), num, "%", "%", vals))
     return out
+
+
+def short_bit(q: Quantity) -> bool:
+    """"16 Gb", the bit in one letter."""
+    return q.base == "bit" and q.unit.endswith("b")
 
 
 _CELL_SPLIT = re.compile(r"[\s|;]+")

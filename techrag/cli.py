@@ -335,7 +335,7 @@ def cmd_publish(cfg: Config, args) -> int:
 
     try:
         target = Store(cfg.db_path, read_only=cfg.read_only).publish(args.dest, cfg.sources_dir, cfg.vlm_cache_dir)
-    except ValueError as exc:
+    except (ValueError, OSError) as exc:
         _print(f"not published: {exc}")
         return 1
     _print(f"published to {target.parent}")
@@ -492,17 +492,25 @@ def cmd_serve(cfg: Config, args) -> int:
 
 def cmd_eval(cfg: Config, args) -> int:
     from techrag.evalcompare import run_setup
-    from techrag.evaluation import bundled_questions, load_items, run_eval, save_report
+    from techrag.evallibrary import library_items
+    from techrag.evaluation import bundled_questions, load_items, parse_items, run_eval, save_report
 
     e = _engine(cfg)
     if args.no_rewrite:
         e.planner.use_llm = False
-    items = load_items(args.file or bundled_questions())
+    if args.library:
+        cands, total = library_items(e.store, args.limit)
+        items = parse_items(cands)
+        _print(f"{len(items)} of {total} value questions from the library's own tables")
+        if not items:
+            return 1
+    else:
+        items = load_items(args.file or bundled_questions())
     if args.only:
         items = [i for i in items if any(i.id.startswith(o) for o in args.only)]
     report = run_eval(e, items, retrieval_only=args.retrieval_only, progress=_print)
-    report.update(set=Path(args.file).name if args.file else "bundled", retrieval_only=args.retrieval_only,
-                  model=e.model_info(), setup=run_setup(e))
+    report.update(set="library" if args.library else Path(args.file).name if args.file else "bundled",
+                  retrieval_only=args.retrieval_only, model=e.model_info(), setup=run_setup(e))
     _print("\n" + json.dumps(report["summary"], ensure_ascii=False, indent=2))
     _print(f"report: {save_report(report, args.out or cfg.user_data_dir / 'eval_reports')}")
     return 0
@@ -602,6 +610,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     s = sub.add_parser("eval", help="run a gold question set")
     s.add_argument("file", nargs="?", help="YAML question set (default: the bundled example set)")
+    s.add_argument("--library", action="store_true", help="ask for values of the library's own checked table cells")
+    s.add_argument("--limit", type=int, default=100, help="number of questions with --library (default 100)")
     s.add_argument("--retrieval-only", action="store_true")
     s.add_argument("--no-rewrite", action="store_true")
     s.add_argument("--only", action="append")

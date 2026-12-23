@@ -10,6 +10,7 @@ against the documents.
 from __future__ import annotations
 
 import json
+import logging
 import re
 import threading
 import uuid
@@ -24,6 +25,7 @@ from techrag.config import write_text_atomic
 from techrag.units import find_quantities
 from techrag.verify import CITATION
 
+log = logging.getLogger("techrag.feedback")
 RATINGS = ("up", "down")
 _LIMITS = {"question": 4000, "answer": 20000, "value": 200, "unit": 40, "parameter": 200, "document": 300,
            "note": 2000}
@@ -53,11 +55,25 @@ class FeedbackStore:
     def __init__(self, folder: Path):
         self.path = Path(folder) / "feedback.json"
 
+    def _read(self) -> list[dict]:
+        """For a change that writes the file again: one that cannot be read now (OSError) is left alone, and a damaged
+        one is set aside - written over, every earlier feedback would be gone."""
+        try:
+            data = json.loads(self.path.read_text(encoding="utf-8"))
+            if not isinstance(data, list):
+                raise ValueError("not a list")
+        except FileNotFoundError:
+            return []
+        except ValueError:
+            aside = self.path.with_name(f"feedback.damaged-{datetime.now(timezone.utc).strftime('%Y%m%d%H%M%S%f')}.json")
+            self.path.replace(aside)
+            log.warning("the feedback file is damaged; it was kept as %s and a new one started", aside.name)
+            return []
+        return [d for d in data if isinstance(d, dict)]
+
     def items(self) -> list[dict]:
         try:
             data = json.loads(self.path.read_text(encoding="utf-8"))
-        except FileNotFoundError:
-            return []
         except (OSError, ValueError):
             return []
         return [d for d in data if isinstance(d, dict)] if isinstance(data, list) else []
@@ -88,14 +104,14 @@ class FeedbackStore:
         }
         record["correction"]["page"] = _page(corr.get("page"))
         with _lock:
-            items = self.items()
+            items = self._read()
             items.append(record)
             self._save(items)
         return record
 
     def delete(self, fid: str) -> bool:
         with _lock:
-            items = self.items()
+            items = self._read()
             kept = [d for d in items if d.get("id") != fid]
             if len(kept) == len(items):
                 return False

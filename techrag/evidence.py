@@ -11,6 +11,7 @@ A location record (per claim and cited source):
      "quotes": ["the supporting sentence/row as in the source text"],
      "regions": [{"doc_id", "doc_sha256", "page", "page_label", "role", "rects": [[x0, y0, x1, y1] 0..1 of the
                   rendered page], "pdf_rects": [[...] PDF points], "quote", "match": "exact" | "approximate"}],
+     "by_model": True,  # the sentence was named by the model (see locate_quote); it stands in the source as marked
      "inputs": [...],   # calculations: the inputs and where each of them is located
      "reason": "...", "diag": {...}}   # only when nothing was marked: why (see REASONS), with its figures
 
@@ -53,6 +54,8 @@ REASONS = (
     "no_document",          # the cited document is not in the library any more
     "error",                # locating failed (rec["error"])
 )
+# reasons a sentence named by the model may settle: none, or no single one, was found by numbers and terms
+QUOTE_REASONS = ("no_support_numbers", "no_support_terms", "tie", "low_match")
 _CELL_RANK = {"conflict": 0, "header_missing": 1, "row_missing": 2, "value_missing": 3}   # nearest to grounded first
 
 
@@ -152,27 +155,61 @@ def support_units(claim: str, source_text: str, limit: int = 3, ignore: Iterable
     return _support(claim, source_text, limit, ignore)[0]
 
 
+def _written(u: dict, nums: set[str], claim_q: list) -> dict[str, str]:
+    """The claim's numbers this part of the source states: claim's number -> the number as the source writes it."""
+    un = _numbers(u["text"])
+    hits = {n: n for n in nums & un}
+    if len(hits) < len(nums) and claim_q:
+        qs = None
+        for q in claim_q:
+            k = _key(q.number)
+            if k in hits:
+                continue
+            qs = _quantities(u) if qs is None else qs
+            same = next((_key(x.number) for x in qs if q.matches(x) and _key(x.number) in un), None)
+            if same:
+                hits[k] = same
+    return hits
+
+
+def _claim_quantities(claim: str, nums: set[str]) -> list:
+    return [q for q in find_quantities(CITATION.sub(" ", claim)) if _key(q.number) in nums]
+
+
+def quoted_units(quote: str, claim: str, source_text: str, limit: int = 3) -> list[dict]:
+    """The sentence(s)/row a quotation stands in, or [] when it cannot be used: it is not in the source word for word,
+    stands in several different places, is too short to say anything, or gives another value of the claim's unit."""
+    want = norm_tokens(CITATION.sub(" ", quote or ""))
+    if len(want) < 3 or not any(len(t) >= 3 and t.isalpha() for t in want):
+        return []
+    units = units_of(source_text)
+    stream = [(t, i) for i, u in enumerate(units) for t in norm_tokens(CITATION.sub(" ", u["text"]))]
+    tokens, n = [t for t, _ in stream], len(want)
+    places = {tuple(sorted({i for _, i in stream[k:k + n]})) for k in range(len(tokens) - n + 1)
+              if tokens[k] == want[0] and tokens[k:k + n] == want}
+    if len({tuple(units[i]["text"] for i in place) for place in places}) != 1:
+        return []
+    chosen = [units[i] for i in min(places)]
+    if len(chosen) > limit:
+        return []
+    nums = _numbers(claim)
+    claim_q = _claim_quantities(claim, nums)
+    same_unit = [(q, x) for u in chosen for x in _quantities(u) for q in claim_q if x.base == q.base]
+    if same_unit and not any(q.matches(x) for q, x in same_unit):
+        return []
+    return [dict(u, numbers=sorted(set(_written(u, nums, claim_q).values()))) for u in chosen]
+
+
 def _support(claim: str, source_text: str, limit: int = 3, ignore: Iterable[str] = ()) -> tuple[list[dict], str]:
     """support_units, with the reason when it chooses nothing: no_support_numbers, no_support_terms or tie."""
     nums, words = _numbers(claim), _content(claim)
     terms = _terms(claim, {t for e in ignore for t in norm_tokens(e)})
-    claim_q = [q for q in find_quantities(CITATION.sub(" ", claim)) if _key(q.number) in nums]
+    claim_q = _claim_quantities(claim, nums)
     scored = []
     for u in units_of(source_text):
         if u["kind"] == "header" and not nums:
             continue
-        un = _numbers(u["text"])
-        hits = {n: n for n in nums & un}       # claim's number -> the number as the source writes it
-        if len(hits) < len(nums) and claim_q:
-            qs = None
-            for q in claim_q:
-                k = _key(q.number)
-                if k in hits:
-                    continue
-                qs = _quantities(u) if qs is None else qs
-                same = next((_key(x.number) for x in qs if q.matches(x) and _key(x.number) in un), None)
-                if same:
-                    hits[k] = same
+        hits = _written(u, nums, claim_q)
         if nums and not hits:
             continue
         shared = terms & set(norm_tokens(u["text"]))
@@ -248,6 +285,24 @@ class EvidenceLocator:
             rec["status"] = "not_located"
             rec["reason"] = why
             return rec
+        return self._place(rec, units, geoms, doc)
+
+    def locate_quote(self, claim_text: str, src, quote: str) -> tuple[Optional[dict], str]:
+        """The location of a sentence the model named as the claim's evidence: (record, "") when the source has it word
+        for word and it is found on the page; else (None, why). The same rules as for every other location."""
+        units = quoted_units(quote, claim_text, src.evidence())
+        if not units:
+            return None, "not in the source"
+        doc = self.catalog.docs().get(src.doc_id) if src.doc_id is not None else None
+        geoms, problem, _ = self._geoms(doc, src.page_start, src.page_end)
+        if problem:
+            return None, problem
+        rec = self._place({"n": src.n, "kind": src.kind, "status": "not_located", "quotes": [u["text"] for u in units],
+                           "regions": [], "by_model": True}, units, geoms, doc)
+        return (rec, "") if rec["regions"] else (None, rec.get("reason", "not_located"))
+
+    def _place(self, rec: dict, units: list[dict], geoms: list[PageGeom], doc) -> dict:
+        """Mark the chosen parts of the source on the page."""
         states, diags = [], []
         for u in units:
             find = {"row": self._row, "header": self._header}.get(u["kind"], self._text)

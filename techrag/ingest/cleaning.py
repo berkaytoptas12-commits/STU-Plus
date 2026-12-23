@@ -6,6 +6,7 @@ import re
 from collections import Counter, defaultdict
 
 from techrag.ingest.loaders import TABLE_KIND, Block
+from techrag.units import find_quantities, table_quantities
 
 _LIGATURES = {"ﬀ": "ff", "ﬁ": "fi", "ﬂ": "fl", "ﬃ": "ffi", "ﬄ": "ffl",
               "ﬅ": "st", "ﬆ": "st"}
@@ -35,6 +36,22 @@ def _number_key(line: str) -> str:
     key = re.sub(r"\d+", "#", line.lower())
     key = re.sub(r"\b[ivxlc]+\b", "#", key)  # roman page numbers
     return re.sub(r"\s+", " ", key).strip()
+
+
+_TABLE_WORD = re.compile(r"\b(min(?:imum)?|typ(?:ical)?|max(?:imum)?|nom(?:inal)?|parameter|symbol|units?|conditions?)\b\.?", re.I)
+_TABLE_CAPTION = re.compile(r"^\s*(?:table|tablo)\s+[A-Z]?\d", re.I)
+
+
+def _table_text(line: str) -> bool:
+    """A table's caption or column header repeated on every page it continues on: without it the values below lose
+    their meaning."""
+    words = {m.group(1).lower() for m in _TABLE_WORD.finditer(line)}
+    return len(words) >= 2 or bool(_TABLE_CAPTION.match(line)) or bool(_TABLE_WORD.fullmatch(line.strip()))
+
+
+def _has_value(line: str) -> bool:
+    """"VREF level 3 0.6 V" differs from the line on the next page only by its numbers, but is no page footer."""
+    return bool(find_quantities(line) or table_quantities(line))
 
 
 def remove_headers_footers(blocks: list[Block], n_pages: int, edge_lines: int = 3) -> list[Block]:
@@ -73,9 +90,12 @@ def remove_headers_footers(blocks: list[Block], n_pages: int, edge_lines: int = 
     for cand in edges.values():
         for bi, li, is_outer in cand:
             line = split[bi][li]
+            if _table_text(line):
+                continue
             if exact[_exact_key(line)] >= threshold:
                 drop[bi].add(li)
-            elif is_outer and (numeric[_number_key(line)] >= threshold or _number_key(line) == "#"):
+            elif is_outer and (_number_key(line) == "#" or
+                               (numeric[_number_key(line)] >= threshold and not _has_value(line))):
                 drop[bi].add(li)
 
     out = []

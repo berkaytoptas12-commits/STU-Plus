@@ -33,7 +33,7 @@ def tables_pdf(path: Path, pages: int = 3) -> Path:
     return path
 
 
-def vlm_reply(fail_pages=(), empty_pages=()):
+def vlm_reply(fail_pages=(), empty_pages=(), footnotes=()):
     def reply(text):
         page = int(re.search(r"Page (\d+)\.", text).group(1))
         if page in fail_pages:
@@ -43,7 +43,8 @@ def vlm_reply(fail_pages=(), empty_pages=()):
             return {"tables": []}
         return {"tables": [{
             "caption": f"Table {i}-1 Timing parameters", "columns": ["Parameter", "Min", "Max", "Unit"],
-            "rows": [[f"tX{i}", f"{100 + i}", "-", "ns"], [f"tY{i}", f"{200 + i}", "-", "ns"]], "footnotes": [],
+            "rows": [[f"tX{i}", f"{100 + i}", "-", "ns"], [f"tY{i}", f"{200 + i}", "-", "ns"]],
+            "footnotes": list(footnotes),
             "parameters": [
                 {"parameter": f"X time {i}", "symbol": f"tX{i}", "min": f"{100 + i}", "typ": "", "max": "",
                  "unit": "ns", "conditions": "", "notes": ""},
@@ -137,7 +138,7 @@ def test_failed_retry_keeps_the_usable_index(qlib, fake, clients, monkeypatch):
         raise RuntimeError("POST http://10.20.30.40:8000/v1/embeddings: connection refused "
                            "(Authorization: Bearer sk-secret1234567890abcdef)")
     monkeypatch.setattr(clients["embedder"], "embed_documents", down)
-    fake.vlm = vlm_reply()
+    fake.vlm = vlm_reply(footnotes=["1. At 85 degrees"])     # new text: it has to be embedded
     report = ingestor().retry_failed()
     assert report.retry[KEY]["result"] == "failed" and KEY in report.failed
     after = store.document_by_path(KEY)

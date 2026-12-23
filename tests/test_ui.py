@@ -550,6 +550,8 @@ def test_advanced_settings_are_shown_and_saved(ui):
     cards = ui.evaluate("() => [...document.querySelectorAll('#adm-svc-grid .svc')].map((c) => c.dataset.svc)")
     assert cards == ["vision", "embedding", "reranker"]
     assert ui.input_value("#set-context") == "16000" and ui.input_value("#set-judge-batch") == "8"
+    assert ui.is_checked("#set-quotes"), "naming the source's sentence is on"
+    ui.uncheck("#set-quotes")
     assert ui.is_checked("#set-repair-cites") and ui.input_value("#set-follow-refs") == "3"
     ui.wait_for_function("() => document.querySelector('#ctx-info').textContent.length > 0")
     assert ui.input_value("#set-tool-rounds") == "4" and ui.is_visible("#set-tls-ca") and ui.is_visible("#set-thinking")
@@ -561,6 +563,7 @@ def test_advanced_settings_are_shown_and_saved(ui):
     s = ui.evaluate("async () => (await (await fetch('/api/settings')).json())")
     assert s["answer"]["judge_batch"] == 4 and s["retrieval"]["follow_references"] == 2
     assert "api_key" not in s["llm"] and s["auth"]["api_key"] == ""
+    assert s["answer"]["source_quotes"] is False and s["answer"]["repair_citations"] is True
     assert s["llm"]["max_tool_rounds"] == 2 and s["ui"]["notify"] is False
 
 def test_evaluation_results_show_each_answer(ui, tmp_path):

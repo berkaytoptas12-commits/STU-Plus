@@ -37,6 +37,7 @@ from techrag.store import sqlite_ro_uri
 
 log = logging.getLogger("techrag.mirror")
 
+RETRY_SECONDS = (60, 120, 300, 900)   # a copy that failed is tried again after these waits, then on the next start
 CHECK_SECONDS = None   # no periodic check: at start, when the library is (re)opened, and on "Check now"
 CHUNK = 8 * 1024 * 1024
 STATE_FILE = "mirror.json"
@@ -248,11 +249,23 @@ class MirrorManager:
         self._wake.set()
 
     def _run(self) -> None:
-        """One check at start; then only when woken (the library was (re)opened, or "Check now")."""
+        """One check at start; then only when woken (the library was (re)opened, or "Check now") - and a few times more
+        after a copy that failed (the library was being changed, the connection dropped): until then the previous
+        version is searched, which the user is told is temporary."""
+        failed = 0
         while not self._stop.is_set():
             self._wake.clear()
             try:
                 self.check()
             except Exception as exc:   # never let the loop die
                 log.warning("library copy check failed: %s", exc)
-            self._wake.wait(self.interval)
+            m = self.mirror
+            wait = self.interval
+            if m is not None and m.status.get("state") in ("stale", "error"):
+                if failed < len(RETRY_SECONDS):
+                    wait = RETRY_SECONDS[failed]
+                failed += 1
+            else:
+                failed = 0
+            if self._wake.wait(wait):
+                failed = 0          # asked for: all tries again

@@ -9,6 +9,7 @@ typed parameter store (+FTS5).
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import sqlite3
@@ -1031,6 +1032,17 @@ class Store:
         with self.connect() as con:
             return con.execute("SELECT * FROM parameters WHERE table_id=?", (table_id,)).fetchall()
 
+    def value_rows(self, doc_ids: Sequence[int]) -> list[sqlite3.Row]:
+        """The typed parameter rows of these documents without their evidence (techrag.evallibrary); [] for an index
+        written before cells were checked against the page."""
+        if not {"status", "verified"} <= set(self.columns.get("parameters") or ()):
+            return []
+        wanted = set(doc_ids)
+        with self.connect() as con:
+            rows = con.execute("SELECT id, doc_id, page, caption, parameter, symbol, min, typ, max, unit, conditions,"
+                               " verified, status FROM parameters ORDER BY id").fetchall()
+        return [r for r in rows if r["doc_id"] in wanted]
+
     def table_chunks(self, doc_id: int, page: int) -> list[sqlite3.Row]:
         with self.connect() as con:
             return con.execute("SELECT id, text FROM chunks WHERE doc_id=? AND kind='table' AND page_start=?",
@@ -1341,9 +1353,23 @@ class Store:
             raise ValueError("publish to a folder outside the current library (not the library, a folder inside "
                              "it or a folder containing it)")
         dest.mkdir(parents=True, exist_ok=True)
-        target = dest / "index.sqlite"
-        if target.exists():
-            target.unlink()
+        # The new index is prepared beside the published one and takes its place at the very end: until then (and when
+        # the disk is full or the connection drops half-way) everyone goes on with the previous version.
+        final = dest / "index.sqlite"
+        target = dest / "index.sqlite.new"
+        target.unlink(missing_ok=True)
+        try:
+            self._publish_to(target, dest, sources_dir, vlm_cache_dir)
+            os.replace(target, final)
+        except BaseException:
+            try:
+                target.unlink(missing_ok=True)
+            except OSError:
+                pass
+            raise
+        return final
+
+    def _publish_to(self, target: Path, dest: Path, sources_dir: Path, vlm_cache_dir: Optional[Path]) -> None:
         with self.connect() as con:
             con.execute("VACUUM INTO ?", (str(target),))
         if sources_dir.exists():
@@ -1392,4 +1418,3 @@ class Store:
         if vlm_cache_dir and vlm_cache_dir.exists():
             shutil.copytree(vlm_cache_dir, dest / "cache" / "vlm", dirs_exist_ok=True)
         self.last_publish = report
-        return target

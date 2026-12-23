@@ -137,13 +137,17 @@ def llm_metadata(client: LLMClient, front_text: str, doc_sha: str, cache_dir: Pa
     key = hashlib.sha256(f"{META_PROMPT_VERSION}|{client.model}".encode()).hexdigest()[:12]
     cache = Path(cache_dir) / doc_sha[:24] / f"meta_{key}.json"
     try:
-        return json.loads(cache.read_text(encoding="utf-8"))
-    except (OSError, ValueError):  # not cached yet (or an unreadable leftover): ask the model again
+        known = json.loads(cache.read_text(encoding="utf-8"))
+        if any(known.values()):     # an empty one is an unusable reply an earlier version kept (see below)
+            return known
+    except (OSError, ValueError, AttributeError):  # not cached yet (or an unreadable leftover): ask the model again
         pass
     res = client.chat([{"role": "system", "content": SYSTEM},
                        {"role": "user", "content": front_text[:6000]}],
                       json_mode=True, max_tokens=400, temperature=0.0, thinking=False)
-    obj = parse_json_object(res.content) or {}
+    obj = parse_json_object(res.content)
+    if obj is None:     # never cached: the document would stay without title, standard and revision for good
+        raise ValueError("the model's reply was cut off" if res.finish_reason == "length" else "the model returned no usable JSON")
     obj = {k: str(obj.get(k, "") or "") for k in ("title", "standard", "version", "revision", "date", "doc_type")}
     if not read_only_cache:
         write_text_atomic(cache, json.dumps(obj, ensure_ascii=False))
