@@ -26,6 +26,7 @@ const I18N = {
     placeholder: "Sorunuzu yazın (Türkçe veya İngilizce)… Enter: gönder, Shift+Enter: yeni satır",
     stPlanning: "Soru çözümleniyor ve kaynaklar aranıyor…", stAnswering: "Cevap yazılıyor…", stVerifying: "İfadeler kaynaklara karşı doğrulanıyor…",
     stRegenerating: "{0} ifade doğrulanamadı, düzeltiliyor…", stNoTools: "Sunucu araç çağrısını desteklemiyor; araçsız devam ediliyor.",
+    stAnsweringAgain: "Model cevap yazmadan durdu; düşünmeden yeniden soruluyor…", stContextFull: "Araç sonuçları modelin bağlamına sığmadı; ilk kaynaklarla cevaplanıyor…",
     scopeEntity: "kapsam: {0} (soruda geçen standart)", scopeUser: "kapsam: seçili bucket / dokümanlar", scopeDomain: "koleksiyon: {0}", scopeAll: "kapsam: tüm kütüphane",
     thinkingOn: "düşünme açık", searchAs: "arama",
     stop: "Durdur", stopTitle: "Cevabı durdur (modele giden istek de kesilir)", stopping: "Durduruluyor…",
@@ -296,6 +297,10 @@ const I18N = {
     err_connect: "Model sunucusuna bağlanılamadı. Ağ bağlantısını ve Ayarlar'daki sunucu adresini kontrol edip yeniden deneyin.",
     err_tls: "Model sunucusunun sertifikası doğrulanamadı. Admin › Ayarlar › Bağlantı güvenliği bölümüne bakın.",
     err_timeout: "Model sunucusu zamanında cevap vermedi; sunucu yoğun olabilir. Biraz sonra yeniden deneyin.",
+    err_answer_cut_off: "Model cevap yazamadı: uzunluk sınırı cevap başlamadan doldu. Bu, bilginin belgelerde olmadığı anlamına gelmez. Soruyu daha dar sorun ya da Admin › Ayarlar › Cevaplama'da düşünmeyi kapatın.",
+    err_answer_empty: "Model boş cevap verdi. Bu, bilginin belgelerde olmadığı anlamına gelmez. Soruyu yeniden sorun; tekrarlarsa model sunucusunun günlüğüne bakın.",
+    err_answer_broken: "Cevap yarıda kesildi: model sunucusu ya da bağlantı durdu. Soruyu yeniden sorun; tekrarlarsa model sunucusunu kontrol edin.",
+    err_answer_context: "Soru ve kaynaklar modelin bağlamına sığmadı. Admin › Ayarlar › Gelişmiş'te model bağlam uzunluğunu küçültün ya da yeni bir sohbet başlatın.",
     err_auth: "Model sunucusu isteği reddetti (yetki). Ayarlar'daki API anahtarını kontrol edin.",
     errDetail: "Teknik ayrıntı",
     newChatStarted: "Yeni sohbet başladı.", calc: "hesap", parameter: "parametre", table: "tablo", pageKind: "sayfa", unverified: "doğrulanmamış çıkarım",
@@ -314,7 +319,7 @@ const I18N = {
     err_tls_hostname: "Sertifika başka bir ad/IP için verilmiş. API adresinde sertifikadaki adı kullanın (ör. IP yerine https://vllm.sirket.local:8000/v1).",
     err_tls_expired: "Sunucu sertifikasının süresi dolmuş ya da henüz geçerli değil (bu bilgisayarın saatini de kontrol edin).",
     err_tls_protocol: "TLS el sıkışması başarısız: sunucu büyük olasılıkla düz HTTP konuşuyor. https:// yerine http:// deneyin.",
-    err_tls_other: "TLS bağlantısı kurulamadı.", err_connect: "Bağlanılamadı: adresi/portu, sunucunun çalıştığını ve güvenlik duvarını kontrol edin.",
+    err_tls_other: "TLS bağlantısı kurulamadı.", err_probe_connect: "Bağlanılamadı: adresi/portu, sunucunun çalıştığını ve güvenlik duvarını kontrol edin.",
     err_model: "Seçilen model bu sunucuda yok.",
     published: "Yayımlandı: {0}", opened: "Kütüphane açıldı.", pickFolderPrompt: "Klasör yolu:",
     admin: "Admin", admShared: "Ortak kütüphane", admTrace: "Düşünme ve aramalar", admUsage: "Kullanım günlüğü",
@@ -411,6 +416,7 @@ const I18N = {
     placeholder: "Type your question (English or Turkish)… Enter: send, Shift+Enter: new line",
     stPlanning: "Analysing the question and searching…", stAnswering: "Writing the answer…", stVerifying: "Checking statements against the sources…",
     stRegenerating: "{0} statement(s) failed verification, correcting…", stNoTools: "The server does not support tool calls; continuing without tools.",
+    stAnsweringAgain: "The model stopped without an answer; asking again without thinking…", stContextFull: "The tool results do not fit the model's context; answering from the first sources…",
     scopeEntity: "scope: {0} (named in the question)", scopeUser: "scope: selected buckets / documents", scopeDomain: "collection: {0}", scopeAll: "scope: whole library",
     thinkingOn: "thinking on", searchAs: "search",
     stop: "Stop", stopTitle: "Stop the answer (the request to the model is cancelled too)", stopping: "Stopping…",
@@ -681,6 +687,10 @@ const I18N = {
     err_connect: "The model server cannot be reached. Check the network and the server address in Settings, then try again.",
     err_tls: "The model server's certificate could not be verified. See Admin › Settings › Connection security.",
     err_timeout: "The model server did not answer in time; it may be busy. Try again a little later.",
+    err_answer_cut_off: "The model could not write an answer: the length limit was used up before it began. This does not mean the documents lack the information. Ask a narrower question, or turn thinking off in Admin › Settings › Answering.",
+    err_answer_empty: "The model gave an empty answer. This does not mean the documents lack the information. Ask again; if it persists, look at the model server's log.",
+    err_answer_broken: "The answer broke off: the model server or the connection stopped. Ask again; if it persists, check the model server.",
+    err_answer_context: "The question and its sources do not fit the model's context. Lower the model context length in Admin › Settings › Advanced, or start a new chat.",
     err_auth: "The model server refused the request (authorization). Check the API key in Settings.",
     errDetail: "Technical detail",
     newChatStarted: "New chat started.", calc: "calculation", parameter: "parameter", table: "table", pageKind: "page", unverified: "unverified extraction",
@@ -699,7 +709,7 @@ const I18N = {
     err_tls_hostname: "The certificate was issued for a different name/IP. Use the name in the certificate in the base URL (e.g. https://vllm.company.local:8000/v1 instead of the IP).",
     err_tls_expired: "The server certificate has expired or is not yet valid (also check this PC's clock).",
     err_tls_protocol: "TLS handshake failed: the server probably speaks plain HTTP. Try http:// instead of https://.",
-    err_tls_other: "TLS connection failed.", err_connect: "Cannot connect: check the address/port, that the server is running and the firewall.",
+    err_tls_other: "TLS connection failed.", err_probe_connect: "Cannot connect: check the address/port, that the server is running and the firewall.",
     err_model: "The selected model is not served here.",
     published: "Published: {0}", opened: "Library opened.", pickFolderPrompt: "Folder path:",
     admin: "Admin", admShared: "Shared library", admTrace: "Thinking and searches", admUsage: "Usage log",
@@ -1737,7 +1747,7 @@ function timingDetailHtml(ev) {
 function stageText(ev) {
   return { planning: t("stPlanning"), answering: t("stAnswering"), verifying: t("stVerifying"),
     regenerating: t("stRegenerating", ev.failed || ""), tools_unsupported: t("stNoTools"),
-    searching_more: t("stSearchingMore") }[ev.stage] || "";
+    searching_more: t("stSearchingMore"), answering_again: t("stAnsweringAgain"), context_full: t("stContextFull") }[ev.stage] || "";
 }
 
 // A clarifying question waits for the user's reply: the next message is merged into the question it belongs to
@@ -2102,6 +2112,8 @@ async function ask(question, reply) {
         if (data) handle(JSON.parse(data));
       }
     }
+    // The stream ended without an outcome (the app's own server stopped): never leave the draft standing as if it were one.
+    if (!recorded) handle({ type: "error", message: "the connection closed before the answer was complete", code: "answer_broken" });
   } catch (e) {
     el._final = true;  // a draft frame still queued must not replace the error
     status.textContent = "";
@@ -2428,7 +2440,8 @@ function svcCard(svc) {
     verify_ssl: !$(".insecure", div).checked }, extra || {});
   const showError = (res, r, prefix) => {
     res.className = "result bad";
-    const hint = I18N[LANG]["err_" + r.code] || I18N.en["err_" + r.code];
+    const key = "err_" + (r.code === "connect" ? "probe_connect" : r.code);
+    const hint = I18N[LANG][key] || I18N.en[key];
     res.innerHTML = `<div class="hint-text">✕ ${esc(hint || prefix || "")}</div>` +
       (r.error ? `<details><summary>${t("details")}</summary>${esc(r.error)}</details>` : "");
     if (r.code === "tls_untrusted" && /^https:/i.test($(".url", div).value.trim())) {

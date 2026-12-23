@@ -16,7 +16,7 @@ from typing import Optional, Protocol, Sequence
 
 import numpy as np
 
-from techrag.api import APIClient
+from techrag.api import APIClient, APIError
 from techrag.config import EmbeddingConfig
 
 TASK = "Given a question about a hardware interface or design standard, retrieve passages of the standard that answer it"
@@ -75,7 +75,13 @@ class APIEmbedder:
     def _batch(self, texts: list[str]) -> np.ndarray:
         data = self.api.post("embeddings", {"model": self.cfg.model, "input": texts})
         rows = sorted(data["data"], key=lambda d: d.get("index", 0))
-        return _normalize([r["embedding"] for r in rows])
+        if len(rows) != len(texts):
+            raise APIError(f"the embedding server returned {len(rows)} vectors for {len(texts)} texts")
+        vecs = _normalize([r["embedding"] for r in rows])
+        if not np.isfinite(vecs).all():     # half precision overflowed: such a passage would never be found again
+            raise APIError("the embedding server returned vectors that are not numbers (NaN); check the model's "
+                           "precision (dtype) on the server")
+        return vecs
 
     def _embed(self, texts: Sequence[str]) -> np.ndarray:
         texts = list(texts)

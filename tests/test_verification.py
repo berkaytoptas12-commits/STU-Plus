@@ -350,3 +350,29 @@ def test_verified_parameter_row_values_are_found_with_their_unit():
     assert _det("", "VDD typ değeri 1.2 V'tur [1].", row) == []
     assert _det("", "VDD 1140 mV ile 1260 mV arasındadır [1].", row) == []
     assert _det("", "VDD typ değeri 1.3 V'tur [1].", row)
+
+
+@pytest.mark.parametrize("verdict", ["Evet.", "Hayır.", "Evet, destekler.", "Hayır, desteklenmez.", "Uyumludur.", "Uyumlu değildir.",
+                                     "Gerekmez.", "Zorunludur.", "Kullanılamaz.", "Bağlanabilir.", "Yapılamaz.", "Edilemez.", "Yes.",
+                                     "No, unsupported.", "Not required.", "Kısaca: hayır.", "Cevap: evet, uyumludur.", "In short, no."])
+def test_a_short_verdict_is_a_statement(verdict):
+    """The answer to a yes/no question must not slip through because it is short: without a citation it fails, next to
+    however many verified sentences."""
+    parsed = parse_answer(f"{verdict} DDR5 tRFC değeri 295 ns'dir [1].")
+    assert parsed.claims[0].text.startswith(verdict) and "295" in parsed.claims[-1].text
+
+
+@pytest.mark.parametrize("framing", ["Merhaba!", "Teşekkürler.", "İyi günler.", "Kısaca:", "Özetle,", "Not:", "Örneğin:", "Sonuç olarak",
+                                     "Umarım yeterli olur.", "Evet:", "- No connect", "- Zorunlu", "- ODT", "Sure!", "Here are the details:"])
+def test_openers_and_labels_stay_free(framing):
+    assert parse_answer(framing).claims == [], framing
+
+
+def test_an_unproven_verdict_is_not_shown_as_verified(engine, fake):
+    def answer(msgs, tools):
+        n = min(sources_in(msgs))
+        return {"content": f"Hayır, desteklenmez. DDR5 için tRFC değeri 295 ns'dir [{n}]."}
+    fake.answer = answer
+    _, fin = final(engine, "DDR5 tRFC değeri 295 ns mi?")
+    removed = [c["text"] for c in fin["verification"]["details"] if c["outcome"] == "removed"]
+    assert "Hayır, desteklenmez." in removed and "desteklenmez" not in fin["answer"]

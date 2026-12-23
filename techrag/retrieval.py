@@ -13,6 +13,7 @@ expand:  small-to-big: a hit grows to its whole section when the section is shor
 
 from __future__ import annotations
 
+import logging
 import re
 import threading
 import time
@@ -21,14 +22,18 @@ from typing import Optional, Sequence
 
 import numpy as np
 
+from techrag.askctx import Cancelled
 from techrag.config import Config
 from techrag.embeddings import Embedder
 from techrag.ingest.chunker import estimate_tokens
+from techrag.ingest.quality import scrub
 from techrag.ingest.structure import SECTION_SEP
 from techrag.ingest.metadata import AMENDING_TYPES, amended_targets, doc_series
 from techrag.query import QueryPlan
 from techrag.reranker import Reranker
 from techrag.store import ChunkRow, DocumentRow, ParameterRow, Store
+
+log = logging.getLogger("techrag.retrieval")
 
 _FIGURE_REF = re.compile(r"\b(figure|fig\.|şekil|timing diagram|waveform|eye diagram|pin ?out|pinout|"
                          r"block diagram|state diagram)\b", re.I)
@@ -112,6 +117,7 @@ class RetrievalResult:
     confidence: Optional[float] = None
     candidates: int = 0
     timings: dict = field(default_factory=dict)
+    warnings: list[str] = field(default_factory=list)   # what did not work and the search went on without
 
 
 def rrf_fuse(ranked_lists: Sequence[Sequence[tuple[int, float]]], k: int = 60) -> list[tuple[int, float]]:
@@ -337,6 +343,7 @@ class Retriever:
         self.embedder = embedder
         self.reranker = reranker
         self.catalog = catalog or DocCatalog(store)
+        self.warnings: list[str] = []
 
     # ----------------------------------------------------------- candidates
     def _candidates(self, plan: QueryPlan, scope: Scope, timings: dict) -> list[tuple[int, float]]:
@@ -372,16 +379,30 @@ class Retriever:
             docs = self.catalog.docs()
             texts = [f"{', '.join(docs[r.doc_id].entities) if r.doc_id in docs else ''} | {r.doc_title} | "
                      f"{r.section}\n{r.text}" for r, _ in ranked]
-            scores = self.reranker.score(plan.rerank_query, texts)
-            ranked = sorted(((r, s) for (r, _), s in zip(ranked, scores)), key=lambda x: -x[1])
-            confidence = ranked[0][1]
+            try:
+                scores = self.reranker.score(plan.rerank_query, texts)
+            except Cancelled:
+                raise
+            except Exception as exc:    # the order of keyword and vector search stays; the answer says so
+                log.warning("the reranker failed; the sources are used in search order: %s", scrub(exc, 200))
+                self.warnings.append("reranker")
+            else:
+                ranked = sorted(((r, s) for (r, _), s in zip(ranked, scores)), key=lambda x: -x[1])
+                confidence = ranked[0][1]
             timings["rerank"] = round(timings.get("rerank", 0) + time.time() - t, 3)
         return ranked, confidence
 
-    def search(self, plan: QueryPlan, domains: Optional[Sequence[str]] = None,
-               doc_ids: Optional[Sequence[int]] = None, top_k: Optional[int] = None, standard: str = "",
-               budget_tokens: Optional[int] = None, with_parameters: bool = True,
-               scope: Optional[Scope] = None, buckets: Optional[Sequence[str]] = None) -> RetrievalResult:
+    def search(self, plan: QueryPlan, *args, **kw) -> RetrievalResult:
+        """The passages (and parameter rows) for a plan: see _search. What failed on the way is in ``warnings``."""
+        before = len(self.warnings)
+        res = self._search(plan, *args, **kw)
+        res.warnings = self.warnings[before:]
+        return res
+
+    def _search(self, plan: QueryPlan, domains: Optional[Sequence[str]] = None,
+                doc_ids: Optional[Sequence[int]] = None, top_k: Optional[int] = None, standard: str = "",
+                budget_tokens: Optional[int] = None, with_parameters: bool = True,
+                scope: Optional[Scope] = None, buckets: Optional[Sequence[str]] = None) -> RetrievalResult:
         rc = self.cfg.retrieval
         timings: dict = {}
         if scope is None:

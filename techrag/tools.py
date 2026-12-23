@@ -221,7 +221,8 @@ def safe_eval(expression: str) -> float:
             return node.value
         if isinstance(node, ast.BinOp) and type(node.op) in _OPS:
             left, right = ev(node.left), ev(node.right)
-            if isinstance(node.op, ast.Pow) and abs(right) > 100:
+            # also a power of a power: ((9**100)**100)**100 has a million digits and would never return
+            if isinstance(node.op, ast.Pow) and (abs(right) > 100 or abs(left) > 1e100):
                 raise ValueError("exponent too large")
             return _OPS[type(node.op)](left, right)
         if isinstance(node, ast.UnaryOp) and type(node.op) in _OPS:

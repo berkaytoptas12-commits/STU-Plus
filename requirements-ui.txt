@@ -1,0 +1,4 @@
+# The page's tests in a real browser (tests/test_ui*.py). Then once: python -m playwright install --only-shell chromium
+-r requirements-dev.txt
+playwright>=1.49
+pytest-xdist>=3.6

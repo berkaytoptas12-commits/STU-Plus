@@ -58,9 +58,15 @@ def _file_name(user: str) -> str:
     return (re.sub(r'[<>:"/\\|?*\x00-\x1f]+', "_", user).strip(" .") or "kullanici") + ".csv"
 
 
+def _cell(value):
+    """A text starting with = + - @ is a formula to Excel, and the log is opened by someone else than the one who
+    typed the question: an apostrophe in front keeps it text."""
+    return f"'{value}" if isinstance(value, str) and value[:1] in tuple("=+-@\t\r") else value
+
+
 def _row_text(row: dict, columns: list[str] = COLUMNS) -> str:
     buf = io.StringIO()
-    csv.writer(buf, delimiter=DELIMITER, lineterminator="\r\n").writerow([row.get(c, "") for c in columns])
+    csv.writer(buf, delimiter=DELIMITER, lineterminator="\r\n").writerow([_cell(row.get(c, "")) for c in columns])
     return buf.getvalue()
 
 

@@ -83,6 +83,10 @@ def search_before_not_found(language: str) -> str:
     return SEARCH_BEFORE_NOT_FOUND.replace("{not_found}", NOT_FOUND.get(language, NOT_FOUND["en"]))
 
 
+ANSWER_NOW = ("Write the answer to the question now, as text and following the answer contract, from the numbered sources "
+              "already given in this conversation. Do not call a tool.")
+
+
 CORRECT_PROMPT = """CORRECTION REQUEST. Your answer was checked against the sources. These statements FAILED verification (id, statement, problem):
 
 {problems}
@@ -111,6 +115,10 @@ MESSAGES = {
         "removed_all": "(Üretilen ifadeler kaynaklarla doğrulanamadığı için kaldırıldı.)",
         "no_claims": "Cevapta kaynaklarla denetlenebilecek bir ifade bulunamadı.",
         "empty_library": "(Kütüphane boş: önce doküman ekleyip indeksleyin.)",
+        "cut_off": "Cevap uzunluk sınırında ({limit} token) kesildi: sonu eksik olabilir. Tamamı için soruyu daha dar "
+                   "sorun ya da Ayarlar'da düşünmeyi kapatın (düşünme de bu sınırdan kullanır).",
+        "no_rerank": "Reranker sunucusuna ulaşılamadı: kaynaklar yeniden sıralanmadan kullanıldı, daha uygun bir kaynak "
+                     "gözden kaçmış olabilir.",
     },
     "en": {
         "missing": "The requested standard/version ({missing}) is not in the loaded documents; no answer was "
@@ -125,6 +133,10 @@ MESSAGES = {
         "removed_all": "(The generated statements could not be verified against the sources and were removed.)",
         "no_claims": "The answer contained no statement that could be checked against the sources.",
         "empty_library": "(The library is empty: add and index documents first.)",
+        "cut_off": "The answer was cut off at the length limit ({limit} tokens): its end may be missing. For all of it "
+                   "ask a narrower question, or turn thinking off in the settings (thinking uses the same limit).",
+        "no_rerank": "The reranker server could not be reached: the sources were used without reranking, and a better "
+                     "one may have been missed.",
     },
 }
 

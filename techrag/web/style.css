@@ -352,7 +352,7 @@ button.cite { background: var(--accent-soft); color: var(--accent); border: 0; p
 .clarify-actions { grid-auto-flow: column; justify-content: start; }
 .example.active { outline: 2px solid var(--accent); }
 .example:disabled { opacity: .5; cursor: default; }
-.notice { background: var(--accent-soft); border-radius: 8px; padding: 8px 10px; margin-bottom: 10px; font-size: 13px; }
+.notice { background: var(--accent-soft); border-radius: 8px; padding: 8px 10px; margin-bottom: 10px; font-size: 13px; white-space: pre-line; }
 .pending-clarify { display: flex; align-items: center; gap: 8px; justify-content: space-between; margin: 0 16px;
   padding: 6px 10px; border-radius: 8px; background: var(--accent-soft); font-size: 13px; }
 .pv-shell { display: flex; flex-direction: row; min-height: 0; }

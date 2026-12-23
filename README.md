@@ -71,6 +71,10 @@ bazıları çıkarıldı / bulunamadı / doğrulama tamamlanamadı / uygulanmad�
 belirtilmemiş bir koşula bağlı; "kaynakta bulunamadı" sonucundan ayrıdır). "Denetçi çağrıldı" ile
 "denetçi başarıyla tamamlandı" ayrı alanlardır; arayüz yalnızca kontrol denendi diye "doğrulandı" demez.
 
+**Kısa hükümler:** "Hayır, desteklenmez." gibi bir iki kelimelik cevaplar da ifadedir ve atıf ister; selamlama ve "Kısaca:"
+gibi bağlayıcılar istemez. **Cevap yazılamaması** (sınırın dolması, sunucunun durması, boş cevap) hata olarak söylenir; hiçbir
+zaman "bulunamadı" diye gösterilmez.
+
 **Denetçinin cevap kalıbı:** denetçiden her karar bir JSON şemasıyla istenir; bunu destekleyen model sunucusu (vLLM
 "structured outputs") modeli yazarken bu kalıba uydurur: yalnızca sorulan ifadelerin numaraları, yalnızca üç geçerli
 karar, eksik ifade yok. Böylece doğru bir ifade, denetçi kararı yanlış biçimde yazdığı için cevaptan düşmez. Kalıp
@@ -810,6 +814,11 @@ uzman tarafından kontrol edilmiş (`status: expert_verified`) birkaç yüz soru
 hatalı cevap ve cevap vermeme oranlarını izleyin. Yanlış cevapların kökü çoğunlukla ayrıştırma veya
 standart/sürüm etiketlemesindedir: `STUPlus.exe docs` ve `inspect` ile kontrol edin.
 
+**Kodu değiştirenler için:** `pip install -c packaging/constraints.txt -r requirements-dev.txt`, sonra `ruff check .` ve
+`python -m pytest -q`. Arayüz testleri (`tests/test_ui*.py`) gerçek bir tarayıcı ister: `requirements-ui.txt`'i kurup bir kez
+`python -m playwright install --only-shell chromium` çalıştırın (`-n 4` ile paralel koşar). Tarayıcı yoksa yerelde atlanırlar;
+GitHub'daki derlemede ise zorunludurlar.
+
 Testler (`tests/`) sentetik PDF'ler ve sahte bir OpenAI uyumlu sunucuyla çalışır: mekanizmaları (kapsam,
 doğrulama, hücre eşleştirme, konum, geçiş) sınar, gerçek bir modelin doğruluğunu **ölçmez**.
 
@@ -829,6 +838,10 @@ doğrulama, hücre eşleştirme, konum, geçiş) sınar, gerçek bir modelin do�
 | Tablolar/parametreler "doğrulanmadı" | Görsel model tanımlı mı, sayfada metin katmanı var mı (OCR)? Doküman uyarılarında hangi hücrenin neden eşleşmediği yazar (yanlış sütun, birim, satır koşulu). `inspect --table-pages` |
 | "Kaynak sayfası bulundu, kesin konum eşleştirilemedi" | Kaynak metni sayfada tek bir yere eşlenemedi (tekrarlanan metin, metin katmanı farklı). Sayfa yine de doğrudur; ifadenin doğruluğu "Doğrulama" durumundadır. |
 | "Eski indeks" uyarısı / vurgu yok | Admin › Ortak kütüphane → "Konum verisini oluştur" veya `STUPlus.exe migrate` |
+| "Model cevap yazamadı: uzunluk sınırı…" / "Model boş cevap verdi" / "Cevap yarıda kesildi" | Teknik arıza; bilginin belgelerde olmadığı anlamına **gelmez**. Düşünme de cevabın uzunluk sınırından (`llm.max_tokens`, varsayılan 4096) kullanır: uygulama önce kendiliğinden düşünmeden bir kez daha sorar. Yine olmazsa soruyu daraltın, düşünmeyi kapatın ya da model sunucusunun günlüğüne bakın. |
+| "Cevap uzunluk sınırında kesildi" notu | Görünen ifadeler doğrulanmıştır ama cevabın sonu eksik olabilir. Soruyu bölün ya da düşünmeyi kapatın. |
+| "Reranker sunucusuna ulaşılamadı" notu | Cevap, kaynaklar yeniden sıralanmadan üretildi; daha uygun bir kaynak gözden kaçmış olabilir. Reranker sunucusunu kontrol edin. Değerlendirme bu durumda soruyu "hata" sayar, ölçmez. |
+| İndekslemede "vectors that are not numbers (NaN)" | Embedding sunucusu bozuk vektör döndürdü (çoğunlukla yarım duyarlıkta taşma). Sunucudaki modelin duyarlığını (dtype) değiştirip belgeyi yeniden işleyin; bozuk vektör indekse yazılmaz. |
 | "Doğrulama tamamlanamadı" | Denetçi (sohbet modeli) hata verdi veya geçerli karar döndürmedi; sunucuyu/`STUPlus.log`'u kontrol edin. Bu durumda ifadeler bilerek gösterilmez. |
 | Belge "kaynak yok" görünüyor | Dosya silinmiş/taşınmış ya da klasör yeniden adlandırılmış. Dosya geri gelirse yeniden taramada otomatik düzelir; gerçekten silindiyse sol paneldeki uyarıdan "İndeksten kaldır". |
 | Yeniden tarama "erişilemeyen" diyor | Ağ paylaşımı bağlı mı / klasör yetkisi var mı? Belgeler bu durumda silinmiş sayılmaz. |

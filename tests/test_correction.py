@@ -40,7 +40,7 @@ def test_only_the_failed_statement_is_rewritten(engine, fake):
     body = calls[0]["body"]
     request = _text(body["messages"][-1]["content"])
     assert "123 ns" in request and "Refresh commands" not in request, "only the failed statement is sent"
-    assert body["max_tokens"] == 550 and body["response_format"] == {"type": "json_object"}
+    assert body["max_tokens"] == 550 and body["response_format"]["type"] == "json_schema"
     assert body["chat_template_kwargs"]["enable_thinking"] is False
     assert body["messages"][-2]["role"] == "assistant" and "123 ns" in body["messages"][-2]["content"], "the draft"
     first = next(c for c in fake.calls if "ANSWER CONTRACT" in json.dumps(c["body"].get("messages", [])[:1]))

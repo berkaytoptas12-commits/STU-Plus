@@ -43,6 +43,13 @@ _PLEASANTRY = re.compile(r"^(?:merhaba|selam|hello|hi|thanks|thank you|teşekkü
 _LEADIN = re.compile(r"^(?:sure|tabii|elbette|here (?:is|are)|below|the following|aşağıda(?:ki)?|kısaca|özetle|"
                      r"in short|in summary|summary|özet|sonuç olarak|cevap|answer|details|ayrıntılar|kaynaklar|"
                      r"sources)\b", re.I)
+# A verdict in a word or two ("Hayır, desteklenmez.", "Uyumludur.", "Not required."): short, but the very answer to a
+# yes/no question - it needs its evidence like any other statement.
+_VERDICT = re.compile(r"^(?:(?:evet|hayır|hayir)\b|(?:yes|no)(?=[,.!]|$)|(?=.*[.!]$).*\b(?:uyum(?:lu|suz)|destekle|gerek|"
+                      r"zorunlu|mümkün|imkansız|imkânsız|yeterli|yetersiz|geçerli|geçersiz|yasak|şart|olur|olmaz|doğrudur|yanlıştır|"
+                      r"(?:kullan|bağlan|yap|ed)(?:ıl|il)?(?:abilir|ebilir|amaz|emez)|required|supported|unsupported|"
+                      r"compatible|incompatible|allowed|possible|impossible|mandatory|optional|sufficient|insufficient|"
+                      r"permitted|prohibited|needed|necessary)\w*)", re.I)
 _TECHNICAL = re.compile(r"\d|\b\w*[A-Z]{2,}\w*\b|\b[a-z]+[A-Z]\w*\b")  # digits, acronyms (DDR5, ODT), tRFC
 _CONTRAST = re.compile(r"\b(?:but|however|yet|although|though|except|ancak|fakat|ama|yalnız|lakin|"
                        r"bununla birlikte|buna rağmen)\b", re.I)
@@ -110,7 +117,12 @@ def is_framing(sentence: str) -> bool:
     if sentence.lstrip().startswith("#"):
         return not _asserts(sentence.lstrip().lstrip("#"))
     words = s.split()
-    if sentence.rstrip(" *").endswith(":") or len(words) < 3:
+    if sentence.rstrip(" *").endswith(":"):
+        return True
+    m = _LEADIN.match(s)
+    if _VERDICT.search(s[m.end():].lstrip(" ,;:-–—") if m else s) and (m or len(words) < 3):
+        return False
+    if len(words) < 3:
         return True
     m = _PLEASANTRY.match(s)
     if m:
@@ -519,6 +531,16 @@ def verdict_schema(ids: Sequence[int]) -> dict:
     return {"type": "object",
             "properties": {"verdicts": {"type": "array", "items": item, "minItems": len(ids), "maxItems": len(ids)}},
             "required": ["verdicts"], "additionalProperties": False}
+
+
+def correction_schema(ids: Sequence[int]) -> dict:
+    """The reply to a correction request as a JSON schema: one text for every statement that failed (empty: remove
+    it). A reply in another form would lose all of them."""
+    item = {"type": "object", "properties": {"id": {"type": "integer", "enum": list(ids)}, "text": {"type": "string"}},
+            "required": ["id", "text"], "additionalProperties": False}
+    return {"type": "object",
+            "properties": {"fixes": {"type": "array", "items": item, "minItems": len(ids), "maxItems": len(ids)}},
+            "required": ["fixes"], "additionalProperties": False}
 
 
 def parse_verdicts(obj, ids: Sequence[int]) -> dict[int, tuple[str, str]]:

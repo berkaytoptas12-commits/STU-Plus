@@ -227,6 +227,18 @@ class LLMClient:
             return "ignored"
         return "enforced" if isinstance(obj, dict) and obj.get("color") in ("red", "blue") else "ignored"
 
+    @staticmethod
+    def _stream_error(err, started: bool) -> None:
+        """The server had already answered "200 OK" and reports inside the stream that it cannot go on (its engine
+        stopped, a schema it cannot use ...). An empty or half reply must not pass for the model's answer. Before
+        the first token it is a refused request like any other (it may be sent again); after it, the reply is lost."""
+        msg = str(err.get("message") or err) if isinstance(err, dict) else str(err)
+        if started:
+            raise LLMError(f"the model server broke off its reply: {msg[:400]}", "answer_broken")
+        status = err.get("code") if isinstance(err, dict) else None
+        raise APIError(f"LLM stream error: {msg[:400]}",
+                       status if isinstance(status, int) and 400 <= status < 600 else 500, str(err))
+
     def _stream_once(self, payload: dict) -> Iterator[tuple[str, object]]:
         """One request. When the question it belongs to is stopped (askctx), the response is closed at once - the
         server stops generating - and Cancelled is raised. The call's time and tokens are recorded there."""
@@ -255,9 +267,8 @@ class LLMClient:
                         if data == "[DONE]":
                             break
                         obj = json.loads(data)
-                        if obj.get("error") and first is None and "json_schema" in payload.get("response_format", {}):
-                            # the reply's status was already sent: a schema the engine cannot use is reported here
-                            raise APIError(f"LLM stream error: {str(obj['error'])[:400]}", 500, str(obj["error"]))
+                        if obj.get("error"):
+                            self._stream_error(obj["error"], started=first is not None)
                         if obj.get("usage"):
                             result.usage = obj["usage"]
                         for choice in obj.get("choices") or []:

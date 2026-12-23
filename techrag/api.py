@@ -68,6 +68,8 @@ def error_code(exc: BaseException) -> str:
         code = getattr(e, "code", "")
         if code == tls.CONNECT:
             return "connect"
+        if isinstance(code, str) and code.startswith("answer_"):    # no usable reply from the chat model (llm.LLMError)
+            return code
         if isinstance(code, str) and code.startswith("tls_"):
             return "tls"
         if getattr(e, "status", 0) in (401, 403):

@@ -1,0 +1,234 @@
+"""The page's words and rarer states, in a real browser: every text exists in both languages with its placeholders
+filled, document and model text never becomes markup, a technical failure is worded as one, and the admin screens for
+comparing evaluations, the shared key and the judge's reply form. (test_ui covers the everyday flows.)"""
+
+import json
+import os
+import re
+from dataclasses import asdict
+from pathlib import Path
+
+import pytest
+
+if not os.environ.get("TECHRAG_REQUIRE_UI"):
+    pytest.importorskip("playwright.sync_api")
+
+from test_no_silent_failures import LENGTH, STOP, THINK, _say, _sse, answers  # noqa: E402
+from test_ui import _admin, _ask, ui  # noqa: E402, F401 - ui is a fixture
+
+import techrag  # noqa: E402
+from techrag.evalcompare import compare  # noqa: E402
+from techrag.evaluation import EvalResult, save_report, summarize  # noqa: E402
+from techrag.evidence import REASONS  # noqa: E402
+from techrag.prompts import NOT_FOUND  # noqa: E402
+
+JS = (Path(techrag.__file__).parent / "web" / "app.js").read_text(encoding="utf-8")
+Q = "DDR5 tRFC değeri nedir?"
+EVIL = '<img src=x onerror="window.pwned=1"><script>window.pwned=1</script>"\'><b>kalın</b>'
+
+
+# ------------------------------------------------------------------------------------------ the texts
+
+def test_no_text_is_defined_twice():
+    """JavaScript takes the last one without a word: the first was never seen by anyone."""
+    body = JS[JS.index("const I18N = {"):]
+    body = re.sub(r'"(?:[^"\\]|\\.)*"', '""', body[:body.index("\n};\n")])
+    for part in body.split("\n  en: {", 1):
+        keys = re.findall(r"(?:^|[\s,{])([A-Za-z_]\w*):", part)
+        assert len(keys) > 700 and sorted({k for k in keys if keys.count(k) > 1}) == []
+
+
+def test_both_languages_have_the_same_texts_with_the_same_placeholders(ui):  # noqa: F811
+    bad = ui.evaluate("""() => {
+      const holes = (s) => [...new Set(String(s).match(/\\{\\w+\\}/g) || [])].sort().join();
+      const keys = new Set([...Object.keys(I18N.tr), ...Object.keys(I18N.en)]);
+      return [...keys].filter((k) => !(k in I18N.tr) || !(k in I18N.en) || holes(I18N.tr[k]) !== holes(I18N.en[k]));
+    }""")
+    assert bad == []
+
+
+def test_every_text_the_page_asks_for_exists(ui):  # noqa: F811
+    asked = set(re.findall(r'\bt\("(\w+)"[),]', JS)) | set(re.findall(r'data-i18n(?:-title)?="(\w+)"',
+                                                           (Path(techrag.__file__).parent / "web/index.html").read_text(encoding="utf-8")))
+    assert len(asked) > 300
+    assert ui.evaluate("(keys) => keys.filter((k) => !(k in I18N.en))", sorted(asked)) == []
+
+
+def test_placeholders_are_filled_everywhere_and_values_are_taken_literally(ui):  # noqa: F811
+    assert ui.evaluate("() => t('m_recall', 5)").count("5") == 2, "a text may use a value twice"
+    assert ui.evaluate("() => t('evalFailed', '$& $1 {0}')").endswith("$& $1 {0}")
+
+
+def test_every_reason_for_a_missing_highlight_reads_as_a_sentence(ui):  # noqa: F811
+    recs = [{"n": 1, "status": "not_located", "reason": r, "error": "X",
+             "diag": {"coverage": 0.62, "page": 5, "alternatives": 3, "value": "350"}} for r in REASONS]
+    for lang in ("tr", "en"):
+        texts = ui.evaluate("([lang, recs]) => { LANG = lang; return recs.map((r) => locNote([r]).full); }", [lang, recs])
+        assert len(set(texts)) == len(REASONS), "each says something else"
+        assert not [x for x in texts if "{" in x or "locWhy" in x or "undefined" in x or not x.endswith(".")]
+    assert "%62" in ui.evaluate("([r]) => { LANG = 'tr'; return locWhy(r); }", [recs[REASONS.index("low_match")]])
+
+
+# ------------------------------------------------------------------------------------------ text is never markup
+
+def test_text_from_documents_and_the_model_is_never_markup(ui, fake):  # noqa: F811
+    """A PDF or an answer could carry HTML: it is shown, never run."""
+    answers(fake, _sse(_say(f"DDR5 8Gb için tRFC değeri 295 ns'dir [1]. {EVIL} | {EVIL} [1]."), STOP))
+    _ask(ui, f"{Q} {EVIL}")
+    ui.evaluate("""(evil) => {
+      const box = document.createElement("div"); box.id = "probe"; document.body.append(box);
+      const md = ["# " + evil, "- " + evil, "1. **" + evil + "**", "| a | b |", "|---|---|", "| " + evil + " | `" + evil + "` |", "```", evil, "```", "*" + evil + "*"].join("\\n");
+      box.innerHTML = renderMarkdown(md) + markQuotes(renderMarkdown(evil, false), [evil])
+        + evalResultsHtml({ results: [{ id: evil, question: evil, answer: evil, cited: [evil], error: evil, verification_status: evil,
+            expected: { document: evil, note: evil, keywords: [evil] }, facts: [{ parameter: evil, value: evil, result: "correct" }], removed: [{ text: evil, reasons: [evil] }] }] });
+      state.traces.unshift({ question: evil, at: new Date(), plan: "", reasoning: evil, tools: [evil], sources: [{ n: 1, doc_title: evil, section: evil }], status: evil });
+    }""", EVIL)
+    ui.wait_for_timeout(300)
+    assert ui.evaluate("() => window.pwned") is None
+    assert ui.evaluate("() => document.querySelectorAll('.messages img, .messages script, #probe img, #probe script, #probe b').length") == \
+        ui.evaluate("() => [...document.querySelectorAll('#probe .ev-body b, #probe summary b')].length"), "only the page's own bold labels"
+    assert "onerror" in ui.inner_text("#probe"), "shown as text"
+
+
+# ------------------------------------------------------------------------------------------ technical failures
+
+@pytest.mark.parametrize("events,words", [((THINK, LENGTH), "uzunluk sınırı"), ((STOP,), "boş cevap verdi")], ids=["cut-off", "empty"])
+def test_no_answer_is_worded_as_a_failure(ui, fake, events, words):  # noqa: F811
+    answers(fake, _sse(*events))
+    ui.fill("#question", Q)
+    ui.press("#question", "Enter")
+    ui.wait_for_selector(".msg.assistant .verify.warning")
+    text = ui.inner_text(".msg.assistant")
+    assert words in text and "belgelerde olmadığı anlamına gelmez" in text and NOT_FOUND["tr"] not in text
+
+
+def test_a_cut_off_answer_carries_a_notice(ui, fake):  # noqa: F811
+    answers(fake, _sse(_say("DDR5 8Gb için tRFC değeri 295 ns'dir [1]. Ayrıca tREFI"), LENGTH))
+    _ask(ui, Q)
+    assert "295" in ui.inner_text(".msg.assistant .body") and "kesildi" in ui.inner_text(".msg.assistant .notice")
+
+
+def test_a_connection_that_closes_leaves_no_draft_standing(ui):  # noqa: F811
+    events = [{"type": "started", "id": "x"}, {"type": "draft", "text": "tRFC değeri yarım"}]
+    ui.route("**/api/ask*", lambda route: route.fulfill(status=200, headers={"content-type": "text/event-stream"},
+                                                       body="".join(f"data: {json.dumps(e)}\n\n" for e in events)))
+    ui.fill("#question", Q)
+    ui.press("#question", "Enter")
+    ui.wait_for_selector(".msg.assistant .verify.warning")
+    text = ui.inner_text(".msg.assistant")
+    assert "yarıda kesildi" in text and "yarım" not in text.replace("yarıda", "")
+    assert not ui.is_disabled("#btn-send"), "the next question can be asked"
+
+
+# ------------------------------------------------------------------------------------------ time and tokens
+
+def test_time_panel_shows_the_prompt_and_what_came_from_the_cache(ui):  # noqa: F811
+    calls = {"answer": {"calls": 2, "seconds": 9, "completion_tokens": 120, "prompt_tokens": 31000, "cached_tokens": 28500},
+             "judge": {"calls": 1, "seconds": 2, "completion_tokens": 40, "prompt_tokens": 900, "cached_tokens": 0},
+             "plan": {"calls": 1, "seconds": 1, "completion_tokens": 10, "estimated": True}}
+    lines = ui.evaluate("""(calls) => { const d = document.createElement("div"); d.innerHTML = timingDetailHtml({ timings: { total: 12 }, calls });
+      return d.querySelector(".calls").innerHTML.split("<br>"); }""", calls)
+    row = {k: next(x for x in lines if x.startswith(k)) for k in ("planlayıcı", "cevap", "denetçi")}
+    assert "istem 31.000 token (önbellekten: 28.500)" in row["cevap"]
+    assert "istem 900 token" in row["denetçi"] and "önbellek" not in row["denetçi"] and "istem" not in row["planlayıcı"]
+
+
+# ------------------------------------------------------------------------------------------ admin
+
+def _report(cfg, stamp, outcomes, version, context, retrieval_only=False):
+    res = []
+    for i, o in outcomes.items():
+        res.append(EvalResult(i, f"Soru {i}?", "draft", True, 1, answered=o != "missed", correct=o == "correct", wrong=o == "wrong",
+                              seconds=10.0, answer=f"cevap-{i}-{o}", expected={"answerable": True, "facts": [{"parameter": ["tRFC"], "value": "295", "unit": "ns"}]}))
+    path = save_report({"summary": summarize(res), "results": [asdict(r) for r in res], "timestamp": f"2026-12-{stamp}T10:00:00", "set": "bundled",
+                        "retrieval_only": retrieval_only, "model": {"mode": "deep", "name": "qwen"},
+                        "setup": {"version": version, "settings": {"llm.context_tokens": context}, "library": {"content": "a"}}}, cfg.user_data_dir / "eval_reports")
+    return path.rename(path.with_name(f"eval_202612{stamp}_100000.json"))
+
+
+def test_two_evaluations_side_by_side(ui, cfg):  # noqa: F811
+    _admin(ui, "adm-eval")
+    ui.wait_for_function("() => document.querySelector('#eval-reports').textContent")
+    assert ui.is_hidden("#eval-compare"), "nothing to compare yet"
+    a = _report(cfg, 20, {"a": "missed", "b": "correct", "c": "correct", "d": "wrong"}, "0.1.5", 16000)
+    b = _report(cfg, 21, {"a": "correct", "b": "wrong", "c": "correct", "d": "correct"}, "0.1.6", 32000)
+    _report(cfg, 19, {"a": "correct"}, "0.1.5", 16000, retrieval_only=True)
+    ui.evaluate("() => loadEvalInfo()")
+    ui.wait_for_selector("#eval-compare:not([hidden])")
+    assert (ui.input_value("#eval-cmp-a"), ui.input_value("#eval-cmp-b")) == (a.name, b.name), "the newest against the last one like it"
+    ui.click("#btn-eval-compare")
+    ui.wait_for_selector(".cmp-verdict")
+    text = ui.inner_text("#eval-result")
+    c = compare(json.loads(a.read_text(encoding="utf-8")), json.loads(b.read_text(encoding="utf-8")))
+    assert (c["better"], c["worse"], c["same"], c["new_wrong"]) == (2, 1, 1, 1)
+    assert "4 ortak soru: 2 iyileşti, 1 kötüleşti, 1 aynı kaldı." in text and "1 soruda yeni yanlış cevap var" in text and "rastlantı" in text
+    assert "Uygulama sürümü: 0.1.5 → 0.1.6" in text and "Bağlam uzunluğu (token): 16000 → 32000" in text
+    items = ui.locator("#eval-result .ev-item")
+    assert items.count() == 4 and [i for i in range(4) if items.nth(i).is_visible()] == [0, 1, 2], "the unchanged one is folded away"
+    assert "yeni yanlış" in items.nth(0).inner_text(), "what got worse comes first"
+    items.nth(0).locator("summary").click()
+    assert ui.locator(".cmp-side").nth(0).inner_text().count("cevap-b-correct") == 1 and "cevap-b-wrong" in ui.locator(".cmp-side").nth(1).inner_text()
+    ui.check(".cmp-all")
+    assert items.nth(3).is_visible()
+    ui.select_option("#eval-cmp-a", b.name)
+    ui.click("#btn-eval-compare")
+    assert "İki farklı rapor seçin" in ui.inner_text("#eval-result")
+    assert "{" not in text and "undefined" not in text and "NaN" not in text
+
+
+def test_the_page_and_the_comparison_judge_an_outcome_alike(ui):  # noqa: F811
+    """The badge (page) and better/worse (server) come from two places: they must agree on what is right and wrong."""
+    base = {"id": "1", "question": "q", "status": "draft", "answerable": True, "first_hit_rank": 1, "expected": {}}
+    from techrag.evalcompare import _outcome
+    cases = [dict(base, answered=a, correct=c, wrong=w, clarified=cl, answerable=an, expected={"clarify": ec}) for a, c, w in
+             ((True, True, False), (True, False, True), (False, False, False), (True, None, None), (False, None, None), (False, True, False))
+             for cl in (False, True) for an in (True, False) for ec in (False, True) if not (cl and a)]
+    page = ui.evaluate("(cs) => cs.map((c) => evVerdict(c)[0])", cases)
+    want = {0: "bad", 1: "miss", 2: "ok", None: "none"}
+    assert [(c, p) for c, p in zip(cases, page) if want[_outcome(c, False)] != p] == []
+
+
+def test_the_shared_key_is_written_only_when_asked(ui, cfg, tmp_path):  # noqa: F811
+    share = tmp_path / "ortak"
+    share.mkdir()
+    ui.evaluate("() => postJSON('/api/settings', { auth: { api_key: 'sk-ortak-1' } }, 'PUT')")
+
+    def save(tick=None):
+        ui.evaluate("() => loadAdminSettings()")
+        ui.fill("#org-path", str(share))
+        start = ui.is_checked("#org-include-key")
+        if tick is not None:
+            ui.set_checked("#org-include-key", tick)
+        ui.evaluate("() => saveOrg()")
+        return start, "sk-ortak-1" in (share / "kurum-ayarlari.yaml").read_text(encoding="utf-8"), ui.inner_text("#org-save-status")
+    _admin(ui, "adm-settings")
+    assert save()[:2] == (False, False), "a new setup: not ticked, not written"
+    assert save(True)[:2] == (False, True)
+    assert save()[:2] == (True, True), "saving again takes the key away from nobody"
+    start, there, said = save(False)
+    assert (start, there) == (True, False) and "kaldırıldı" in said
+
+
+@pytest.mark.parametrize("form,words", [("enforced", "uyguluyor"), ("ignored", "uygulamıyor"), ("refused", "desteklemiyor"), (None, "")])
+def test_the_connection_test_says_whether_the_judges_form_is_enforced(ui, form, words):  # noqa: F811
+    ui.route("**/api/settings/models*", lambda r: r.fulfill(json={"ok": True, "models": ["chat"]}))
+    ui.route("**/api/settings/test*", lambda r: r.fulfill(json={"ok": True, "detail": "reply: 'OK'", "latency_ms": 5, **({"reply_form": form} if form else {})}))
+    ui.click("#btn-settings")
+    card = ui.locator('#svc-grid .svc[data-svc="llm"]')
+    card.locator(".test").click()
+    ui.wait_for_function("() => /✓/.test(document.querySelector('#svc-grid .svc[data-svc=\"llm\"] .result').textContent)")
+    text = card.locator(".result").inner_text()
+    assert ("Denetçi kalıbı" in text) == bool(form) and words in text
+
+
+def test_an_unreachable_server_is_worded_for_the_place_it_is_seen(ui, engine, monkeypatch):  # noqa: F811
+    from techrag import tls
+    from techrag.llm import LLMError
+
+    def down(*a, **k):
+        raise LLMError("LLM server unreachable: connection refused", tls.CONNECT)
+    monkeypatch.setattr(engine.llm, "stream", down)
+    ui.fill("#question", Q)
+    ui.press("#question", "Enter")
+    ui.wait_for_selector(".msg.assistant .verify.warning")
+    assert "Model sunucusuna bağlanılamadı" in ui.inner_text(".msg.assistant"), "a question: what the user can do"

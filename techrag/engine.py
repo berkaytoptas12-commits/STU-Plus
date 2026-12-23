@@ -31,8 +31,8 @@ from techrag.ingest.metadata import AMENDING_TYPES
 from techrag.ingest.quality import scrub
 from techrag.ingest.vlm import render_page as _render
 from techrag.library import LibraryView
-from techrag.llm import LLMClient, ToolsUnsupported, image_part, parse_json_object
-from techrag.prompts import (JUDGE_SYSTEM, NOT_FOUND, answer_system_prompt, correct_prompt,
+from techrag.llm import LLMClient, LLMError, ToolsUnsupported, image_part, parse_json_object
+from techrag.prompts import (ANSWER_NOW, JUDGE_SYSTEM, NOT_FOUND, answer_system_prompt, correct_prompt,
                              answer_user_prompt, judge_user_prompt, message, search_before_not_found)
 from techrag.query import QueryPlan, QueryPlanner
 from techrag.reranker import Reranker, create_reranker
@@ -42,7 +42,8 @@ from techrag.tools import TOOL_SCHEMAS, SourceRegistry, ToolExecutor, parameter_
 from techrag.verify import (CITATION, NOT_CHECKED, SUPPORTED, UNSUPPORTED, UNVERIFIED, Claim, ParsedAnswer,
                             JUDGE_FAILURE_CODES, Verification, apply_verdict, deterministic_check, is_not_found,
                             judge_failed,
-                            parse_answer, parse_citations, parse_verdicts, render, repair_citations, verdict_schema)
+                            parse_answer, parse_citations, parse_verdicts, render, repair_citations, verdict_schema,
+                            correction_schema)
 
 log = logging.getLogger("techrag.engine")
 _UNSET = object()
@@ -58,6 +59,16 @@ JUDGE_REPLY_BASE, JUDGE_REPLY_PER_CLAIM = 300, 160
 JUDGE_RETRY_REPLY = 2048            # a claim whose verdict was cut off is asked again with this much room
 _CONTEXT_ERROR = re.compile(r"context length|context window|maximum context|max_model_len|too long|too many tokens|"
                             r"exceeds|prompt is too|input length", re.I)
+
+
+_TOOL_TEXT = re.compile(r"<tool_call>.*?(?:</tool_call>|$)", re.S)
+
+
+def _answer_text(result) -> str:
+    """What the model wrote as its answer. A tool call written out as text (some models do that once the tools are
+    used up) is no part of it."""
+    text = (result.content if result else "") or ""
+    return _TOOL_TEXT.sub("", text) if "<tool_call>" in text else text
 
 
 class JudgeCutOff(RuntimeError):
@@ -308,7 +319,8 @@ class RAGEngine:
                 max_tokens=1500, temperature=0.0, thinking=False).content.strip()
         except askctx.Cancelled:
             raise
-        except Exception:
+        except Exception as exc:        # the answer goes on with the page's text layer
+            log.warning("the vision model could not transcribe page %s of %r: %s", page, doc.title[:60], scrub(exc, 200))
             return None
         if text:
             try:
@@ -634,13 +646,15 @@ class RAGEngine:
         round_no = 0
         model_calls, tool_calls, tool_time = 0, 0, 0.0
         nudged = not self.cfg.answer.search_before_not_found
+        think_now, asked_again = thinking, False
         while True:
             askctx.check()
             use_tools = tools if round_no < max_rounds else None
             model_calls += 1
+            result = None
             try:
                 with askctx.stage("answer"):
-                    for kind, value in self.llm.stream(messages, tools=use_tools, thinking=thinking):
+                    for kind, value in self.llm.stream(messages, tools=use_tools, thinking=think_now):
                         if kind == "content":
                             yield {"type": "draft", "text": value}
                         elif kind == "reasoning":
@@ -650,6 +664,18 @@ class RAGEngine:
             except ToolsUnsupported:
                 tools = None
                 yield {"type": "status", "stage": "tools_unsupported"}
+                continue
+            except LLMError as exc:
+                if not _CONTEXT_ERROR.search(str(exc)):
+                    raise
+                if len(messages) == len(base_messages):
+                    raise LLMError(str(exc), "answer_context") from exc
+                # What the tools returned made the request longer than the model's context: answer from the sources
+                # the question started with instead of not at all.
+                log.warning("the tool results do not fit the model's context; answering without them: %s", exc)
+                messages, tools = list(base_messages), None
+                yield {"type": "draft_reset"}
+                yield {"type": "status", "stage": "context_full"}
                 continue
             if result is not None and result.tool_calls and use_tools:
                 round_no += 1
@@ -674,7 +700,25 @@ class RAGEngine:
                                      + [image_part(p) for p in pngs]})
                 yield {"type": "draft_reset"}
                 continue
-            content = (result.content if result else "") or ""
+            content = _answer_text(result)
+            if not content.strip():
+                # No answer is a technical failure, never "not found in the documents". Thinking shares the reply's
+                # token limit and may have used it up: once more without it (and, when the model simply stopped,
+                # with the plain request to answer now).
+                cut = result is not None and result.finish_reason == "length"
+                log.warning("the model gave no answer (%s, thinking %s)", "cut off at the token limit" if cut else "empty",
+                            "on" if think_now else "off")
+                if asked_again or (cut and not think_now):
+                    if cut:
+                        raise LLMError(f"no answer within the reply's limit of {self.cfg.llm.max_tokens} tokens",
+                                       "answer_cut_off")
+                    raise LLMError("the model's reply was empty", "answer_empty")
+                asked_again, think_now = True, False
+                if not cut:
+                    messages.append({"role": "user", "content": ANSWER_NOW})
+                yield {"type": "draft_reset"}
+                yield {"type": "status", "stage": "answering_again"}
+                continue
             if not nudged and tools is not None and round_no < max_rounds and is_not_found(content):
                 # One more chance: the standard may state the governing requirement in its own terms.
                 nudged = True
@@ -684,7 +728,8 @@ class RAGEngine:
                 yield {"type": "status", "stage": "searching_more"}
                 continue
             break
-        draft = (result.content if result else "").strip()
+        draft = _answer_text(result).strip()
+        cut_off = result.finish_reason == "length"      # the end of the answer is missing: said with the answer
         timings["generate"] = round(time.time() - t, 3)
         timings["model_calls"] = model_calls
         if tool_calls:
@@ -737,11 +782,15 @@ class RAGEngine:
                 g = self.store.page_geom(s.doc_id, s.page_start)
                 d["page_label"] = g.label if g else ""
             sources.append(d)
-        notice = clarify.text(lang, "conditional", conditions=clarify.kind_labels(lang, unknown)) if unknown else ""
+        notices = [clarify.text(lang, "conditional", conditions=clarify.kind_labels(lang, unknown))] if unknown else []
+        if cut_off:
+            notices.append(message(lang, "cut_off", limit=self.cfg.llm.max_tokens))
+        if res.warnings or executor.retriever.warnings:
+            notices.append(message(lang, "no_rerank"))
         yield {"type": "final", "answer": final, "verification": verification.summary(), "sources": sources,
                "timings": timings, "calls": calls, "thinking": thinking,
                "cite_claims": cite_claims(final, verification.claims), "scope": scope.to_dict(),
-               "user_input": user_src.n if user_src else None, "notice": notice,
+               "user_input": user_src.n if user_src else None, "notice": "\n".join(notices),
                "merged_question": reply.question if reply else None, "model": self.model_info()}
 
     # ------------------------------------------------------------ verification
@@ -922,11 +971,12 @@ class RAGEngine:
                        {"role": "user", "content": correct_prompt(verification.problems_text(), extra)}]
         try:
             with askctx.stage("regenerate"):
-                res = self.llm.chat(msgs, json_mode=True, thinking=False, temperature=0.0,
-                                    max_tokens=min(4096, 300 + 250 * len(failing)))
+                res = self.llm.chat(msgs, json_mode=True, schema=correction_schema(list(failing)), thinking=False,
+                                    temperature=0.0, max_tokens=min(4096, 300 + 250 * len(failing)))
         except askctx.Cancelled:
             raise
-        except Exception:
+        except Exception as exc:        # the answer stands without the statements that failed
+            log.warning("the failed statements could not be corrected: %s", scrub(exc, 200))
             return ""
         obj = parse_json_object(res.content) or {}
         raw = obj.get("fixes") or []

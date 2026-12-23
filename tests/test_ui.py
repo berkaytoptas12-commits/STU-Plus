@@ -1,6 +1,6 @@
 """The embedded UI in a real (headless) Chromium: citation -> highlighted evidence, zoom alignment, the
 highlight toggle and evidence navigation, and that an unverified answer is never shown as verified.
-Skipped when Playwright/Chromium is not installed (e.g. the Windows CI build)."""
+Skipped when Playwright/Chromium is not installed (e.g. in the Windows build; the build's own UI job requires it)."""
 
 import glob
 import json
@@ -11,7 +11,13 @@ import time
 
 import pytest
 
-sync_api = pytest.importorskip("playwright.sync_api")
+# In the build (TECHRAG_REQUIRE_UI) a missing browser is a failure: skipped tests look like passed ones, and these were
+# skipped everywhere for a long time without anybody noticing.
+REQUIRED = bool(os.environ.get("TECHRAG_REQUIRE_UI"))
+if REQUIRED:
+    from playwright import sync_api
+else:
+    sync_api = pytest.importorskip("playwright.sync_api")
 
 
 def _free_port() -> int:
@@ -48,7 +54,7 @@ def ui(cfg, engine, tmp_path, monkeypatch):
                 except Exception:
                     continue
             if browser is None:  # no browser in this environment
-                pytest.skip("chromium not available")
+                (pytest.fail if REQUIRED else pytest.skip)("chromium not available")
             page = browser.new_page(viewport={"width": 1500, "height": 950})
             page.goto(f"http://127.0.0.1:{port}/")
             page.wait_for_selector("#collections .bucket")

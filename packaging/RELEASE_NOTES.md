@@ -1,6 +1,24 @@
 
 ## STU Plus — Windows masaüstü uygulaması
 
+### 0.1.6 — teknik arıza artık "bulunamadı" diye gösterilmez
+- **Önemli düzeltme:** model cevap yazamadığında (düşünme uzunluk sınırını doldurunca, model sunucusu cevap ortasında
+  durunca ya da boş cevap gelince) uygulama "Bu bilgi yüklenen dokümanlarda bulunamadı" diyordu. Artık önce düşünmeden
+  bir kez daha sorar; yine olmazsa bunun teknik bir arıza olduğunu söyler. Değerlendirme de bunu çekimserlik değil hata
+  sayar. **Önceki sürümlerdeki "bulunamadı" cevaplarının ve değerlendirme sonuçlarının bir kısmı bu yüzden yanlış olabilir.**
+- **Kısa hükümler de denetlenir:** "Hayır, desteklenmez." gibi bir iki kelimelik cevaplar atıfsız ve denetlenmeden
+  gösterilebiliyordu; artık her ifade gibi kaynak ister.
+- Uzunluk sınırında kesilen cevap bunu bir notla söyler. Araç sonuçları modelin bağlamına sığmazsa soru hata vermek
+  yerine ilk kaynaklarla cevaplanır.
+- **Reranker sunucusu kapalıyken** sorular artık başarısız olmaz: cevap arama sırasıyla üretilir ve bir not bunu söyler.
+- Bağlantı cevap bitmeden kapanırsa ekranda yarım taslak yerine hata mesajı kalır.
+- Embedding sunucusunun eksik ya da bozuk (NaN) vektörleri indekse yazılmaz. Kullanım günlüğünde `=`, `+`, `-`, `@` ile
+  başlayan bir soru Excel'de formül olarak çalışmaz (başına kesme işareti konur). Hesap aracı iç içe üslerle kilitlenmez.
+- Hatalı ifadeleri düzeltme isteği de JSON şemasıyla istenir. "Sunucuya bağlanılamadı" metninin sohbetteki hâli geri
+  geldi (aynı anahtar iki kez tanımlıydı).
+- **Testler:** gerçek tarayıcıdaki 56 arayüz testi derlemede hiç çalışmıyordu; artık 19 yenisiyle birlikte zorunlu.
+- Doğrulanan: testler (sahte model sunucusu, gerçek tarayıcı). Gerçek model sunucusuyla denenmedi.
+
 ### 0.1.5 — iki değerlendirmeyi karşılaştırma
 - **Admin › Değerlendirme › Karşılaştırma:** iki raporu yan yana koyar. Kaç sorunun iyileştiğini ve kötüleştiğini,
   **yeni yanlış cevapları**, ölçümlerin farkını ve sonucu değişen her sorunun iki cevabını gösterir. Yalnızca iki

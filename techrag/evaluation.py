@@ -298,6 +298,8 @@ def run_eval(engine, items: list[EvalItem], retrieval_only: bool = False,
         t = time.time()
         try:
             rr = engine.retrieve(item.question)
+            if rr.warnings:     # a measurement without the reranker would be another system's
+                raise RuntimeError(f"not measured, {', '.join(rr.warnings)} not available")
             rank = next((i for i, p in enumerate(rr.passages, 1)
                          if is_hit(item, f"{p.doc_title} {p.doc_path}", p.page_start, p.page_end, p.text)), None)
             res = EvalResult(item.id, item.question, item.status, item.answerable, rank,
