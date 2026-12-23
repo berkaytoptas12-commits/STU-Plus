@@ -11,8 +11,10 @@ embeddings and rerank can each point at a different server. Nothing heavy runs l
 
 from __future__ import annotations
 
+import codecs
 import copy
 import logging
+import math
 import os
 import sys
 import threading
@@ -425,6 +427,8 @@ def _coerce(value: Any, default: Any) -> Any:
     if not isinstance(value, str):
         if isinstance(default, float) and isinstance(value, int) and not isinstance(value, bool):
             return float(value)
+        if isinstance(default, str) and isinstance(value, bool):
+            return "on" if value else "off"     # YAML reads thinking: on / mirror: off as true / false
         return value
     if isinstance(default, bool) or default is None:
         low = value.strip().lower()
@@ -440,6 +444,64 @@ def _coerce(value: Any, default: Any) -> Any:
     if isinstance(default, float):
         return float(value)
     return value
+
+
+def _fit(value: Any, default: Any) -> Any:
+    """The value as a setting with this default takes it; ValueError when it cannot be one."""
+    v = _coerce(value, default)
+    if default is None:
+        return v
+    if isinstance(default, bool):
+        ok = isinstance(v, bool)
+    elif isinstance(default, int):
+        if isinstance(v, float) and v.is_integer():
+            v = int(v)
+        ok = isinstance(v, int) and not isinstance(v, bool)
+    elif isinstance(default, float):
+        ok = isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+    elif isinstance(default, str):
+        if isinstance(v, (int, float)) and not isinstance(v, bool):
+            v = str(v)                  # model: 123 in a YAML file is a number
+        ok = isinstance(v, str)
+    else:
+        ok = isinstance(v, type(default))
+    if not ok:
+        raise ValueError("wrong type")
+    return v
+
+
+def usable(data: dict) -> tuple[dict, list[str]]:
+    """Settings read from a file people may edit by hand, without the values that cannot be used, and the names of
+    those: one wrong value in a file many computers read must not keep the application from starting. Unknown keys
+    stay (a newer version wrote them; apply_dict passes over them)."""
+    defaults, out, dropped = Config(), {}, []
+    for section, values in (data or {}).items():
+        default = getattr(defaults, section, None) if section in _field_names(defaults) else None
+        if not is_dataclass(default):
+            out[section] = values
+            continue
+        if not isinstance(values, dict):
+            dropped.append(str(section))
+            continue
+        out[section] = {}
+        for key, value in values.items():
+            try:
+                out[section][key] = _fit(value, getattr(default, key)) if key in _field_names(default) else value
+            except (ValueError, OverflowError):
+                dropped.append(f"{section}.{key}")
+    return out, dropped
+
+
+def read_text_any(path: Path) -> str:
+    """A text file people may save with Windows Notepad: UTF-8 (with or without a mark), UTF-16, or "ANSI", which on
+    a Turkish Windows is cp1254."""
+    raw = path.read_bytes()
+    if raw.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+        return raw.decode("utf-16", errors="replace")
+    try:
+        return raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return raw.decode("cp1254", errors="replace")
 
 
 def apply_dict(obj: Any, data: dict, where: str = "", strict: bool = True) -> None:
@@ -497,7 +559,10 @@ def load_config(path: Optional[str | Path] = None, user_settings: Optional[bool]
         # the organization's settings are defaults: the user's own settings win over them, unless the organization
         # changed that setting after the user chose theirs (the newest decision wins: settings.follow_org)
         apply_dict(cfg, org.load(user), strict=False)
-        apply_dict(cfg, follow_org(user), strict=False)
+        own, dropped = usable(follow_org(user))
+        if dropped:
+            log.warning("own settings that cannot be used were passed over: %s", ", ".join(dropped))
+        apply_dict(cfg, own, strict=False)
     _apply_env(cfg)
     cfg.share_api_key()
     if cfg.offline:

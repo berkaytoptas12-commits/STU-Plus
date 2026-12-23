@@ -273,3 +273,99 @@ def test_the_admin_keeps_opening_the_library_their_own_way(client, cfg, tmp_path
     assert restarted.paths.library_dir == str(new) and restarted.read_only is False
     assert org.STATUS["replaced"] == []
     assert client.get("/api/info").json()["org"]["replaced"] == []
+
+
+# --------------------------------------------------------------- a file people edit by hand must not stop anyone's app
+
+GOOD = "# kurum ayarları\nllm: {model: qwen, base_url: 'http://x/v1'}\nanswer: {judge_batch: 4}\nadmins: [ayşe]\n"
+
+
+@pytest.fixture()
+def org_dir(tmp_path, user_settings, monkeypatch):
+    folder = tmp_path / "Ortak Kütüphane ığş"
+    folder.mkdir()
+    monkeypatch.setenv("TECHRAG_ORG_SETTINGS", str(folder))
+    return folder
+
+
+@pytest.mark.parametrize("encoding", ["utf-8", "utf-8-sig", "utf-16", "cp1254"])
+def test_files_saved_with_notepad_are_read(org_dir, tmp_path, monkeypatch, encoding):
+    (org_dir / org.ORG_FILE).write_bytes(GOOD.encode(encoding))
+    assert load_config().llm.model == "qwen" and org.STATUS["values"]["admins"] == ["ayşe"]
+    monkeypatch.delenv("TECHRAG_ORG_SETTINGS")          # the same for the pointer file next to the exe
+    ptr = tmp_path / "pointer.txt"
+    ptr.write_bytes(f"{org_dir}\r\n".encode(encoding))
+    monkeypatch.setenv("TECHRAG_ORG_POINTER", str(ptr))
+    assert load_config().llm.model == "qwen" and org.STATUS["source"] == "pointer"
+
+
+@pytest.mark.parametrize("damaged", [b"", b"# only a comment\n", b"- a list\n", b"llm: {model: ", b"\x00\x01\x02"])
+def test_a_damaged_file_leaves_the_copy_read_last(org_dir, damaged):
+    f = org_dir / org.ORG_FILE
+    f.write_bytes(damaged)
+    assert load_config().llm.model == "" and (org.STATUS["loaded"], org.STATUS["error"]) == (False, "damaged")
+    f.write_text(GOOD, encoding="utf-8")
+    load_config()
+    f.write_bytes(damaged)
+    for _ in range(2):      # the second start still has the copy
+        cfg = load_config()
+        assert cfg.llm.model == "qwen" and org.STATUS["cached"] and org.STATUS["error"] == "damaged"
+        assert org.STATUS["values"]["admins"] == ["ayşe"], "the Admin lock stays"
+
+
+def test_values_that_cannot_be_used_are_passed_over_and_named(org_dir):
+    (org_dir / org.ORG_FILE).write_text(
+        "llm: {model: 123, context_tokens: çok, thinking: null, max_tool_rounds: 3.0}\nanswer: {judge_batch: [1], judge: belki, regenerate: 'no'}\n"
+        "retrieval: 5\nvision: {min_page_score: 6, yeni_ayar: 1}\nauth: {api_key: 'sk-x'}\n", encoding="utf-8")
+    cfg = load_config()
+    d = Config()
+    assert (cfg.llm.model, cfg.llm.max_tool_rounds, cfg.answer.regenerate, cfg.vision.min_page_score) == ("123", 3, False, 6.0)
+    assert (cfg.llm.context_tokens, cfg.llm.thinking, cfg.answer.judge_batch, cfg.answer.judge) == \
+        (d.llm.context_tokens, d.llm.thinking, d.answer.judge_batch, d.answer.judge)
+    assert sorted(org.public_status(cfg)["ignored"]) == ["answer.judge", "answer.judge_batch", "llm.context_tokens", "llm.thinking", "retrieval"]
+    assert cfg.auth.api_key == "sk-x"
+
+
+def test_own_settings_that_cannot_be_used_are_passed_over(user_settings, caplog):
+    user_settings.parent.mkdir(parents=True, exist_ok=True)
+    user_settings.write_text(json.dumps({"answer": {"judge_batch": "sekiz"}, "llm": {"model": "own"}, "retrieval": []}), encoding="utf-8")
+    cfg = load_config()
+    assert cfg.llm.model == "own" and cfg.answer.judge_batch == Config().answer.judge_batch
+    assert "answer.judge_batch" in caplog.text and "sekiz" not in caplog.text
+
+
+def test_config_yaml_still_stops_the_start(tmp_path):
+    f = tmp_path / "c.yaml"
+    f.write_text("answer: {judge_batch: sekiz}\n", encoding="utf-8")
+    with pytest.raises(ValueError):
+        load_config(f, user_settings=False)
+
+
+def test_on_and_off_in_a_yaml_file_mean_on_and_off(tmp_path, org_dir):
+    """YAML reads them as true and false: "thinking: on" in config.yaml used to switch thinking off without a word, and
+    "mirror: off" did not switch the local copy off."""
+    from types import SimpleNamespace
+
+    from techrag.engine import RAGEngine
+
+    f = tmp_path / "c.yaml"
+    f.write_text("llm: {thinking: on, tools: off}\nllm_fast: {thinking: off}\npaths: {mirror: off}\n", encoding="utf-8")
+    cfg = load_config(f, user_settings=False)
+    assert (cfg.llm.thinking, cfg.llm.tools, cfg.llm_fast.thinking, cfg.paths.mirror) == ("on", "off", "off", "off")
+    assert RAGEngine._thinking(SimpleNamespace(cfg=cfg), None)
+    cfg.llm.thinking = ""       # what the Admin page saved while it showed no choice
+    assert RAGEngine._thinking(SimpleNamespace(cfg=cfg), None)
+    (org_dir / org.ORG_FILE).write_text("llm: {thinking: off}\n", encoding="utf-8")
+    cfg = load_config(f)
+    assert cfg.llm.thinking == "off" and org.STATUS["ignored"] == []
+
+
+def test_the_shipped_config_file_has_the_types_of_the_defaults():
+    from dataclasses import fields, is_dataclass
+    from pathlib import Path
+
+    a, b = load_config(Path(__file__).parent.parent / "config" / "config.yaml", user_settings=False), Config()
+    for s in fields(a):
+        for f in fields(getattr(a, s.name)) if is_dataclass(getattr(a, s.name)) else ():
+            x, y = getattr(getattr(a, s.name), f.name), getattr(getattr(b, s.name), f.name)
+            assert type(x) is type(y) or y is None, (s.name, f.name, x, y)

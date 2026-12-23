@@ -368,6 +368,8 @@ const I18N = {
     orgTitle: "Kurum ayarları", orgFolder: "Kaydedileceği klasör (ağ klasörü; ör. ortak kütüphane klasörü)",
     orgHint: "Kayıtlı ayarlarınız (model sunucuları ve modeller, cevaplama ve gelişmiş ayarlar, bağlantı güvenliği, ortak kütüphane klasörü, kullanım günlüğü klasörü) bu klasöre kurum-ayarlari.yaml olarak yazılır; aşağıdaki kutu işaretliyse ortak API anahtarı da. Kişisel klasörler yazılmaz. Exe'nin yanına da bu klasörü gösteren STUPlus.kurum.txt bırakılır: exe'yi bu dosyayla birlikte verdiğiniz kullanıcılar ayarları buradan alır (anahtar dosyada yoksa yalnızca API anahtarını girer). Kurum ayarları varsayılandır, kullanıcı değiştirebilir. Önce yukarıdaki ayarları kaydedin.",
     orgReadOnly: "Diğer kullanıcılar ortak kütüphaneyi salt-okunur açsın", orgSave: "Kurum ayarlarını kaydet",
+    orgDamaged: "Kurum ayarları: {0} (dosya boş ya da bozuk; kurum ayarları kullanılamıyor — yeniden kaydedin)", orgDamagedCached: "Kurum ayarları: {0} (dosya boş ya da bozuk; son okunan kopya kullanılıyor — yeniden kaydedin)",
+    orgIgnored: "Kurum dosyasında kullanılamayan değerler atlandı: {0}.",
     orgNone: "Kurum ayarı kullanılmıyor.", orgFrom: "Kurum ayarları: {0}", orgFromCached: "Kurum ayarları: {0} (klasöre ulaşılamadı; son okunan kopya kullanılıyor)",
     orgFromError: "Kurum ayarları okunamadı: {0}", orgSrc_pointer: "exe'nin yanındaki dosyadan", orgSrc_user: "ilk açılışta verilen klasörden",
     orgSrc_env: "ortam değişkeninden", orgSrc_saved: "bu bilgisayardan kaydedildi",
@@ -761,6 +763,8 @@ const I18N = {
     orgTitle: "Organization settings", orgFolder: "Folder to save them to (a network folder; e.g. the shared library's)",
     orgHint: "Your saved settings (model servers and models, answering and advanced settings, connection security, the shared library folder, the usage log folder) are written into this folder as kurum-ayarlari.yaml; the shared API key too when the box below is ticked. Never personal folders. Next to the exe, STUPlus.kurum.txt pointing to this folder is left: users you give the exe with this file get the settings from here (and only enter the API key when the file holds none). Organization settings are defaults; users can change them. Save the settings above first.",
     orgReadOnly: "Other users open the shared library read-only", orgSave: "Save organization settings",
+    orgDamaged: "Organization settings: {0} (the file is empty or damaged; no organization settings in use — save them again)", orgDamagedCached: "Organization settings: {0} (the file is empty or damaged; the copy read last time is used — save them again)",
+    orgIgnored: "Values in the organization file that cannot be used were passed over: {0}.",
     orgNone: "No organization settings in use.", orgFrom: "Organization settings: {0}", orgFromCached: "Organization settings: {0} (folder not reachable; the copy read last time is used)",
     orgFromError: "Organization settings could not be read: {0}", orgSrc_pointer: "from the file next to the exe", orgSrc_user: "from the folder given at first start",
     orgSrc_env: "from the environment variable", orgSrc_saved: "saved from this computer",
@@ -3010,11 +3014,16 @@ async function loadAdminSettings() {
 function orgLine(o) {
   if (!o || !o.path) return t("orgNone");
   const where = `${o.path} — ${t("orgSrc_" + o.source) || o.source}`;
+  if (o.error === "damaged") return t(o.cached ? "orgDamagedCached" : "orgDamaged", where);
   if (o.cached) return t("orgFromCached", where);
   if (!o.loaded) return t("orgFromError", where);
   return t("orgFrom", where);
 }
 // Own settings the organization replaced at this start (it changed them after the user chose theirs).
+function orgIgnoredLine(o) {
+  const names = (o && o.ignored) || [];
+  return names.length ? " " + t("orgIgnored", names.join(", ")) : "";
+}
 function orgReplacedLine(o) {
   const names = (o && o.replaced) || [];
   if (!names.length) return "";
@@ -3023,7 +3032,7 @@ function orgReplacedLine(o) {
 }
 function renderOrgStatus() {
   const o = (state.info || {}).org || {};
-  $("#org-status").textContent = orgLine(o) + orgReplacedLine(o);
+  $("#org-status").textContent = orgLine(o) + orgIgnoredLine(o) + orgReplacedLine(o);
   if (!$("#org-path").value) {
     const lib = (state.info || {}).library || "";
     $("#org-path").value = o.path ? o.path.replace(/[\\/][^\\/]+\.ya?ml$/i, "") : (lib.startsWith("\\\\") ? lib : "");

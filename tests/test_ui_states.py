@@ -278,3 +278,12 @@ def test_a_library_without_checked_tables_offers_no_own_questions(ui, engine):  
     _admin(ui, "adm-eval")
     ui.wait_for_function("() => document.querySelector('#eval-set-library').textContent.includes('0 soru')")
     assert ui.is_disabled("input[name=eval-set][value=library]") and ui.is_disabled("#btn-eval-download-library")
+
+
+def test_a_damaged_organization_file_is_worded_as_one(ui):  # noqa: F811
+    say = lambda o: ui.evaluate("(o) => orgLine(o) + orgIgnoredLine(o)", {"path": "X/kurum-ayarlari.yaml", "source": "env", **o})  # noqa: E731
+    assert "bozuk" in say({"loaded": True, "cached": True, "error": "damaged"}) and "son okunan kopya" in say({"loaded": True, "cached": True, "error": "damaged"})
+    assert "bozuk" in say({"loaded": False, "cached": False, "error": "damaged"})
+    assert "ulaşılamadı" in say({"loaded": True, "cached": True, "error": "not_found"})
+    assert say({"loaded": True, "error": "", "ignored": ["answer.judge_batch"]}).endswith("atlandı: answer.judge_batch.")
+

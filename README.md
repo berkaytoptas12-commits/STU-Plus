@@ -286,6 +286,9 @@ başkasına verince ayarlar onunla gitmez. Bunun için ayarlar bir kez **ortak b
   ayarlanmamışsa ilk açılışta bir kez "Kurum ayarları nerede?" diye sorulur ("Kurum ayarı kullanmıyorum" da
   seçilebilir).
 * **Ağ klasörüne ulaşılamazsa** (ör. dizüstü ağ dışında) son okunan kopya kullanılır ve üst şeritte belirtilir.
+* **Dosya elle düzenlenirse:** Not Defteri'nin her kayıt biçimi (UTF-8, ANSI, Unicode) okunur. Yanlış yazılmış tek bir değer
+  atlanır, gerisi uygulanır (Admin › Ayarlar'da hangi değerin atlandığı yazar). Dosya boş ya da bozuksa son okunan kopya
+  kullanılır ve üst şeritte yazar. Hiçbiri uygulamanın açılmasını engellemez.
 
 ### 2.5 Ağdaki ortak kütüphanenin yerel kopyası
 

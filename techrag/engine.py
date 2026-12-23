@@ -400,7 +400,7 @@ class RAGEngine:
 
     # ------------------------------------------------------------------ answer
     def _thinking(self, plan: QueryPlan) -> bool:
-        mode = self.cfg.llm.thinking
+        mode = self.cfg.llm.thinking or "on"
         return mode == "on" or (mode == "auto" and plan.needs_reasoning)
 
     def _scope_note(self, s: Scope, conflicts: Sequence[str] = (), unknown: Sequence[str] = (),

@@ -27,7 +27,8 @@ from pydantic import BaseModel, Field
 
 from techrag import __version__, admins, askctx, mirror, org, tls
 from techrag.api import APIClient, check_service, configure_tls, current_tls, error_code, normalize_base_url
-from techrag.config import PERSONAL_INDEX_DIR, Config, ServiceConfig, _apply_env, apply_dict, resource_path, same_path
+from techrag.config import (PERSONAL_INDEX_DIR, Config, ServiceConfig, _apply_env, apply_dict, resource_path, same_path,
+                            usable)
 from techrag.engine import RAGEngine
 from techrag.store import Store
 from techrag.ingest.loaders import SUPPORTED_SUFFIXES
@@ -378,7 +379,7 @@ def create_app(cfg: Config, engine: Optional[RAGEngine] = None, warmup: bool = T
 
         new_cfg = state["cfg"].copy()
         apply_dict(new_cfg, values, strict=False)
-        apply_dict(new_cfg, follow_org(load_user_settings()), strict=False)
+        apply_dict(new_cfg, usable(follow_org(load_user_settings()))[0], strict=False)
         _apply_env(new_cfg)
         new_cfg.share_api_key(adopt_legacy=False)
         new_cfg.server = state["cfg"].server

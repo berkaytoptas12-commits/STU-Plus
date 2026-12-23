@@ -22,7 +22,8 @@ folder (usually the shared library's folder), so that the exe can be handed to o
   when the user's settings file was written after the organization file was last saved, they are kept; otherwise
   the organization's value applies. How the user opens the library (read-only or not) is always kept. See
   techrag.settings.follow_org.
-* When the folder cannot be reached (a laptop away from the network) the copy read last time is used.
+* When the folder cannot be reached (a laptop away from the network) or the file is damaged, the copy read last time
+  is used. One value that cannot be used (a word where a number belongs) is passed over; the rest applies.
 * "admins:" - the user names that may use Admin (techrag.admins). Only this file sets it; an empty or missing list
   means everyone.
 """
@@ -38,7 +39,7 @@ from typing import Any, Optional
 
 import yaml
 
-from techrag.config import Config, write_text_atomic
+from techrag.config import Config, read_text_any, usable, write_text_atomic
 
 log = logging.getLogger("techrag.org")
 
@@ -53,11 +54,12 @@ EXPORT = {"llm": ("api_key",), "llm_fast": (), "vision": ("api_key",), "embeddin
 EXPORT_PATHS = ("library_dir",)
 
 STATUS: dict = {"path": "", "source": "", "loaded": False, "cached": False, "error": "", "values": {},
-                "replaced": [], "mtime": None}
+                "replaced": [], "ignored": [], "mtime": None}
 
 
 def _reset() -> None:
-    STATUS.update(path="", source="", loaded=False, cached=False, error="", values={}, replaced=[], mtime=None)
+    STATUS.update(path="", source="", loaded=False, cached=False, error="", values={}, replaced=[], ignored=[],
+                  mtime=None)
 
 
 def _mtime(path: Path) -> Optional[float]:
@@ -119,7 +121,7 @@ def locate(user: dict) -> tuple[Optional[Path], str]:
     if ptr is not None:
         try:
             if ptr.is_file():
-                line = next((x.strip() for x in ptr.read_text(encoding="utf-8-sig").splitlines()
+                line = next((x.strip() for x in read_text_any(ptr).splitlines()
                              if x.strip() and not x.lstrip().startswith("#")), "")
                 if line:
                     return org_file(line), "pointer"
@@ -138,10 +140,12 @@ def _cache_path() -> Path:
 
 
 def _clean(data: Any) -> dict:
-    """Only what the organization file may set (an edited file cannot smuggle in a key or a personal path)."""
+    """Only what the organization file may set (an edited file cannot smuggle in a key or a personal path) and what
+    can be used: a mistyped value is passed over and named in STATUS["ignored"], the rest applies."""
     if not isinstance(data, dict):
         return {}
     out: dict = {}
+    wrong = [s for s in EXPORT if s in data and data[s] is not None and not isinstance(data[s], dict)]
     for section, drop in EXPORT.items():
         if section == "auth":
             key = data["auth"].get("api_key") if isinstance(data.get("auth"), dict) else None
@@ -154,6 +158,8 @@ def _clean(data: Any) -> dict:
         paths = {k: v for k, v in data["paths"].items() if k in EXPORT_PATHS}
         if paths:
             out["paths"] = paths
+    out, dropped = usable(out)
+    STATUS["ignored"] = wrong + dropped
     if isinstance(data.get("read_only"), bool):
         out["read_only"] = data["read_only"]
     from techrag.admins import parse_list
@@ -174,7 +180,10 @@ def load(user: dict) -> dict:
         return {}
     STATUS.update(path=str(path), source=source)
     try:
-        values = _clean(yaml.safe_load(path.read_text(encoding="utf-8-sig")))
+        data = yaml.safe_load(read_text_any(path))
+        if not isinstance(data, dict):      # emptied, or cut off while it was copied
+            raise ValueError("no settings in the file")
+        values = _clean(data)
         STATUS.update(loaded=True, values=values, mtime=_mtime(path))   # mtime: when it was last saved
         try:   # for the days the folder cannot be reached
             _write_cache(path, values)
@@ -183,8 +192,10 @@ def load(user: dict) -> dict:
         return values
     except FileNotFoundError:
         STATUS["error"] = "not_found"
-    except (OSError, yaml.YAMLError) as exc:
+    except OSError as exc:
         STATUS["error"] = exc.__class__.__name__
+    except (yaml.YAMLError, ValueError):
+        STATUS["error"] = "damaged"
     try:
         cached = yaml.safe_load(_cache_path().read_text(encoding="utf-8"))
         if isinstance(cached, dict) and cached.get("_source") == str(path):
@@ -192,10 +203,10 @@ def load(user: dict) -> dict:
             mtime = cached.get("_mtime")
             STATUS.update(loaded=True, cached=True, values=values,
                           mtime=float(mtime) if isinstance(mtime, (int, float)) else None)
-            log.warning("organization settings %s not reachable (%s); the copy read last time is used", path,
+            log.warning("organization settings %s cannot be used (%s); the copy read last time is", path,
                         STATUS["error"])
             return values
-    except (OSError, yaml.YAMLError):
+    except (OSError, yaml.YAMLError, ValueError):
         pass
     log.warning("organization settings %s not available (%s)", path, STATUS["error"])
     return {}
@@ -285,7 +296,7 @@ def save(folder: str | Path, cfg: Config, others_read_only: bool = True, include
         except OSError as exc:
             out["pointer_error"] = exc.__class__.__name__
     STATUS.update(path=str(target), source="saved", loaded=True, cached=False, error="", values=_clean(data),
-                  replaced=[], mtime=_mtime(target))
+                  replaced=[], ignored=[], mtime=_mtime(target))
     return out
 
 
@@ -299,4 +310,4 @@ def public_status(cfg: Config) -> dict:
             "needs_key": STATUS["loaded"] and not cfg.auth.api_key,
             "org_key": bool(value("auth", "api_key")),
             "admins": list(STATUS["values"].get("admins") or []),
-            "replaced": list(STATUS.get("replaced") or [])}
+            "replaced": list(STATUS.get("replaced") or []), "ignored": list(STATUS.get("ignored") or [])}

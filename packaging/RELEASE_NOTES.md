@@ -1,6 +1,17 @@
 
 ## STU Plus — Windows masaüstü uygulaması
 
+### 0.1.8 — kurum ayarları dosyası uygulamanın açılmasını engelleyemez
+- **Önemli düzeltme:** `kurum-ayarlari.yaml` ya da exe'nin yanındaki işaretçi dosya Not Defteri'nde "ANSI" veya "Unicode"
+  olarak kaydedilirse, ya da dosyada tek bir değer yanlış yazılırsa uygulama **hiçbir kullanıcıda açılmıyordu**. Artık bu
+  biçimler okunur, yanlış değer atlanır ve Admin › Ayarlar'da adı yazar.
+- Boş ya da bozuk kurum dosyası, son okunan sağlam kopyayı (ve Admin yetki listesini) silmiyor; kopya kullanılır ve
+  üst şeritte yazar.
+- **`config.yaml` içindeki `on` / `off`:** dosyadaki `thinking: on` düşünmeyi açmıyor, `mirror: off` yerel kopyayı
+  kapatmıyordu. Yalnızca kaynak koddan çalıştırmayı etkiler (exe bu dosyayı kullanmaz); kaynak koddan alınmış
+  değerlendirme sonuçları düşünme kapalıyken ölçülmüş olabilir.
+- Doğrulanan: testler (bozuk ve farklı biçimde kaydedilmiş dosyalar, gerçek tarayıcı). Gerçek bir ağ klasöründe denenmedi.
+
 ### 0.1.7 — başka belgeye başvurular, eksik vurgular, otomatik sorular
 - **Başka belgedeki tablo:** kaynak "Table 4-12 of JESD79-5" diyorsa tablo artık o belgeden getirilir (yüklüyse).
   **Düzeltme:** önceden yanlışlıkla pasajın kendi belgesindeki Tablo 4-12 getiriliyordu.
