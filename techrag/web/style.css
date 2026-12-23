@@ -461,7 +461,7 @@ dialog::backdrop { background: rgba(0, 0, 0, .35); }
 .cmp-alarm { color: var(--bad); }
 .cmp-diffs { margin: 4px 0; padding-left: 18px; }
 .eval-result th.num { text-align: right; }
-.eval-result h3 { margin: 14px 0 6px; }
+#adm-eval .eval-result h3 { margin: 14px 0 6px; }
 .cmp-word { white-space: nowrap; }
 .cmp-better .cmp-word { color: var(--ok); }
 .cmp-worse .cmp-word { color: var(--bad); }
