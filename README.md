@@ -766,6 +766,23 @@ değerler beklenen anahtar kelimeler, 👎 ile girilen doğru değer (parametre 
 `status: candidate` olarak çıkar ve bir mühendis belgeye karşı kontrol edip `expert_verified` yapana kadar
 benchmark sayılmaz. 👎 verilip doğru değer girilmeyen kayıt madde üretmez.
 
+**İki çalıştırmayı karşılaştırma:** aynı sekmedeki **Karşılaştırma** kutusunda "Önce" ve "Sonra" raporu seçilir (kendiliğinden
+en yeni rapor ile aynı setle ondan önce alınan rapor gelir). Ekran şunları gösterir:
+
+* **Sonuç:** kaç soru iyileşti, kötüleşti, aynı kaldı. Sıralama yanlış < cevap yok < doğru: yanlış cevabın yerini
+  "bulunamadı"nın alması iyileşme, tersi kötüleşmedir. **Yeni yanlış cevaplar** ayrıca sayılır; genel oran artsa bile
+  bunlara tek tek bakın.
+* **Rastlantı mı:** yalnızca birkaç sorunun sonucu değiştiyse bu yazılır (iyileşen ve kötüleşen sorular üzerinde iki
+  yönlü işaret testi, %5). Örneğin 5 iyileşme ve 0 kötüleşme henüz belirgin sayılmaz, 6'ya 0 sayılır.
+* **Ne değişti:** sürüm, sohbet modeli, cevaplama ve arama ayarları, kütüphanenin içeriği. Bunlar 0.1.5'ten beri
+  rapora yazılır (sunucu adresi ve anahtar yazılmaz). Daha eski raporlar da karşılaştırılır, ayar farkları bilinmez.
+* **Ölçümler ve sorular:** ölçümler yalnızca **ortak sorular** üzerinden yeniden hesaplanır; beklenen cevabı değişmiş,
+  hata vermiş ya da yalnızca bir raporda olan sorular dışarıda kalır ve listelenir. Sonucu değişen her soruda iki
+  cevap yan yana durur.
+
+Bir denemeden önce **hiçbir şeyi değiştirmeden iki kez** çalıştırıp karşılaştırın: çıkan fark modelin doğal
+oynamasıdır; denemenizin farkı bundan büyük olmalıdır. Her denemede tek bir şeyi değiştirin.
+
 ```bat
 STUPlus.exe eval --retrieval-only     :: LLM'siz: recall@1/3/5/8, MRR (doğru doküman/sayfa geldi mi?)
 STUPlus.exe eval                      :: + cevap metrikleri
@@ -938,6 +955,7 @@ techrag/
   chats.py         sohbet geçmişi (kullanıcının ayarlar klasöründe, sohbet başına bir JSON + liste)
   trash.py         kişisel belge kaldırma: Geri Dönüşüm Kutusu ya da _indeks\silinenler (kalıcı silme yok)
   evaluation.py    olgu tabanlı değerlendirme şeması, metrikler (pay/payda), raporlar
+  evalcompare.py   iki raporun karşılaştırılması; rapora yazılan sürüm, ayar ve kütüphane bilgisi
   feedback.py      cevap geri bildirimi (kullanıcı klasöründe) ve aday değerlendirme maddeleri
   api.py, llm.py, embeddings.py, reranker.py   OpenAI uyumlu istemciler (vLLM)
   units.py         nicelik ayrıştırma ve SI normalizasyonu (bilinmeyen birim / ifade / belirsiz sayı ayrı)

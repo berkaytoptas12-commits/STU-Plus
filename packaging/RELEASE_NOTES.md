@@ -1,6 +1,19 @@
 
 ## STU Plus — Windows masaüstü uygulaması
 
+### 0.1.5 — iki değerlendirmeyi karşılaştırma
+- **Admin › Değerlendirme › Karşılaştırma:** iki raporu yan yana koyar. Kaç sorunun iyileştiğini ve kötüleştiğini,
+  **yeni yanlış cevapları**, ölçümlerin farkını ve sonucu değişen her sorunun iki cevabını gösterir. Yalnızca iki
+  raporda da bulunan, beklenen cevabı aynı olan ve hata vermemiş sorular karşılaştırılır; dışarıda kalanlar yazılır.
+- **Rastlantı uyarısı:** az sayıda soru değiştiyse farkın rastlantı da olabileceğini söyler (işaret testi, %5).
+- **Ne değişti:** yeni raporlar uygulama sürümünü, cevaplama ve arama ayarlarını ve kütüphanenin içerik özetini de
+  saklar (sunucu adresi ve anahtar yazılmaz); karşılaştırma farklı olanları listeler. 0.1.5'ten önceki raporlar da
+  karşılaştırılır ama ayar farkları bilinmez.
+- **Düzeltme:** ölçüm adlarında "recall@{0}" yerine artık sayı yazar.
+- Komut satırındaki `eval` raporu artık modeli de saklar.
+- Doğrulanan: testler ve tarayıcıda örnek raporlarla ekran (iki dil, iki tema, dar pencere). Gerçek modelle alınmış
+  raporlarla denenmedi.
+
 ### 0.1.4 — denetçinin cevabı kalıba bağlı
 - **Denetçi kalıbı:** bağımsız denetçiden kararlar artık bir JSON şemasıyla istenir. Destekleyen model sunucusunda
   (vLLM) denetçi yalnızca sorulan ifadeler için ve yalnızca geçerli bir karar yazabilir. Kararı yanlış biçimde yazdığı

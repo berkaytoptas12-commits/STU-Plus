@@ -374,6 +374,13 @@
         <span class="small muted" id="eval-status"></span>
       </div>
       <div class="bar" id="eval-bar-box" hidden><div class="bar-fill" id="eval-bar"></div></div>
+      <div id="eval-compare" class="eval-compare" hidden>
+        <b data-i18n="evalCompare"></b>
+        <p class="hint" data-i18n="cmpHint"></p>
+        <label><span data-i18n="cmpBefore"></span> <select id="eval-cmp-a"></select></label>
+        <label><span data-i18n="cmpAfter"></span> <select id="eval-cmp-b"></select></label>
+        <button type="button" class="ghost" id="btn-eval-compare" data-i18n="cmpRun"></button>
+      </div>
       <div id="eval-result" class="eval-result"></div>
       <details id="eval-history"><summary class="small" data-i18n="evalHistory"></summary><div id="eval-reports"></div></details>
       <hr>

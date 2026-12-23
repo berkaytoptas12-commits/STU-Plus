@@ -451,6 +451,23 @@ dialog::backdrop { background: rgba(0, 0, 0, .35); }
 .eval-result td, .eval-result th { border-bottom: 1px solid var(--border); padding: 3px 6px; text-align: left; }
 .eval-result td.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .eval-result .note { color: var(--warn); margin: 4px 0; }
+.eval-compare { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px 10px; margin: 12px 0; display: flex; flex-direction: column; gap: 6px; }
+.eval-compare[hidden] { display: none; }
+.eval-compare .hint { margin: 0; }
+.eval-compare label { display: grid; grid-template-columns: 52px minmax(0, 1fr); align-items: center; gap: 8px; }
+.eval-compare select { width: 100%; min-width: 0; }
+.eval-compare button { align-self: flex-start; }
+.cmp-verdict { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; }
+.cmp-alarm { color: var(--bad); }
+.cmp-diffs { margin: 4px 0; padding-left: 18px; }
+.eval-result th.num { text-align: right; }
+.eval-result h3 { margin: 14px 0 6px; }
+.cmp-word { white-space: nowrap; }
+.cmp-better .cmp-word { color: var(--ok); }
+.cmp-worse .cmp-word { color: var(--bad); }
+.cmp-sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.cmp-side { min-width: 0; display: flex; flex-direction: column; gap: 4px; overflow-wrap: anywhere; }
+.ev-item.ev-good { border-color: var(--ok); }
 #eval-reports ul { margin: 6px 0 0; padding-left: 18px; font-size: 12.5px; }
 #eval-reports a { cursor: pointer; color: var(--accent); }
 .dlg h3 { margin: 0; font-size: 14px; }

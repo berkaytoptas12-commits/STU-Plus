@@ -447,7 +447,7 @@ def list_reports(out_dir: str | Path, limit: int = 30) -> list[dict]:
             continue
         out.append({"name": p.name, "timestamp": r.get("timestamp", ""), "set": r.get("set", ""),
                     "retrieval_only": bool(r.get("retrieval_only")), "summary": r.get("summary", {}),
-                    "model": r.get("model") or {}})
+                    "model": r.get("model") or {}, "version": (r.get("setup") or {}).get("version", "")})
     return out
 
 

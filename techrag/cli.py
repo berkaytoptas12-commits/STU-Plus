@@ -491,6 +491,7 @@ def cmd_serve(cfg: Config, args) -> int:
 
 
 def cmd_eval(cfg: Config, args) -> int:
+    from techrag.evalcompare import run_setup
     from techrag.evaluation import bundled_questions, load_items, run_eval, save_report
 
     e = _engine(cfg)
@@ -500,7 +501,8 @@ def cmd_eval(cfg: Config, args) -> int:
     if args.only:
         items = [i for i in items if any(i.id.startswith(o) for o in args.only)]
     report = run_eval(e, items, retrieval_only=args.retrieval_only, progress=_print)
-    report.update(set=Path(args.file).name if args.file else "bundled", retrieval_only=args.retrieval_only)
+    report.update(set=Path(args.file).name if args.file else "bundled", retrieval_only=args.retrieval_only,
+                  model=e.model_info(), setup=run_setup(e))
     _print("\n" + json.dumps(report["summary"], ensure_ascii=False, indent=2))
     _print(f"report: {save_report(report, args.out or cfg.user_data_dir / 'eval_reports')}")
     return 0

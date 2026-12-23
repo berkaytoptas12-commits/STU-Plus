@@ -156,6 +156,30 @@ const I18N = {
     m_page_accuracy: "Doğru sayfa", m_evidence_location_accuracy: "Doğru kanıt konumu",
     m_internal_verification_pass_rate: "İç doğrulamanın kabul ettiği ifadeler (bağımsız doğruluk ölçüsü değildir)", m_avg_seconds: "Ortalama süre (sn)",
     evalDownload: "Dosyayı indir (düzenleyip kendi dosyanız olarak yükleyin)",
+    evalSetNameBundled: "örnek soru seti", evalSetNameFeedback: "geri bildirimden",
+    evalCompare: "Karşılaştırma", cmpRun: "Karşılaştır", cmpBefore: "Önce", cmpAfter: "Sonra", cmpDiff: "Fark",
+    cmpHint: "İki raporu yan yana koyar: neyin düzeldiğini, neyin bozulduğunu ve iki çalıştırma arasında neyin değiştiğini gösterir.",
+    cmpN: "{0} soru", cmpCorrect: "{0} doğru", cmpPoints: "{0} puan", cmpOn: "açık", cmpOff: "kapalı", cmpUnknown: "bilinmiyor",
+    cmpSame: "İki farklı rapor seçin.", cmpNoCommon: "Bu iki raporda karşılaştırılabilecek ortak soru yok.",
+    cmpCounts: "{0} ortak soru: {1} iyileşti, {2} kötüleşti, {3} aynı kaldı.",
+    cmpNewWrong: "yeni yanlış", cmpNewWrongN: "{0} soruda yeni yanlış cevap var. Bunlara tek tek bakın: yanlış cevap, cevap vermemekten kötüdür.",
+    cmpNothing: "Hiçbir sorunun sonucu değişmedi.",
+    cmpClear: "Fark, rastlantıyla açıklanamayacak kadar belirgin.",
+    cmpChance: "Bu kadar az değişen soruyla fark rastlantı da olabilir; emin olmak için daha çok soru gerekir.",
+    cmpLeftChanged: "Karşılaştırılmadı, beklenen cevabı değişmiş ({0}): {1}", cmpLeftErrors: "Karşılaştırılmadı, bir çalıştırmada hata vermiş ({0}): {1}",
+    cmpLeftOnlyA: "Yalnızca önceki raporda ({0}): {1}", cmpLeftOnlyB: "Yalnızca sonraki raporda ({0}): {1}",
+    cmpRetrievalOnly: "Raporlardan biri yalnızca erişimi ölçtüğü için yalnızca erişim karşılaştırıldı.",
+    cmpDiffs: "İki çalıştırma arasında ne değişti", cmpNoDiffs: "Sürüm, model, ayarlar ve kütüphane aynı. Buna rağmen değişen sonuçlar modelin doğal oynamasıdır.",
+    cmpNoSetup: "Raporlardan en az biri 0.1.5'ten önce alınmış: sürümü ve ayarları kaydedilmemiş.",
+    cmpLibrary: "Kütüphanenin içeriği değişti: {0} belge, {1} parça → {2} belge, {3} parça",
+    cmpMetrics: "Ölçümler (yalnızca ortak sorular)", cmp_better: "iyileşti", cmp_worse: "kötüleşti",
+    cmpQuestions: "Sonucu değişen sorular", cmpShowSame: "Aynı kalan {0} soruyu da göster",
+    cmpSet_version: "Uygulama sürümü", cmpSet_model: "Sohbet modeli", cmpSet_mode: "Cevaplayan", cmpSet_llm_context_tokens: "Bağlam uzunluğu (token)",
+    cmpSet_llm_thinking: "Düşünme", cmpSet_llm_tools: "Araç kullanımı", cmpSet_llm_max_tool_rounds: "En fazla araç turu", cmpSet_llm_temperature: "Sıcaklık",
+    cmpSet_answer_verify: "Doğrulama", cmpSet_answer_judge: "Bağımsız denetçi", cmpSet_answer_judge_batch: "Denetçiye bir istekte giden ifade",
+    cmpSet_answer_regenerate: "Hatalı ifadeleri düzeltme", cmpSet_answer_repair_citations: "Atıf düzeltme", cmpSet_answer_search_before_not_found: "Bulunamadı demeden önce yeniden arama",
+    cmpSet_retrieval_final_top_k: "Modele verilen pasaj (top k)", cmpSet_retrieval_bm25_top_k: "Anahtar kelime arama adayı", cmpSet_retrieval_dense_top_k: "Vektör arama adayı",
+    cmpSet_retrieval_follow_references: "Takip edilen başvuru", cmpSet_reranker_enabled: "Reranker", cmpSet_reranker_candidates: "Rerank adayı", cmpSet_vision_enabled: "Görsel model (VLM)",
     evResults: "Sorular ve cevaplar", evOnlyProblems: "Yalnızca sorunlu olanları göster", evAskChat: "Sohbette sor",
     evExpected: "Beklenen", evSystem: "Sistem", evCited: "Atıf yapılan kaynaklar", evRemoved: "Doğrulamanın çıkardığı ifadeler",
     evFacts: "Olgular", evNoAnswer: "(cevap yok)", evNote: "Kontrol notu", evHit: "ilgili parça {0}. sırada", evNoHit: "ilgili parça ilk sonuçlarda yok",
@@ -517,6 +541,30 @@ const I18N = {
     m_page_accuracy: "Correct page", m_evidence_location_accuracy: "Correct evidence location",
     m_internal_verification_pass_rate: "Statements accepted by the internal checks (not an independent accuracy measure)", m_avg_seconds: "Average time (s)",
     evalDownload: "Download the file (edit it and load it as your own file)",
+    evalSetNameBundled: "example set", evalSetNameFeedback: "from feedback",
+    evalCompare: "Comparison", cmpRun: "Compare", cmpBefore: "Before", cmpAfter: "After", cmpDiff: "Change",
+    cmpHint: "Puts two reports side by side: what got better, what got worse, and what was different between the two runs.",
+    cmpN: "{0} questions", cmpCorrect: "{0} correct", cmpPoints: "{0} points", cmpOn: "on", cmpOff: "off", cmpUnknown: "unknown",
+    cmpSame: "Choose two different reports.", cmpNoCommon: "These two reports have no question in common that can be compared.",
+    cmpCounts: "{0} questions in common: {1} got better, {2} got worse, {3} stayed the same.",
+    cmpNewWrong: "new wrong answer", cmpNewWrongN: "{0} question(s) have a new wrong answer. Look at each of them: a wrong answer is worse than none.",
+    cmpNothing: "No question's outcome changed.",
+    cmpClear: "The difference is too clear to be explained by chance.",
+    cmpChance: "With so few changed questions the difference may also be chance; more questions are needed to be sure.",
+    cmpLeftChanged: "Not compared, the expected answer changed ({0}): {1}", cmpLeftErrors: "Not compared, failed in one of the runs ({0}): {1}",
+    cmpLeftOnlyA: "Only in the earlier report ({0}): {1}", cmpLeftOnlyB: "Only in the later report ({0}): {1}",
+    cmpRetrievalOnly: "One of the reports measured retrieval only, so only retrieval was compared.",
+    cmpDiffs: "What was different between the two runs", cmpNoDiffs: "Version, model, settings and library are the same. Results that still changed are the model's natural variation.",
+    cmpNoSetup: "At least one of the reports is from before 0.1.5: its version and settings were not recorded.",
+    cmpLibrary: "The library's content changed: {0} documents, {1} passages → {2} documents, {3} passages",
+    cmpMetrics: "Measures (questions in common only)", cmp_better: "better", cmp_worse: "worse",
+    cmpQuestions: "Questions whose outcome changed", cmpShowSame: "Also show the {0} questions that stayed the same",
+    cmpSet_version: "Application version", cmpSet_model: "Chat model", cmpSet_mode: "Answered by", cmpSet_llm_context_tokens: "Context length (tokens)",
+    cmpSet_llm_thinking: "Thinking", cmpSet_llm_tools: "Tool use", cmpSet_llm_max_tool_rounds: "Tool rounds at most", cmpSet_llm_temperature: "Temperature",
+    cmpSet_answer_verify: "Verification", cmpSet_answer_judge: "Independent judge", cmpSet_answer_judge_batch: "Statements per judge request",
+    cmpSet_answer_regenerate: "Correcting failed statements", cmpSet_answer_repair_citations: "Citation repair", cmpSet_answer_search_before_not_found: "Another search before 'not found'",
+    cmpSet_retrieval_final_top_k: "Passages given to the model (top k)", cmpSet_retrieval_bm25_top_k: "Keyword search candidates", cmpSet_retrieval_dense_top_k: "Vector search candidates",
+    cmpSet_retrieval_follow_references: "References followed", cmpSet_reranker_enabled: "Reranker", cmpSet_reranker_candidates: "Rerank candidates", cmpSet_vision_enabled: "Vision model (VLM)",
     evResults: "Questions and answers", evOnlyProblems: "Show only the problems", evAskChat: "Ask in the chat",
     evExpected: "Expected", evSystem: "System", evCited: "Cited sources", evRemoved: "Statements removed by verification",
     evFacts: "Facts", evNoAnswer: "(no answer)", evNote: "Check note", evHit: "relevant passage at rank {0}", evNoHit: "relevant passage not in the first results",
@@ -735,7 +783,7 @@ const I18N = {
 let LANG = "tr";
 function t(key, ...args) {
   let s = (I18N[LANG] && I18N[LANG][key]) ?? I18N.en[key] ?? key;
-  args.forEach((a, i) => { s = String(s).replace(`{${i}}`, a); });
+  args.forEach((a, i) => { s = String(s).split(`{${i}}`).join(a); });   // every {0}, and "$" in a value is a "$"
   return s;
 }
 // Theme: dark unless the user chose light (Ayarlar). The page arrives with it already set (the server writes it into
@@ -2512,26 +2560,30 @@ function evExpectedHtml(e) {
   if (e.note) h += `<br><span class="muted">${esc(t("evNote"))}: ${esc(e.note)}</span>`;
   return h;
 }
+// What the system did with one question: search rank and time, the answer, facts, cited sources, removed statements.
+function evSystemHtml(r, withAnswer = true) {
+  const sys = [r.verification_status || "", r.first_hit_rank ? t("evHit", r.first_hit_rank) : t("evNoHit"),
+    r.seconds != null ? t("evSeconds", r.seconds) : ""].filter(Boolean).join(" · ");
+  const facts = (r.facts || []).map((f) => `${f.parameter} = ${f.value}${f.unit ? " " + f.unit : ""}: ${t("evFactRes_" + f.result)}`);
+  const removed = (r.removed || []).map((c) => `<li>${esc(c.text)}<br><span class="muted">${esc(claimReasons(c).join(" "))}</span></li>`).join("");
+  return `<div class="small"><b>${esc(t("evSystem"))}:</b> ${esc(sys)}</div>
+        ${r.error ? `<div class="small bad">${esc(r.error)}</div>` : ""}
+        ${withAnswer ? `<div class="markdown ev-answer">${r.answer ? renderMarkdown(r.answer, false) : `<p class="muted">${esc(t("evNoAnswer"))}</p>`}</div>` : ""}
+        ${facts.length ? `<div class="small"><b>${esc(t("evFacts"))}:</b> ${esc(facts.join("; "))}</div>` : ""}
+        ${(r.cited || []).length ? `<div class="small"><b>${esc(t("evCited"))}:</b> ${esc(r.cited.join(" | "))}</div>` : ""}
+        ${removed ? `<div class="small"><b>${esc(t("evRemoved"))}:</b><ul>${removed}</ul></div>` : ""}`;
+}
 function evalResultsHtml(rep) {
   const results = rep.results || [];
   if (!results.length) return "";
   const items = results.map((r, i) => {
     const [cls, label] = evVerdict(r);
     const e = r.expected || {};
-    const sys = [r.verification_status || "", r.first_hit_rank ? t("evHit", r.first_hit_rank) : t("evNoHit"),
-      r.seconds != null ? t("evSeconds", r.seconds) : ""].filter(Boolean).join(" · ");
-    const facts = (r.facts || []).map((f) => `${f.parameter} = ${f.value}${f.unit ? " " + f.unit : ""}: ${t("evFactRes_" + f.result)}`);
-    const removed = (r.removed || []).map((c) => `<li>${esc(c.text)}<br><span class="muted">${esc(claimReasons(c).join(" "))}</span></li>`).join("");
     return `<li class="ev-item ev-${cls}" data-problem="${cls === "ok" ? 0 : 1}"><details><summary>
       <span class="ev-badge ev-${cls}">${esc(t(label))}</span> <b>${esc(r.id)}</b> ${esc(r.question)}${e.kind ? ` <span class="muted small">(${esc(t("evKind_" + e.kind))})</span>` : ""}</summary>
       <div class="ev-body">
         <div class="small"><b>${esc(t("evExpected"))}:</b> ${evExpectedHtml(e)}</div>
-        <div class="small"><b>${esc(t("evSystem"))}:</b> ${esc(sys)}</div>
-        ${r.error ? `<div class="small bad">${esc(r.error)}</div>` : ""}
-        <div class="markdown ev-answer">${r.answer ? renderMarkdown(r.answer, false) : `<p class="muted">${esc(t("evNoAnswer"))}</p>`}</div>
-        ${facts.length ? `<div class="small"><b>${esc(t("evFacts"))}:</b> ${esc(facts.join("; "))}</div>` : ""}
-        ${(r.cited || []).length ? `<div class="small"><b>${esc(t("evCited"))}:</b> ${esc(r.cited.join(" | "))}</div>` : ""}
-        ${removed ? `<div class="small"><b>${esc(t("evRemoved"))}:</b><ul>${removed}</ul></div>` : ""}
+        ${evSystemHtml(r)}
         <button type="button" class="ghost small ev-ask" data-i="${i}">${esc(t("evAskChat"))}</button>
       </div></details></li>`;
   }).join("");
@@ -2580,14 +2632,124 @@ function evalSummaryHtml(s, meta = {}) {
   if (s.avg_seconds != null) h += `<tr><td>${esc(t("m_avg_seconds"))}</td><td class="num">${s.avg_seconds}</td><td></td></tr>`;
   return h + "</table>";
 }
+function evalSetName(set) {
+  return set === "bundled" ? t("evalSetNameBundled") : set === "feedback" ? t("evalSetNameFeedback") : set || "";
+}
+
+// ---- two reports side by side (/api/eval/compare)
+function cmpReportLabel(r) {
+  const acc = r.summary.fact_accuracy_of_all_answerable;
+  return [fmtTime(r.timestamp), r.version || "", evalSetName(r.set), t("cmpN", r.summary.n), r.model && r.model.name ? r.model.name : "",
+    r.retrieval_only ? t("evalRetrievalNote") : acc != null ? t("cmpCorrect", pct(acc)) : ""].filter(Boolean).join(" · ");
+}
+// The two pickers: by default the newest report against the one before it that ran the same way.
+function fillCompare(reports) {
+  $("#eval-compare").hidden = reports.length < 2;
+  if (reports.length < 2) return;
+  const [a, b] = [$("#eval-cmp-a"), $("#eval-cmp-b")];
+  for (const s of [a, b]) s.innerHTML = reports.map((r) => `<option value="${esc(r.name)}">${esc(cmpReportLabel(r))}</option>`).join("");
+  const last = reports[0];
+  const before = reports.slice(1).find((r) => r.set === last.set && r.retrieval_only === last.retrieval_only
+    && (r.model || {}).mode === (last.model || {}).mode) || reports[1];
+  b.value = last.name;
+  a.value = before.name;
+}
+async function runCompare() {
+  const box = $("#eval-result");
+  const [a, b] = [$("#eval-cmp-a").value, $("#eval-cmp-b").value];
+  if (a === b) { box.innerHTML = `<p class="note">${esc(t("cmpSame"))}</p>`; return; }
+  try {
+    showCompare(await getJSON(`/api/eval/compare?a=${encodeURIComponent(a)}&b=${encodeURIComponent(b)}`));
+  } catch (e) { box.innerHTML = `<p class="note">${esc(t("errorPrefix"))}: ${esc(e.message)}</p>`; }
+}
+function cmpValue(v) {
+  if (v == null || v === "") return t("cmpUnknown");
+  if (typeof v === "boolean") return t(v ? "cmpOn" : "cmpOff");
+  if (v === "deep" || v === "fast") return t(v === "fast" ? "modeFast" : "modeDeep");
+  return String(v);
+}
+function cmpDiffHtml(c) {
+  const name = (n) => {
+    for (const k of ["cmpSet_", "orgSet_"]) { const key = k + n.replace(/\./g, "_"); if (key in I18N.en) return t(key); }
+    return n;
+  };
+  const rows = c.differences.map((d) => d.name === "library"
+    ? `<li>${esc(t("cmpLibrary", ...d.a, ...d.b))}</li>`
+    : `<li><b>${esc(name(d.name))}:</b> ${esc(cmpValue(d.a))} → ${esc(cmpValue(d.b))}</li>`);
+  if (!c.setup_known) rows.push(`<li class="muted">${esc(t("cmpNoSetup"))}</li>`);
+  return `<h3>${esc(t("cmpDiffs"))}</h3>${rows.length ? `<ul class="cmp-diffs">${rows.join("")}</ul>` : `<p class="small muted">${esc(t("cmpNoDiffs"))}</p>`}`;
+}
+function cmpMetricsHtml(c) {
+  const dec = (v) => (LANG === "tr" ? v.replace(".", ",") : v);
+  const raw = (n) => n === "mrr" || n === "avg_seconds";
+  const show = (m, side) => {
+    const v = m[side], cnt = m.counts[side === "a" ? 0 : 1];
+    if (v == null) return `<td class="num muted">${esc(t("evalNotMeasured"))}</td>`;
+    return `<td class="num">${esc(raw(m.name) ? dec(String(v)) : pct(v))}${cnt ? ` <span class="muted">(${cnt[0]}/${cnt[1]})</span>` : ""}</td>`;
+  };
+  const diff = (m) => {
+    if (m.a == null || m.b == null) return "";
+    const d = m.b - m.a;
+    if (Math.abs(d) < 1e-9) return "=";
+    const n = raw(m.name) ? Math.abs(d).toFixed(m.name === "mrr" ? 3 : 1) : t("cmpPoints", Math.abs(100 * d).toFixed(1).replace(/\.0$/, ""));
+    return `${d > 0 ? "+" : "−"}${dec(n)}`;
+  };
+  const label = (n) => (n.startsWith("recall@") ? t("m_recall", n.slice(7)) : t("m_" + n));
+  return `<h3>${esc(t("cmpMetrics"))}</h3><table class="cmp-metrics"><tr><th></th><th class="num">${esc(t("cmpBefore"))}</th><th class="num">${esc(t("cmpAfter"))}</th><th class="num">${esc(t("cmpDiff"))}</th><th></th></tr>${
+    c.metrics.map((m) => `<tr class="cmp-${m.change || "same"}"><td>${esc(label(m.name))}</td>${show(m, "a")}${show(m, "b")}<td class="num">${esc(diff(m))}</td><td class="cmp-word">${m.change ? esc(t("cmp_" + m.change)) : ""}</td></tr>`).join("")}</table>`;
+}
+function cmpQuestionsHtml(c) {
+  const seen = (r) => (c.retrieval_only ? { ...r, answered: null } : r);   // a full run compared by its search only
+  const side = (r, label) => {
+    const [cls, word] = evVerdict(seen(r));
+    return `<div class="cmp-side"><div><b>${esc(label)}</b> <span class="ev-badge ev-${cls}">${esc(t(word))}</span></div>
+      ${evSystemHtml(r, !c.retrieval_only)}</div>`;
+  };
+  const items = c.questions.map((q) => {
+    const [ca, wa] = evVerdict(seen(q.a)), [cb, wb] = evVerdict(seen(q.b));
+    const box = q.change === "worse" ? "ev-bad" : q.change === "better" ? "ev-good" : "";
+    return `<li class="ev-item ${box}" data-change="${q.change}"${q.change === "same" ? " hidden" : ""}><details><summary>
+      <span class="ev-badge ev-${ca}">${esc(t(wa))}</span> → <span class="ev-badge ev-${cb}">${esc(t(wb))}</span>${q.new_wrong ? ` <span class="ev-badge ev-bad">⚠ ${esc(t("cmpNewWrong"))}</span>` : ""}
+      <b>${esc(q.id)}</b> ${esc(q.question)}</summary>
+      <div class="ev-body"><div class="small"><b>${esc(t("evExpected"))}:</b> ${evExpectedHtml(q.b.expected || {})}</div>
+      <div class="cmp-sides">${side(q.a, t("cmpBefore"))}${side(q.b, t("cmpAfter"))}</div></div></details></li>`;
+  }).join("");
+  const changed = c.better + c.worse;
+  return `<h3>${esc(t("cmpQuestions"))}</h3>
+    ${changed ? "" : `<p class="small muted">${esc(t("cmpNothing"))}</p>`}
+    ${c.same ? `<label class="small"><input type="checkbox" class="cmp-all"> ${esc(t("cmpShowSame", c.same))}</label>` : ""}
+    <ul class="ev-items">${items}</ul>`;
+}
+function showCompare(c) {
+  const box = $("#eval-result");
+  const head = (r) => esc([fmtTime(r.timestamp), r.version, evalSetName(r.set)].filter(Boolean).join(" · ")) + modeLabel(r.model);
+  const left = [["changed", "cmpLeftChanged"], ["errors", "cmpLeftErrors"], ["only_a", "cmpLeftOnlyA"], ["only_b", "cmpLeftOnlyB"]]
+    .filter(([k]) => c.left_out[k].length).map(([k, s]) => t(s, c.left_out[k].length, c.left_out[k].slice(0, 12).join(", ") + (c.left_out[k].length > 12 ? " …" : "")));
+  let h = `<h3>${esc(t("evalCompare"))}</h3><p class="small">${esc(t("cmpBefore"))}: ${head(c.a)}<br>${esc(t("cmpAfter"))}: ${head(c.b)}</p>`;
+  if (!c.common) h += `<p class="note">${esc(t("cmpNoCommon"))}</p>`;
+  else {
+    const changed = c.better + c.worse;
+    h += `<div class="cmp-verdict"><b>${esc(t("cmpCounts", c.common, c.better, c.worse, c.same))}</b>
+      ${c.new_wrong ? `<div class="cmp-alarm">⚠ ${esc(t("cmpNewWrongN", c.new_wrong))}</div>` : ""}
+      <div class="small">${esc(!changed ? t("cmpNothing") : t(c.clear ? "cmpClear" : "cmpChance"))}</div></div>`;
+  }
+  if (left.length) h += `<p class="small muted">${left.map(esc).join("<br>")}</p>`;
+  if (c.a.retrieval_only !== c.b.retrieval_only) h += `<p class="small muted">${esc(t("cmpRetrievalOnly"))}</p>`;
+  h += cmpDiffHtml(c);
+  if (c.common) h += cmpMetricsHtml(c) + cmpQuestionsHtml(c);
+  box.innerHTML = h;
+  const all = $(".cmp-all", box);
+  if (all) all.addEventListener("change", () => $$('.ev-item[data-change="same"]', box).forEach((li) => { li.hidden = !all.checked; }));
+}
 async function loadEvalInfo() {
   const info = await getJSON("/api/eval");
+  fillCompare(info.reports);
   $("#eval-set-bundled").textContent = t("evalSetBundled", info.sets.bundled);
   $("#eval-set-feedback").textContent = t("evalSetFeedback", info.sets.feedback);
   const box = $("#eval-reports");
   if (!info.reports.length) box.innerHTML = `<p class="small muted">${esc(t("evalNoReports"))}</p>`;
   else {
-    box.innerHTML = `<ul>${info.reports.map((r) => `<li><a data-name="${esc(r.name)}">${esc(fmtTime(r.timestamp))}</a> — ${esc(r.set)} — ${r.summary.n}${r.retrieval_only ? ` · ${esc(t("evalRetrievalNote"))}` : ""}${modeLabel(r.model)}${r.summary["recall@5"] != null ? ` · recall@5 ${esc(pct(r.summary["recall@5"]))}` : ""}${r.summary.fact_accuracy_of_answered != null ? ` · ${esc(t("m_fact_accuracy_of_answered"))} ${esc(pct(r.summary.fact_accuracy_of_answered))}` : ""}</li>`).join("")}</ul>`;
+    box.innerHTML = `<ul>${info.reports.map((r) => `<li><a data-name="${esc(r.name)}">${esc(fmtTime(r.timestamp))}</a>${r.version ? ` (${esc(r.version)})` : ""} — ${esc(evalSetName(r.set))} — ${r.summary.n}${r.retrieval_only ? ` · ${esc(t("evalRetrievalNote"))}` : ""}${modeLabel(r.model)}${r.summary["recall@5"] != null ? ` · recall@5 ${esc(pct(r.summary["recall@5"]))}` : ""}${r.summary.fact_accuracy_of_answered != null ? ` · ${esc(t("m_fact_accuracy_of_answered"))} ${esc(pct(r.summary.fact_accuracy_of_answered))}` : ""}</li>`).join("")}</ul>`;
     $$("a", box).forEach((a) => a.addEventListener("click", async () => {
       showEvalReport(await getJSON(`/api/eval/reports/${encodeURIComponent(a.dataset.name)}`));
     }));
@@ -3533,6 +3695,7 @@ function bind() {
     uploadPersonal(files);
   });
   $("#btn-eval-run").addEventListener("click", runEval);
+  $("#btn-eval-compare").addEventListener("click", runCompare);
   $("#btn-eval-stop").addEventListener("click", () => { if (state.evalJob) postJSON(`/api/jobs/${state.evalJob}/cancel`, {}); });
   $("#btn-fb-export").addEventListener("click", exportFeedback);
   $("#btn-eval-download").addEventListener("click", () => downloadText("/api/eval/questions", "questions.yaml")

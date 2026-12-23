@@ -1459,12 +1459,26 @@ def create_app(cfg: Config, engine: Optional[RAGEngine] = None, warmup: bool = T
             raise HTTPException(404, "report not found")
         return rep
 
+    @app.get("/api/eval/compare", dependencies=admin_guard)
+    def eval_compare(a: str, b: str):
+        """Report ``a`` (before) against report ``b`` (after)."""
+        from techrag.evalcompare import compare
+        from techrag.evaluation import read_report
+
+        if a == b:
+            raise HTTPException(400, "choose two different reports")
+        reports = [read_report(eval_dir(), name) for name in (a, b)]
+        if None in reports:
+            raise HTTPException(404, "report not found")
+        return compare(*reports)
+
     @app.post("/api/eval/run", dependencies=admin_guard)
     def eval_run(req: EvalRequest):
         """Runs a question set against the current library in the background (one evaluation at a time). The
         report is saved in the user data folder; nothing is written into the library."""
         from techrag.evaluation import (EvalStopped, bundled_questions, load_items, load_items_text, parse_items,
                                         run_eval, save_report)
+        from techrag.evalcompare import run_setup
         from techrag.feedback import candidate_items
         from techrag.ingest.quality import scrub
 
@@ -1484,6 +1498,7 @@ def create_app(cfg: Config, engine: Optional[RAGEngine] = None, warmup: bool = T
         if not items:
             raise HTTPException(400, "the question set is empty")
         e = eng().for_mode(req.mode)
+        setup = run_setup(e)        # as it is now: settings may change while the questions run
         job = jobs.create("eval")
         job["cancel"] = False
         job["progress"] = {"done": 0, "total": len(items)}
@@ -1495,7 +1510,7 @@ def create_app(cfg: Config, engine: Optional[RAGEngine] = None, warmup: bool = T
                                progress=lambda m: job["messages"].append(m),
                                should_stop=lambda: job["cancel"] or jobs.gate.stop.is_set(),
                                on_item=lambda n, total: job["progress"].update(done=n, total=total))
-                rep.update(set=label, retrieval_only=req.retrieval_only, model=e.model_info())
+                rep.update(set=label, retrieval_only=req.retrieval_only, model=e.model_info(), setup=setup)
                 path = save_report(rep, eval_dir())
                 job["report"] = {"name": path.name, "summary": rep["summary"], "set": label, "model": rep["model"]}
                 job["status"] = "done"
