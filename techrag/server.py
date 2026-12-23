@@ -8,6 +8,7 @@ import mimetypes
 import os
 import queue
 import re
+import secrets
 import shutil
 import subprocess
 import sys
@@ -108,7 +109,7 @@ class OrgSaveRequest(BaseModel):
     path: str = Field(min_length=1, max_length=4000)
     others_read_only: bool = True
     admins: list[str] = Field(default_factory=list, max_length=500)   # who may use Admin; empty: everyone
-    include_key: bool = False   # the shared API key goes into the file too (the page ticks it by default)
+    include_key: bool = False   # the shared API key goes into the file too (ticked when the file already has one)
 
 
 class OrgUseRequest(BaseModel):
@@ -262,7 +263,7 @@ def create_app(cfg: Config, engine: Optional[RAGEngine] = None, warmup: bool = T
             return
         header = request.headers.get("authorization", "")
         supplied = header[7:] if header.lower().startswith("bearer ") else request.query_params.get("token", "")
-        if supplied != token:
+        if not secrets.compare_digest(supplied.encode(), token.encode()):
             raise HTTPException(status_code=401, detail="invalid or missing API token")
 
     guard = [Depends(auth)]

@@ -1,6 +1,18 @@
 
 ## STU Plus — Windows masaüstü uygulaması
 
+### 0.1.3 — ortak anahtar yalnızca istenince yazılır, günlük silinmez
+- **Kurum ayarları:** "Ortak API anahtarını da kurum ayarlarına yaz" kutusu yeni kurulumda artık **kapalı** gelir
+  (anahtar dosyaya düz metin yazılır). Kurum dosyasında zaten anahtar varsa kutu işaretli gelir; yeniden kaydetmek
+  anahtarı kimseden almaz. İşareti kaldırıp kaydetmek anahtarı dosyadan çıkarır ve kayıt sonucu bunu söyler.
+- **Günlük:** 2 MB'ı geçen `STUPlus.log` açılışta silinmek yerine `STUPlus.log.1` olarak saklanır.
+- **Derleme:** iş akışı varsayılan olarak salt okunur çalışır; yazma yetkisi yalnızca sürüm yayınlayan ayrı işte.
+  Eylemler sabit commit'lere bağlı, işlerin zaman aşımı var, her derlemede kod denetimi (ruff) çalışır.
+- **Kaynaktan çalıştıranlar için:** en düşük Python sürümü 3.11 (exe kullananları etkilemez).
+- Hiçbir yerde kullanılmayan işlevler kaldırıldı. Cevaplama, doğrulama ve arama değişmedi.
+- Doğrulanan: testler; kutunun davranışı tarayıcıda uçtan uca (yeni kurulum, yeniden kaydetme, kaldırma). Sürüm
+  yayınlayan iş henüz gerçek bir sürümle denenmedi.
+
 ### 0.1.2 — önek önbelleği görünür
 - Cevabın altındaki **"Süre"** dökümü her aşama için sunucunun okuduğu istem token'larını ve bunun önek
   önbelleğinden gelen kısmını da gösterir: "Cevap: 3 çağrı, … — 1.234 token, istem 31.000 token (önbellekten:

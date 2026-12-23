@@ -13,7 +13,7 @@ import contextvars
 import threading
 import time
 from contextlib import contextmanager
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from typing import Callable, Iterator, Optional
 
 
@@ -106,10 +106,6 @@ class AskContext:
             s["seconds"] = round(s["seconds"], 2)
             s["first_token_max"] = round(s["first_token_max"], 2)
         return out
-
-    def calls_dicts(self) -> list[dict]:
-        with self._lock:
-            return [asdict(c) for c in self.calls]
 
 
 _CURRENT: contextvars.ContextVar[Optional[AskContext]] = contextvars.ContextVar("techrag_ask", default=None)

@@ -439,17 +439,27 @@ class DesktopApp:
             _hard_exit(0)
 
 
+LOG_LIMIT = 2_000_000   # bytes: a longer log starts afresh at the next start, the old one kept as <name>.1
+
+
+def _rotate_log(path: Path, limit: int = LOG_LIMIT) -> None:
+    """A log over the limit becomes <name>.1 (replacing the one kept before), so a start never wipes what was
+    logged: the lines the user may still want to send (missing highlights, errors) survive one more start. A log
+    another process still writes to cannot be renamed on Windows: then it simply grows."""
+    try:
+        if path.exists() and path.stat().st_size > limit:
+            os.replace(path, path.with_name(path.name + ".1"))
+    except OSError:
+        pass
+
+
 def _setup_logging(install_hooks: bool) -> Path:
     """Everything (our stages, uvicorn, pywebview, native faults) goes to the log file next to settings.json."""
     import faulthandler
     import logging
 
     path = _log_file()
-    try:
-        if path.exists() and path.stat().st_size > 2_000_000:
-            path.write_text("", encoding="utf-8")
-    except OSError:
-        pass
+    _rotate_log(path)
     fh = open(path, "a", encoding="utf-8", buffering=1)
     if sys.stdout is None or sys.stderr is None:  # windowed build: no console streams
         sys.stdout = sys.stderr = fh

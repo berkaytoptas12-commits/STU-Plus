@@ -221,7 +221,7 @@ def varying_conditions(rows: Sequence, params: Sequence[str]) -> list[tuple[str,
             continue
         groups.setdefault((r.doc_id, sym.lower()), []).append(r)
     out = []
-    for (_, sym), rs in groups.items():
+    for (_, _sym), rs in groups.items():
         by_cond: dict[str, tuple] = {}
         for r in rs:
             cond = re.sub(r"\s+", " ", (r.conditions or "")).strip()

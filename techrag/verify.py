@@ -337,8 +337,8 @@ def deterministic_check(claims: list[Claim], registry) -> None:
         unverifiable = False
 
         def fail(code: str, reason: str, **kw) -> None:
-            c.reasons.append(reason)
-            c.codes.append(dict(code=code, **kw))
+            c.reasons.append(reason)              # noqa: B023 - only called in this round of the loop
+            c.codes.append(dict(code=code, **kw))   # noqa: B023
 
         invalid = [n for n in c.citations if registry.get(n) is None]
         if invalid:

@@ -4,7 +4,8 @@ folder (usually the shared library's folder), so that the exe can be handed to o
 * Saved from Admin › Ayarlar › "Kurum ayarlarını kaydet": the current model servers and models, answering and
   advanced settings, connection security, the shared library folder (and whether others open it read-only) and the
   usage log folder go into <folder>/kurum-ayarlari.yaml. The shared API key too when "Ortak API anahtarını da kurum
-  ayarlarına yaz" is ticked (the default): in plain text, so whoever can read the folder can read the key - the
+  ayarlarına yaz" is ticked (off for a new setup, on when the file already holds a key): in plain text, so whoever
+  can read the folder can read the key - the
   folder's permissions are what protect it. Never personal folders. A user who changes the key keeps the change on
   their own computer (stored encrypted for that user); the copy of these settings kept on each computer for the
   days the folder cannot be reached holds the key encrypted, and a user's own settings file never holds the

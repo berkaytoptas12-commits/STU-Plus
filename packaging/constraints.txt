@@ -1,4 +1,4 @@
-# Exact versions for the build (pip install -c packaging/constraints.txt ...): the versions the v0.14.2 release was
+# Exact versions for the build (pip install -c packaging/constraints.txt ...): the versions the STU v0.14.2 release was
 # built and tested with (its Windows build log). Without them every build takes whatever is newest that day, and a
 # library update can change the exe without any change in this repository (PyMuPDF 2.0 once changed how tables are
 # read). To update a library: change its line here on purpose, and let the tests and the frozen self-test run.
@@ -40,6 +40,7 @@ pythonnet==3.2.1
 pywebview==6.2.1
 pywin32-ctypes==0.2.3
 pyyaml==6.0.3
+ruff==0.17.8
 starlette==1.10.0
 truststore==0.10.5
 typing-extensions==4.16.0

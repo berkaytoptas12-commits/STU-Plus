@@ -656,7 +656,7 @@ class Retriever:
             return sum(estimate_tokens(passages[i].text) for i in keep)
 
         added: list[Passage] = []
-        for parent, ref in refs:
+        for _parent, ref in refs:
             over = used() + sum(estimate_tokens(a.text) for a in added) + estimate_tokens(ref.text) - budget
             drop: list[int] = []
             for i in sorted((i for i in keep if i not in parents and passages[i].score < ref.score),

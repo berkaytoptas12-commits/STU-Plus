@@ -146,7 +146,7 @@ class LLMClient:
             raise LLMError("no chat model configured (Settings > Chat model)")
         svc = self.api.svc
         retries, waited = max(0, int(getattr(svc, "max_retries", 3))), 0
-        for attempt in range(4 + retries):
+        for _attempt in range(4 + retries):
             payload = self._payload(messages, tools, thinking, json_mode, max_tokens, temperature)
             try:
                 yield from self._stream_once(payload)

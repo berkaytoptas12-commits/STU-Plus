@@ -186,7 +186,7 @@ def _support(claim: str, source_text: str, limit: int = 3, ignore: Iterable[str]
     if not nums and len(scored) > 1 and scored[0][0] == scored[1][0] and scored[0][1]["text"] != scored[1][1]["text"]:
         return [], "tie"
     chosen, covered = [], set()
-    for score, u, hits in scored:
+    for _score, u, hits in scored:
         got = set(hits)
         if chosen and (not nums or got <= covered):
             continue
@@ -268,11 +268,6 @@ class EvidenceLocator:
             rec["reason"] = diag.pop("reason")
             if diag:
                 rec["diag"] = diag
-        return rec
-
-    def locate_value(self, value: str, src) -> dict:
-        """Where a calculation input (a number) sits in its source."""
-        rec = self.locate(value, src)
         return rec
 
     # ----------------------------------------------------------------- helpers

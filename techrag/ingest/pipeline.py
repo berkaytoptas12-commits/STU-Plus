@@ -33,7 +33,7 @@ from techrag.embeddings import Embedder
 from techrag.geometry import norm_tokens
 from techrag.ingest.chunker import Chunk, chunk_blocks
 from techrag.ingest.cleaning import clean_blocks
-from techrag.ingest.loaders import SUPPORTED_SUFFIXES, TABLE_KIND, Block, LoadedDocument, load_document
+from techrag.ingest.loaders import TABLE_KIND, Block, LoadedDocument, load_document
 from techrag.ingest.metadata import build_metadata, compute_supersedence, llm_metadata
 from techrag.ingest.quality import (FATAL_STAGES, DocQuality, IngestFailure, RetryNotBetter, add_document,
                                     empty_summary, failure_record, failure_stage, scrub)
@@ -146,13 +146,6 @@ def sha256_file(path: Path) -> str:
         for block in iter(lambda: fh.read(1 << 20), b""):
             h.update(block)
     return h.hexdigest()
-
-
-def discover(root: Path) -> list[Path]:
-    if root.is_file():
-        return [root]
-    return sorted(p for p in root.rglob("*")
-                  if p.is_file() and p.suffix.lower() in SUPPORTED_SUFFIXES and not p.name.startswith((".", "~$")))
 
 
 def embedding_text(title: str, section: tuple[str, ...], chunk: Chunk, entities: list[str]) -> str:

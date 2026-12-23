@@ -4,10 +4,10 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "techrag"
-version = "0.1.2"
+version = "0.1.3"
 description = "STU Plus: source-grounded, verification-first assistant for hardware interface and design standards"
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.11"
 dependencies = [
   "numpy>=1.24",
   "pyyaml>=6.0",
@@ -16,7 +16,7 @@ dependencies = [
   "fastapi>=0.110",
   "uvicorn>=0.27",
   "python-multipart>=0.0.9",
-  "truststore>=0.9; python_version >= '3.10'",
+  "truststore>=0.9",
 ]
 
 [project.optional-dependencies]
@@ -38,3 +38,19 @@ techrag = ["web/*", "resources/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+# What is likely a bug (undefined and unused names, broken syntax, bugbear); no style rules.
+select = ["F", "E9", "PLE", "B"]
+ignore = [
+  "B008",   # FastAPI declares request parts as default values
+  "B904",   # an HTTPException raised for a caught error: the client only sees the exception itself
+  "B905",   # zip() without strict=
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["B017"]   # any exception will do for refused input

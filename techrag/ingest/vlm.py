@@ -179,7 +179,7 @@ def aligned_rows(geom, min_cells: int = 3) -> int:
                 for k in (b - 1, b, b + 1):
                     support.setdefault((kind, k), set()).add(i)
     count = 0
-    for i, cells in enumerate(rows):
+    for cells in rows:
         on_column = 0
         for c0, c1 in cells:
             if any(len(support.get((kind, int(round(x / 4.0))), ())) >= 3
@@ -235,32 +235,7 @@ def page_candidates(page_texts: dict[int, str], page_stats: dict, min_score: flo
     return [p for _, p in scored]
 
 
-def select_pages(page_texts: dict[int, str], page_stats: dict, min_score: float, max_pages: int,
-                 geoms: Optional[dict] = None) -> list[int]:
-    return sorted(page_candidates(page_texts, page_stats, min_score, geoms)[:max_pages])
-
-
 # ------------------------------------------------------------------------------ validation
-
-def _norm_text(text: str) -> str:
-    return (text.replace("−", "-").replace("–", "-").replace(" ", " ")
-            .replace(" ", " ").replace(" ", " "))
-
-
-def value_in_text(value: str, text: str) -> bool:
-    """Every number inside `value` occurs in `text` as a whole number token."""
-    nums = _NUM.findall(_norm_text(value or ""))
-    if not nums:
-        return True
-    hay = _norm_text(text)
-    for n in nums:
-        n = n.lstrip("+")
-        pat = r"(?<![\d.,])" + re.escape(n) + r"(?![\d])(?![.,]\d)"
-        if not re.search(pat, hay):
-            alt = n.replace(",", ".") if "," in n else n.replace(".", ",")
-            if not re.search(r"(?<![\d.,])" + re.escape(alt) + r"(?![\d])(?![.,]\d)", hay):
-                return False
-    return True
 
 
 # A table replaces the PDF-extracted table only when (nearly) every cell is tied to its row and column.

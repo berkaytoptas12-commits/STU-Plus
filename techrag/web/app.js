@@ -233,6 +233,7 @@ const I18N = {
     orgIncludeKey: "Ortak API anahtarını da kurum ayarlarına yaz",
     orgIncludeKeyHint: "Anahtar dosyaya düz metin olarak yazılır: klasörü okuyabilen herkes görebilir. Klasörün okuma iznini yalnızca uygulamayı kullanacak kişilere açın.",
     orgKeyIncluded: "Ortak API anahtarı da yazıldı; kullanıcılar ayrıca girmeden kullanır.", orgKeyMissing: "Kaydedilecek bir API anahtarı yok; anahtar yazılmadı.",
+    orgKeyRemoved: "Ortak API anahtarı kurum ayarlarından kaldırıldı: kullanıcılar kendi anahtarlarını girer.",
     adminLocked: "Admin yetkiniz yok. Yetki için yöneticinize başvurun.",
     orgAdmins: "Admin yetkisi olan kullanıcı adları (her satıra bir ad)",
     orgAdminsHint: "Boş bırakılırsa herkes Admin'i kullanabilir. Alan adı ve büyük-küçük harf dikkate alınmaz (ŞİRKET\\ahmet = ahmet). Ayarlar penceresi herkese açık kalır.",
@@ -590,6 +591,7 @@ const I18N = {
     orgIncludeKey: "Also write the shared API key into the organization settings",
     orgIncludeKeyHint: "The key is written to the file in plain text: anyone who can read the folder can see it. Give read access to the folder only to the people who use the app.",
     orgKeyIncluded: "The shared API key was written too; users use it without entering it.", orgKeyMissing: "There is no API key to save; no key was written.",
+    orgKeyRemoved: "The shared API key was taken out of the organization settings: users enter their own key.",
     adminLocked: "You have no Admin rights. Ask your administrator for access.",
     orgAdmins: "User names with Admin rights (one per line)",
     orgAdminsHint: "Left empty, everyone can use Admin. The domain part and letter case do not matter (COMPANY\\ahmet = ahmet). The Settings window stays open to everyone.",
@@ -2818,6 +2820,9 @@ function renderOrgStatus() {
     $("#org-path").value = o.path ? o.path.replace(/[\\/][^\\/]+\.ya?ml$/i, "") : (lib.startsWith("\\\\") ? lib : "");
   }
   $("#org-admins").value = (o.admins || []).join("\n");
+  // The shared key goes into the file only when asked: off for a new setup, on when the file already holds one (so
+  // saving again does not take it away from everyone by accident).
+  $("#org-include-key").checked = !!o.org_key;
   $("#org-admins-me").innerHTML = t("orgAdminsMe", `<code>${esc((state.info || {}).user || "?")}</code>`);
   $("#org-save-status").textContent = "";
 }
@@ -2839,6 +2844,7 @@ async function saveOrg() {
     const folder = r.file.replace(/[\\/][^\\/]+$/, "");
     const lines = [t("orgSaved", r.file)];
     if (includeKey) lines.push(t(r.key_included ? "orgKeyIncluded" : "orgKeyMissing"));
+    else if (((state.info || {}).org || {}).org_key) lines.push(t("orgKeyRemoved"));
     lines.push(names.length ? t("orgAdminsSaved", names.join(", ")) : t("orgAdminsEveryone"));
     if (r.pointer) lines.push(t("orgPointer", r.pointer));
     else if (r.pointer_error === "no_exe") lines.push(t("orgPointerDev", folder));

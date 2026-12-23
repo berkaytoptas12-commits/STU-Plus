@@ -70,7 +70,7 @@ def remove_headers_footers(blocks: list[Block], n_pages: int, edge_lines: int = 
     # Running chapter headers only span part of a long standard, so the bar is deliberately low.
     threshold = max(3, int(0.08 * len(by_page)))
     drop: dict[int, set[int]] = defaultdict(set)
-    for page, cand in edges.items():
+    for cand in edges.values():
         for bi, li, is_outer in cand:
             line = split[bi][li]
             if exact[_exact_key(line)] >= threshold:

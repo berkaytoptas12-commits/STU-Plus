@@ -228,8 +228,10 @@ başkasına verince ayarlar onunla gitmez. Bunun için ayarlar bir kez **ortak b
    kaydet**. Klasöre `kurum-ayarlari.yaml` yazılır: model sunucuları ve modeller, düşünme/araç/cevaplama ve gelişmiş
    ayarlar, bağlantı güvenliği, ortak kütüphane klasörü (ve **diğer kullanıcıların onu salt-okunur açması**,
    varsayılan işaretli), kullanım günlüğü klasörü ve **"Ortak API anahtarını da kurum ayarlarına yaz"** işaretliyse
-   (varsayılan işaretli) **ortak API anahtarı**. Anahtar dosyaya **düz metin** olarak yazılır: klasörü okuyabilen
-   herkes görebilir, bu yüzden klasörün okuma iznini yalnızca uygulamayı kullanacak kişilere açın. **Kişisel klasörler
+   **ortak API anahtarı**. Bu kutu yeni kurulumda kapalıdır; kurum dosyasında zaten anahtar varsa işaretli gelir
+   (yeniden kaydetmek anahtarı kimseden almaz). İşareti kaldırıp kaydetmek anahtarı dosyadan çıkarır ve sonuç bunu
+   söyler. Anahtar dosyaya **düz metin** olarak yazılır: klasörü okuyabilen herkes görebilir, bu yüzden klasörün okuma
+   iznini yalnızca uygulamayı kullanacak kişilere açın. **Kişisel klasörler
    yazılmaz.** **"Admin yetkisi olan kullanıcı adları"** alanına (her satıra bir ad) yazılan kullanıcılar Admin'i
    kullanabilir; boş bırakılırsa herkes (bkz. 3.6). Kendi adınız listede yoksa kaydedilmez (kendinizi kilitlememeniz
    için); alanın altında sizin kullanıcı adınız yazar. Dosya yarım kalmayacak şekilde yazılır; o klasöre yazma
@@ -694,7 +696,8 @@ Sekmeler:
    **İfade ayrıntıları**'nda her atıf için yazar ("[2] Konum eşleştirilemedi — …") ve günlük dosyasına
    (`%APPDATA%\STUPlus\STUPlus.log`) belge ve cevap metni olmadan tek satır düşer
    (`evidence not located: claim 3 cites [1] 'PCIe Base 5.0' p. 12-12: not_located no_support_terms {}`); bu satırlar
-   gerçek belgelerde vurgunun en çok hangi nedenle çıkmadığını gösterir. Neden bilgisi neyin işaretlendiğini
+   gerçek belgelerde vurgunun en çok hangi nedenle çıkmadığını gösterir (2 MB'ı geçen günlük açılışta
+   `STUPlus.log.1` olarak saklanır, yenisi baştan başlar). Neden bilgisi neyin işaretlendiğini
    değiştirmez. Metin katmanı yoksa veya kütüphane eski sürümle indekslenmişse vurgu çıkmaz. Çıkarılan metin sayfanın altında
    ayrıca listelenmez (metin indekste kalır, arama ve doğrulama onu kullanır).
    Sayfa görüntülenemiyorsa (dosya taşınmış/silinmiş) bu yazılır ve alıntılanan metin incelenebilir. PDF olmayan
@@ -847,7 +850,7 @@ girerek açıyorsa model sunucuları için **"Sistem proxy ayarlarını kullan"*
 * Errata'nın maddeye bağlanması, errata metninde "Section 4.2.6.3" gibi açık madde numarası varsa yapılır.
 * Belge klasörleri yerel diskte ve sentetik ağaçlarla test edildi (iç içe klasör, Türkçe/boşluklu adlar, aynı adlı
   dosyalar, bağlantı döngüsü, okunamayan alt klasör, klasörün geçici olarak kaybolması). Gerçek bir SMB/DFS
-  paylaşımı ve Windows junction'ları üzerinde henüz denenmedi. 0.2 ile indekslenmiş belgelerde dosya boyutu/tarihi
+  paylaşımı ve Windows junction'ları üzerinde henüz denenmedi. STU 0.2 ile indekslenmiş belgelerde dosya boyutu/tarihi
   kayıtlı olmadığından ilk yeniden taramada her dosyanın SHA-256'sı bir kez hesaplanır (yalnızca disk/ağ okuması,
   API maliyeti yok).
 * Sohbet simgesi: CI'da gerçek Windows pencereleriyle (tek monitör, %100 ölçek) doğrulanır — simgenin önce

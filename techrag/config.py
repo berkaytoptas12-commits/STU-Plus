@@ -244,7 +244,7 @@ class RetrievalConfig:
     neighbor_window: int = 1
     domain_routing: bool = True
     entity_filter: bool = True      # hard filter on standards/versions named in the question (never widened)
-    min_results_for_filter: int = 1  # (unused since 0.2: a named standard's scope is never widened)
+    min_results_for_filter: int = 1  # not used any more; kept because an unknown key in config.yaml stops the start
     query_rewrite: bool = True
     # Ask back instead of answering when no standard is named and the evidence for a value question comes
     # from sibling standards/versions (DDR4 and DDR5 ...) whose values may differ.

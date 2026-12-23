@@ -173,12 +173,6 @@ class SourceRegistry:
                          extra={"inputs": inputs, "traceable": traceable, "result": result,
                                 "expression": expression, "label": label})
 
-    def text_of(self, numbers) -> str:
-        return "\n".join(s.evidence() for n in numbers if (s := self.get(n)))
-
-    def all_text(self) -> str:
-        return "\n".join(s.evidence() for s in self.items)
-
 
 def parameter_conflicts(registry: SourceRegistry) -> list[str]:
     """Different values for the same parameter and conditions in different documents/revisions: the model
@@ -192,7 +186,7 @@ def parameter_conflicts(registry: SourceRegistry) -> list[str]:
         cond = " ".join(sorted(re.findall(r"\w+", (p.get("conditions") or "").lower())))
         groups.setdefault((name, cond), []).append(s)
     notes = []
-    for (name, cond), srcs in groups.items():
+    for (_name, cond), srcs in groups.items():
         docs = {s.doc_id for s in srcs}
         vals = {(s.extra["param"].get("min"), s.extra["param"].get("typ"), s.extra["param"].get("max"),
                  s.extra["param"].get("unit")) for s in srcs}

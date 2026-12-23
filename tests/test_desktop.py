@@ -545,3 +545,16 @@ def test_own_app_folder_beside_stu(tmp_path):
     (tmp_path / "SayisalTasarimUzmani").mkdir()
     assert app_dir(tmp_path).name == "STUPlus", "the folders of STU (and its former name) are never used"
     assert app_dir(tmp_path, lower=True).name == "stuplus"
+
+
+def test_a_long_log_is_kept_as_a_backup_instead_of_wiped(tmp_path):
+    log, old = tmp_path / "STUPlus.log", tmp_path / "STUPlus.log.1"
+    log.write_text("short\n", encoding="utf-8")
+    desktop._rotate_log(log, limit=1000)
+    assert log.read_text(encoding="utf-8") == "short\n" and not old.exists(), "under the limit: untouched"
+    old.write_text("the one before", encoding="utf-8")
+    log.write_text("evidence not located: claim 3\n" * 5, encoding="utf-8")
+    desktop._rotate_log(log, limit=50)
+    assert not log.exists() and old.read_text(encoding="utf-8").count("claim 3") == 5
+    desktop._rotate_log(log, limit=50)   # no log yet (first start): nothing to do
+    assert old.exists()

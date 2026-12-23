@@ -38,7 +38,7 @@ def test_stop_closes_the_model_request_mid_stream():
     llm = _client(lambda req: httpx.Response(200, content=body(), headers={"content-type": "text/event-stream"}))
     got = []
     with askctx.active(ctx), askctx.stage("answer"), pytest.raises(askctx.Cancelled):
-        for kind, value in llm.stream([{"role": "user", "content": "q"}]):
+        for _kind, value in llm.stream([{"role": "user", "content": "q"}]):
             got.append(value)
     assert len(sent) < 10, "the response is closed, not read to the end"
     assert ctx.calls and ctx.calls[0].stage == "answer" and not ctx.calls[0].ok

@@ -643,7 +643,3 @@ def find_unit(geom: PageGeom, unit: str, value: Box, header: Optional[Box]) -> t
         if w.x0 > value.x1 and is_unit_token(w.text) and norm_tokens(w.text) != want:
             return "mismatch", w.box(i)
     return "not_found", None
-
-
-def page_geoms_text(geoms: dict[int, PageGeom]) -> dict[int, str]:
-    return {p: " ".join(w.text for w in g.words) for p, g in geoms.items()}
