@@ -132,6 +132,9 @@ MESSAGES = {
                    "sorun ya da Ayarlar'da düşünmeyi kapatın (düşünme de bu sınırdan kullanır).",
         "no_rerank": "Reranker sunucusuna ulaşılamadı: kaynaklar yeniden sıralanmadan kullanıldı, daha uygun bir kaynak "
                      "gözden kaçmış olabilir.",
+        "no_plan": "Soru aramaya hazırlanamadı (model yanıt vermedi ya da yanıtı kullanılamadı): yalnızca yazdığınız "
+                   "kelimelerle arandı, İngilizce karşılıkları kullanılmadı. Bir kaynak gözden kaçmış olabilir; soruyu "
+                   "yeniden sorun ya da standardın İngilizce terimleriyle yazın.",
     },
     "en": {
         "missing": "The requested standard/version ({missing}) is not in the loaded documents; no answer was "
@@ -150,6 +153,9 @@ MESSAGES = {
                    "ask a narrower question, or turn thinking off in the settings (thinking uses the same limit).",
         "no_rerank": "The reranker server could not be reached: the sources were used without reranking, and a better "
                      "one may have been missed.",
+        "no_plan": "The question could not be prepared for the search (the model did not reply, or not usably): only "
+                   "your own words were searched for, not the standard's English terms. A source may have been missed; "
+                   "ask again, or use the standard's own terms.",
     },
 }
 

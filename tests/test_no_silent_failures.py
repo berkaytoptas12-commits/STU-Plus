@@ -145,6 +145,38 @@ def test_without_the_reranker_the_answer_goes_on_and_says_so(engine, fake, caplo
     assert s["errors"] == 1, "an evaluation without it would measure another system"
 
 
+@pytest.mark.parametrize("reply,why", [
+    (httpx.Response(500, json={"error": {"message": "http://10.0.0.7:8000 is down"}}), "APIError"),
+    ({"content": '{"standalone_question": "gizli soru metni', "finish": "length"}, "cut off at the length limit"),
+    ({"content": "gizli soru metni"}, "not JSON")])
+def test_a_question_that_could_not_be_planned_is_said(engine, fake, monkeypatch, caplog, reply, why):
+    """Without the plan a Turkish question is searched with its Turkish words only: "not found" may be wrong then."""
+    from techrag.llm import ChatResult
+
+    chat = engine.planner.llm.chat
+
+    def planless(messages, *a, **kw):
+        if "retrieval plan" not in str(messages[0]["content"]):
+            return chat(messages, *a, **kw)
+        if isinstance(reply, httpx.Response):
+            raise APIError(f"http://10.0.0.7:8000/v1/chat/completions -> HTTP {reply.status_code}", reply.status_code)
+        return ChatResult(content=reply["content"], finish_reason=reply.get("finish", "stop"))
+
+    monkeypatch.setattr(engine.planner.llm, "chat", planless)
+    with caplog.at_level(logging.WARNING, logger="techrag"):
+        f = final(engine, Q)
+    assert "295" in f["answer"] and "yalnızca yazdığınız kelimelerle arandı" in f["notice"] and "Reranker" not in f["notice"]
+    said = " ".join(r.getMessage() for r in caplog.records)
+    assert why in said and "gizli" not in said and "10.0.0.7" not in said, said
+    s = run_eval(engine, [EvalItem("t", Q, keywords=["295"])], retrieval_only=True)["summary"]
+    assert s["errors"] == 1, "an evaluation without it would measure another system"
+
+
+def test_a_planner_switched_off_is_no_failure(engine):
+    engine.planner.use_llm = False
+    assert final(engine, Q)["notice"] == ""
+
+
 @pytest.mark.parametrize("vectors,words", [([[1.0, 0.0]], "1 vectors for 2 texts"), ([[1.0, 0.0], [float("nan"), 1.0]], "NaN")])
 def test_broken_embeddings_are_refused(vectors, words):
     body = json.dumps({"data": [{"index": i, "embedding": v} for i, v in enumerate(vectors)]})

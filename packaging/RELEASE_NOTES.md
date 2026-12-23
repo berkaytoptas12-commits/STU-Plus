@@ -1,6 +1,13 @@
 
 ## STU Plus — Windows masaüstü uygulaması
 
+### 0.1.9 — soru aramaya hazırlanamazsa söylenir
+- Her soru önce İngilizceye çevrilip arama terimlerine ayrılır. Bu adım yanıt vermezse arama yalnızca yazılan Türkçe
+  kelimelerle yapılıyor, cevapta **hiçbir şey yazmıyordu**; yanlış bir "bulunamadı" buradan gelebilirdi. Artık cevabın
+  altında "Soru aramaya hazırlanamadı" notu çıkar ve değerlendirme böyle bir soruyu ölçmez, "hata" sayar.
+- Bu adımın yanıtına ayrılan yer iki katına çıktı (700 → 1500 token): uzun sorularda yanıt yarıda kesilebiliyordu.
+- Doğrulanan: testler (sunucu hatası, yarıda kesilen ve biçimsiz yanıt). Gerçek modelle denenmedi.
+
 ### 0.1.8 — kurum ayarları dosyası uygulamanın açılmasını engelleyemez
 - **Önemli düzeltme:** `kurum-ayarlari.yaml` ya da exe'nin yanındaki işaretçi dosya Not Defteri'nde "ANSI" veya "Unicode"
   olarak kaydedilirse, ya da dosyada tek bir değer yanlış yazılırsa uygulama **hiçbir kullanıcıda açılmıyordu**. Artık bu

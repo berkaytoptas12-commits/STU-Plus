@@ -6,6 +6,7 @@ question), never from the model's guesses.
 
 from __future__ import annotations
 
+import logging
 import re
 from dataclasses import asdict, dataclass, field
 from typing import Optional, Sequence
@@ -13,8 +14,12 @@ from typing import Optional, Sequence
 from techrag.askctx import Cancelled
 from techrag.clarify import COMPAT_KINDS, is_compatibility
 from techrag.domains import DomainRegistry
+from techrag.ingest.quality import scrub
 from techrag.llm import LLMClient, parse_json_object
 
+log = logging.getLogger("techrag.query")
+
+PLAN_TOKENS = 1500      # a plan is 200-400 tokens; a long question is repeated in it twice
 _TR_CHARS = set("çğıöşüÇĞİÖŞÜ")
 _TR_WORDS = {"nedir", "nasıl", "nasil", "kaç", "kac", "hangi", "nelerdir", "midir", "mıdır", "neden", "için",
              "icin", "ile", "ve", "veya", "bir", "bu", "ne", "mi", "mı", "olan", "olarak", "değeri", "degeri",
@@ -69,6 +74,7 @@ class QueryPlan:
     missing_conditions: list[str] = field(default_factory=list)   # compatibility conditions not stated
     carried_entities: list[str] = field(default_factory=list)     # standard taken over from the conversation
     spec_phrasing: str = ""         # how the standard would word the governing requirement (dense search only)
+    error: str = ""                 # why the model's plan is missing: searched with the user's own words only
 
     def bm25_queries(self) -> list[str]:
         qs = [" ".join([self.standalone, *self.expansions]),
@@ -137,12 +143,10 @@ class QueryPlanner:
         self.llm = llm
         self.use_llm = use_llm and llm is not None
         self.history_turns = history_turns
-        self.last_error: Optional[str] = None
 
     def plan(self, question: str, history: Optional[Sequence[dict]] = None) -> QueryPlan:
         question = question.strip()
         history = list(history or [])
-        self.last_error = None
         plan = QueryPlan(question=question, standalone=question, english=question,
                          language=detect_language(question))
         if self.use_llm:
@@ -150,8 +154,9 @@ class QueryPlanner:
                 self._llm_rewrite(plan, history)
             except Cancelled:
                 raise
-            except Exception as exc:  # planning is an optimisation; never fail the question because of it
-                self.last_error = f"{exc.__class__.__name__}: {exc}"
+            except Exception as exc:  # the search goes on with the question itself; the answer says so
+                plan.error = f"{exc.__class__.__name__}: {scrub(exc, 200)}"
+                log.warning("the question could not be planned; searching with its own words: %s", plan.error)
         if not plan.rewritten_by_llm:
             if _COMPARE_HINT.search(question):
                 plan.question_type, plan.needs_reasoning = "comparison", True
@@ -197,10 +202,11 @@ class QueryPlanner:
              {"role": "user", "content": PLANNER_EXAMPLE_USER},
              {"role": "assistant", "content": PLANNER_EXAMPLE_ASSISTANT},
              {"role": "user", "content": user}],
-            json_mode=True, max_tokens=700, temperature=0.0, thinking=False)
+            json_mode=True, max_tokens=PLAN_TOKENS, temperature=0.0, thinking=False)
         obj = parse_json_object(res.content)
         if not obj:
-            raise ValueError(f"planner returned no JSON: {res.content[:200]!r}")
+            raise ValueError("the reply was cut off at the length limit" if res.finish_reason == "length"
+                             else "the reply was not JSON")
 
         def text(key: str) -> str:
             val = obj.get(key)

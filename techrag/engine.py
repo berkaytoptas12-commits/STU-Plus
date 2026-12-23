@@ -353,6 +353,8 @@ class RAGEngine:
         res = self.retriever.search(plan, domains=domains, doc_ids=doc_ids, top_k=top_k, buckets=buckets,
                                     budget_tokens=int(self.context_tokens() * 0.6))
         res.timings["plan"] = round(plan_time, 3)
+        if plan.error:
+            res.warnings.append("planner")
         log.info("search took %s (s)", {k: v for k, v in res.timings.items() if k != "plan"})
         askctx.check()
         return res
@@ -551,7 +553,7 @@ class RAGEngine:
         thinking = self._thinking(plan)
         unknown = self._unresolved(plan, reply, clarification)
         yield {"type": "plan", "plan": plan.to_dict(), "scope": scope.to_dict(), "thinking": thinking,
-               "planner_error": None if plan.rewritten_by_llm else self.planner.last_error,
+               "planner_error": plan.error or None,
                "merged_question": reply.question if reply else None, "unknown_conditions": unknown}
         timings = dict(res.timings)
 
@@ -792,8 +794,9 @@ class RAGEngine:
         notices = [clarify.text(lang, "conditional", conditions=clarify.kind_labels(lang, unknown))] if unknown else []
         if cut_off:
             notices.append(message(lang, "cut_off", limit=self.cfg.llm.max_tokens))
-        if res.warnings or executor.retriever.warnings:
-            notices.append(message(lang, "no_rerank"))
+        failed = {*res.warnings, *executor.retriever.warnings}
+        notices += [message(lang, key) for what, key in (("planner", "no_plan"), ("reranker", "no_rerank"))
+                    if what in failed]
         yield {"type": "final", "answer": final, "verification": verification.summary(), "sources": sources,
                "timings": timings, "calls": calls, "thinking": thinking,
                "cite_claims": cite_claims(final, verification.claims), "scope": scope.to_dict(),
