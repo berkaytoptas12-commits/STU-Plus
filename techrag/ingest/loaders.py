@@ -9,10 +9,15 @@ from html.parser import HTMLParser
 from pathlib import Path
 from typing import Optional
 
+from techrag.geometry import PageGeom, TableGrid, row_key, superscript_lines
+
 SUPPORTED_SUFFIXES = {".pdf", ".txt", ".md", ".markdown", ".html", ".htm", ".docx"}
 
 TABLE_KIND = "table"
 TEXT_KIND = "text"
+# Raised when documents are read better than before: the next scan then processes them again (chunks whose text did not
+# change keep their embedding). 2: table cells as printed, with their places; merged cells; turned pages.
+READER_VERSION = 2
 
 
 @dataclass
@@ -74,26 +79,215 @@ def _overlap_ratio(a, b) -> float:
     return (x1 - x0) * (y1 - y0) / area
 
 
-def _table_markdown(table, marks=()) -> str | None:
+_VALUE = re.compile(r"[-+±<>≤≥~]?\s*\d[\d.,]*\s*[%A-Za-zµμΩ/°]{0,6}")
+_FILL_CHARS = 80        # a longer merged cell (a note beside the whole table) is not repeated in every row
+
+
+@dataclass
+class PdfTable:
+    """A ruled table of a PDF page: its Markdown and, for every cell, where it is printed."""
+    markdown: str
+    header: list[str]
+    body: list[list[str]] = field(default_factory=list)
+    grid: Optional[TableGrid] = None
+    bbox: tuple = ()
+    title: str = ""
+
+
+def _covering_cells(table) -> list[list[Optional[tuple[int, int]]]]:
+    """Which cell is printed at each place of the table: (row, column) of the cell itself or, where cells are merged,
+    of the one that covers the place; None where there is none."""
+    cells = [list(r.cells) for r in table.rows]
+    width = max(len(r) for r in cells)
+    own = [(i, j, c) for i, row in enumerate(cells) for j, c in enumerate(row) if c]
+    xs = []
+    for j in range(width):      # the column's middle: that of the narrowest cell that starts in it
+        col = [c for _, k, c in own if k == j]
+        c = min(col, key=lambda c: c[2] - c[0]) if col else None
+        xs.append((c[0] + c[2]) / 2 if c else None)
+    ys = []
+    for row in cells:           # the row's middle: that of its lowest cell
+        c = min((c for c in row if c), key=lambda c: c[3] - c[1], default=None)
+        ys.append((c[1] + c[3]) / 2 if c else None)
+    out = []
+    for i, row in enumerate(cells):
+        line: list[Optional[tuple[int, int]]] = []
+        for j in range(width):
+            if j < len(row) and row[j]:
+                line.append((i, j))
+            elif xs[j] is None or ys[i] is None:
+                line.append(None)
+            else:
+                line.append(next(((a, b) for a, b, c in own if a <= i and b <= j and c[0] < xs[j] < c[2]
+                                  and c[1] < ys[i] < c[3]), None))
+        out.append(line)
+    return out
+
+
+def _sub_header(at: list, texts: list[list[str]], top: int) -> bool:
+    """Is the row below ``top`` the second level of the header ("DDR4-3200" over "Min | Max")? It is when it divides
+    the merged cells of the row above and has no label of its own."""
+    if top + 2 >= len(at):      # a row of values must remain
+        return False
+    above, below, width = at[top], at[top + 1], len(at[top])
+    span = [j for j in range(width) if above[j] and above[j][0] == top and above.count(above[j]) > 1]
+    rest = [j for j in range(width) if j not in span]
+    if not span:
+        return False
+    parts: dict = {}
+    for j in span:
+        if below[j] != (top + 1, j):
+            return False
+        parts.setdefault(above[j], []).append(texts[top + 1][j])
+    if any(len({x for x in p if x}) < 2 for p in parts.values()):
+        return False
+    held = [j for j in rest if below[j] and below[j] == above[j]]       # one cell over both levels ("Parameter")
+    if 0 in rest and 0 not in held and texts[top + 1][0]:
+        return False            # a label: this is the first row of values
+    if held and not any(texts[top + 1][j] for j in rest if j not in held):
+        return True
+    return not any(_VALUE.fullmatch(x) for x in texts[top + 1] if x)
+
+
+def _turned(rect, matrix) -> Optional[tuple]:
+    """A rectangle on the turned page in the space of the page's words (or back)."""
+    if not rect or matrix is None:
+        return tuple(rect) if rect else None
+    a, b, c, d, e, f = matrix
+    xs = [a * x + c * y + e for x in (rect[0], rect[2]) for y in (rect[1], rect[3])]
+    ys = [b * x + d * y + f for x in (rect[0], rect[2]) for y in (rect[1], rect[3])]
+    return min(xs), min(ys), max(xs), max(ys)
+
+
+def _as_printed(value: Optional[str], rect, words) -> Optional[str]:
+    """A cell's text from the page's words. PyMuPDF sorts a cell's characters by their height, which takes symbols
+    apart ("tWTR_L" becomes "tWTR L _", so nobody finds it); the words keep them whole. They are used when they are the
+    same characters - a word that runs over the cell's border leaves the cell as extracted."""
+    if not value or not rect:
+        return value
+    text = " ".join(w[4] for w in words if _inside(((w[0] + w[2]) / 2, (w[1] + w[3]) / 2), rect))
+    return text if sorted("".join(text.split())) == sorted("".join(value.split())) else value
+
+
+def _continued(table: PdfTable, before: Optional[PdfTable]) -> Optional[PdfTable]:
+    """A table that goes on from the previous page without repeating its header: its first row holds values, and would
+    be read as the names of the columns. It gets the header it stands under - only when the columns are the same
+    ones and the first row can be no header."""
+    if before is None or table.title or not before.grid or not table.grid or len(table.header) != len(before.header):
+        return None
+    value = [bool(_VALUE.fullmatch(c)) for c in table.header]
+    if not any(value) or not table.header[0] or value[0] or any(_VALUE.fullmatch(c) for c in before.header):
+        return None
+    if any(len(col) != 1 for col, text in zip(table.grid.head, table.header) if text):
+        return None         # a header of two levels of its own
+    mine, theirs = _columns(table.grid), _columns(before.grid)
+    if not mine or len(mine) != len(theirs) or any(abs(a - b) > 3 for a, b in zip(mine, theirs)):
+        return None
+    grid = TableGrid([row_key(table.header), *table.grid.keys],
+                     [[c[0] if c else None for c in table.grid.head], *table.grid.rows],
+                     before.grid.head, before.grid.head_key, before.grid.head_page)
+    body = [table.header, *table.body]
+    return PdfTable(_markdown("", before.header, body), before.header, body, grid, table.bbox)
+
+
+_NEW_TABLE = re.compile(r"\b(?:table|tab\.|tablo)\s*[a-z]?\d", re.I)
+_GOES_ON = re.compile(r"\bcont(?:inued|['’.)]|\b)|\bdevam", re.I)
+
+
+def _ends_page(table: PdfTable, words, height: float) -> bool:
+    """Is the table the last thing on its page, but for a footer or its notes?"""
+    return table.bbox[3] > 0.65 * height and sum(1 for w in words if w[1] > table.bbox[3]) <= 40
+
+
+def _starts_page(table: PdfTable, words, height: float) -> bool:
+    """Is the table the first thing on its page, but for the running header - and not a table with a caption of its
+    own? ("Table 7 (cont'd)" is the caption of one that goes on.)"""
+    above = " ".join(w[4] for w in words if w[3] <= table.bbox[1] + 2)
+    return table.bbox[1] < 0.25 * height and len(above.split()) <= 25 and \
+        (not _NEW_TABLE.search(above) or bool(_GOES_ON.search(above)))
+
+
+def _columns(grid: TableGrid) -> list[float]:
+    """The left edges of a table's columns."""
+    return sorted({round(c[0]) for row in grid.rows for c in row if c})
+
+
+def _read_table(table, marks=(), page: int = 0, matrix=None, words=()) -> Optional[PdfTable]:
+    """A table as Markdown: a label merged over several rows stands in each of them, a header of two levels is joined
+    ("DDR4-3200 / Min", as the vision model writes it) and a title printed as the first row goes above the table.
+    ``matrix``: from the turned page, on which tables are measured, to the space of its words."""
     try:
-        rows = table.extract()
+        raw = table.extract()
     except Exception:
         return None
-    if marks:
-        try:
-            rows = [[_mark_cell(c, cb, marks) for c, cb in zip(row, table.rows[i].cells)]
-                    for i, row in enumerate(rows)]
-        except Exception:
-            pass                # cell boxes unavailable: the text stays as extracted
-    rows = [[_cell(c) for c in row] for row in rows if row and any(c not in (None, "") for c in row)]
-    if len(rows) < 2 or max(len(r) for r in rows) < 2:
+    try:
+        rects = [[_turned(c, matrix) for c in r.cells] for r in table.rows]
+        raw = [[_as_printed(c, cb, words) for c, cb in zip(row, rects[i])] for i, row in enumerate(raw)]
+        if marks:
+            raw = [[_mark_cell(c, cb, marks) for c, cb in zip(row, rects[i])] for i, row in enumerate(raw)]
+        at = _covering_cells(table)
+    except Exception:
+        rects, at = None, None      # cell boxes unavailable: the text stays as extracted, without places
+    if at is not None and (len(at) != len(raw) or any(len(a) != len(r) for a, r in zip(at, raw))):
+        rects, at = None, None
+    keep = [i for i, row in enumerate(raw) if any(c not in (None, "") for c in row)]
+    texts = [[_cell(c) for c in raw[i]] for i in keep]
+    if len(texts) < 2 or max(len(r) for r in texts) < 2:
         return None
-    width = max(len(r) for r in rows)
-    rows = [r + [""] * (width - len(r)) for r in rows]
-    header, body = rows[0], rows[1:]
-    lines = ["| " + " | ".join(header) + " |", "|" + "---|" * width]
-    lines += ["| " + " | ".join(r) + " |" for r in body]
-    return "\n".join(lines)
+    width = max(len(r) for r in texts)
+    if at is None:
+        texts = [r + [""] * (width - len(r)) for r in texts]
+        return PdfTable(_markdown("", texts[0], texts[1:]), texts[0], texts[1:], bbox=_turned(table.bbox, matrix))
+
+    place = {i: k for k, i in enumerate(keep)}      # rows without any text are left out
+    at = [[(place[c[0]], c[1]) if c and c[0] in place else None for c in at[i]] for i in keep]
+    rects = [rects[i] for i in keep]
+    title, top = "", 0
+    if len(texts) > 2 and at[0][0] and all(c == at[0][0] for c in at[0]) and texts[0][0]:
+        title, top = texts[0][0], 1
+    levels = [top]
+    while len(levels) < 3 and _sub_header(at, texts, levels[-1]):
+        levels.append(levels[-1] + 1)
+    header, head = [], []
+    for j in range(width):
+        cells = list(dict.fromkeys(at[k][j] for k in levels if at[k][j]))
+        cells = [c for c in cells if c[0] >= top]
+        header.append(" / ".join(dict.fromkeys(texts[a][b] for a, b in cells if texts[a][b])))
+        head.append([tuple(rects[a][b]) for a, b in cells if texts[a][b]])
+    body, boxes = [], []
+    for i in range(levels[-1] + 1, len(texts)):
+        row, box = [], []
+        for j, c in enumerate(at[i]):
+            text = texts[i][j]
+            if not text and c and c[0] < i and c[1] == j and c[0] > levels[-1] and len(texts[c[0]][j]) <= _FILL_CHARS:
+                text = texts[c[0]][j]       # merged over several rows: it belongs to this one, too
+            row.append(text)
+            box.append(tuple(rects[c[0]][c[1]]) if text and c else None)
+        body.append(row)
+        boxes.append(box)
+    grid = TableGrid([row_key(r) for r in body], boxes, head, row_key(header), page)
+    return PdfTable(_markdown(title, header, body), header, body, grid, _turned(table.bbox, matrix), title)
+
+
+def _markdown(title: str, header: list[str], body: list[list[str]]) -> str:
+    lines = [title] if title else []
+    lines += ["| " + " | ".join(header) + " |", "|" + "---|" * len(header)]
+    return "\n".join(lines + ["| " + " | ".join(r) + " |" for r in body])
+
+
+def _in_reading_order(blocks: list, turn) -> list:
+    """Text blocks from top to bottom as the page is shown (PyMuPDF sorts them as the page is stored)."""
+    if turn is None:
+        return blocks
+    shown = [(_turned(b[:4], turn), b) for b in blocks]
+    return [b for r, b in sorted(shown, key=lambda x: (round(x[0][3], 1), x[0][0]))]
+
+
+def _placed(grid: TableGrid, geom: PageGeom) -> bool:
+    """Do the cells lie where the page's words are? (Not so on a page whose tables and words are measured in
+    different directions.)"""
+    cells = [c for row in grid.rows for c in row if c]
+    return bool(cells) and sum(1 for c in cells if geom.cell_words(c)) >= 0.8 * len(cells)
 
 
 def _inside(point, rect) -> bool:
@@ -138,8 +332,6 @@ def _drawing_count(page) -> int:
 def load_pdf(path: Path, extract_tables: bool = True) -> LoadedDocument:
     import pymupdf
 
-    from techrag.geometry import PageGeom, superscript_lines
-
     getattr(pymupdf, "no_recommend_layout", lambda: None)()  # silence a stdout advert in newer versions
     doc = pymupdf.open(str(path))
     blocks: list[Block] = []
@@ -147,6 +339,7 @@ def load_pdf(path: Path, extract_tables: bool = True) -> LoadedDocument:
     empty_pages = 0
     page_stats: dict[int, PageStats] = {}
     geoms: dict[int, PageGeom] = {}
+    before: Optional[PdfTable] = None       # the table the previous page ends with
     for index, page in enumerate(doc):
         page_no = index + 1
         try:
@@ -158,7 +351,12 @@ def load_pdf(path: Path, extract_tables: bool = True) -> LoadedDocument:
             geoms[page_no] = PageGeom.from_page(page, page_no, sup_lines)
         except Exception as exc:  # geometry is for highlighting/grounding only; never fail the document
             warnings.append(f"p.{page_no}: word positions unavailable ({exc.__class__.__name__})")
+        # A turned page (/Rotate, common for wide tables): words and text blocks are measured on the page as stored,
+        # tables on the page as shown. Blocks and tables are compared where the words are, and ordered as shown.
+        turn = page.rotation_matrix if page.rotation else None
+        back = page.derotation_matrix if page.rotation else None
         tables = []
+        carried, before = before, None
         stats = page_stats[page_no] = PageStats(drawings=_drawing_count(page))
         try:
             stats.images = len(page.get_images())
@@ -169,15 +367,22 @@ def load_pdf(path: Path, extract_tables: bool = True) -> LoadedDocument:
         if extract_tables and stats.drawings >= 4:
             try:
                 found = page.find_tables()
-                for t in found.tables:
-                    md = _table_markdown(t, marks)
-                    if md:
-                        tables.append((tuple(t.bbox), md))
+                words = page.get_text("words")
+                read = [t for t in (_read_table(t, marks, page_no, back, words) for t in found.tables) if t]
+                if read and not page.rotation:
+                    read.sort(key=lambda t: t.bbox[1])
+                    height = page.rect.height
+                    if carried and _starts_page(read[0], words, height):
+                        read[0] = _continued(read[0], carried) or read[0]
+                    before = read[-1] if _ends_page(read[-1], words, height) else None
+                tables = [(t.bbox, t.markdown) for t in read]
+                if page_no in geoms:
+                    geoms[page_no].tables = [t.grid for t in read if t.grid and _placed(t.grid, geoms[page_no])]
             except Exception as exc:  # table detection is best-effort
                 warnings.append(f"p.{page_no}: table extraction failed ({exc.__class__.__name__})")
 
         items: list[tuple[float, Block]] = []
-        for b in page.get_text("blocks", sort=True):
+        for b in _in_reading_order(page.get_text("blocks", sort=True), turn):
             x0, y0, x1, y1, text, _no, btype = b[:7]
             if btype != 0 or not text.strip():
                 continue
@@ -185,11 +390,12 @@ def load_pdf(path: Path, extract_tables: bool = True) -> LoadedDocument:
                 continue
             if sup_lines:
                 text = _mark_text(text, (x0, y0, x1, y1), sup_lines)
-            items.append((y0, Block(page_no, text, bbox=(x0, y0, x1, y1))))
+            items.append((_turned((x0, y0, x1, y1), turn)[1], Block(page_no, text, bbox=(x0, y0, x1, y1))))
         # Insert each table before the first text block that starts below it (reading order).
         for bbox, md in tables:
-            pos = next((i for i, (y, _) in enumerate(items) if y > bbox[1]), len(items))
-            items.insert(pos, (bbox[1], Block(page_no, md, TABLE_KIND, bbox=tuple(bbox))))
+            top = _turned(bbox, turn)[1]
+            pos = next((i for i, (y, _) in enumerate(items) if y > top), len(items))
+            items.insert(pos, (top, Block(page_no, md, TABLE_KIND, bbox=tuple(bbox))))
 
         stats.pdf_tables = len(tables)
         if not items or sum(len(b.text) for _, b in items) < 20:

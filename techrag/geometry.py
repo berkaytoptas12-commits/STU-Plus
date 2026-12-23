@@ -13,6 +13,7 @@ Nothing here guesses a position: text that cannot be matched to text-layer words
 
 from __future__ import annotations
 
+import base64
 import json
 import re
 import zlib
@@ -206,6 +207,35 @@ def _split_marks(words: list[Word], lines: list[SupLine]) -> list[Word]:
     return out
 
 
+# ------------------------------------------------------------------------------ table cells
+
+def row_key(cells: Sequence[str]) -> int:
+    """Identifies a table row by its cells' text as it is indexed."""
+    return zlib.crc32("\x1f".join(re.sub(r"\s+", " ", c).strip() for c in cells).encode("utf-8"))
+
+
+@dataclass
+class TableGrid:
+    """The cells of a ruled table as the PDF draws them (word space). It ties a value to its row and its column by
+    the cell it is printed in, where the position of the words alone would leave it open: labels over several rows,
+    headers over several columns, cells of several lines."""
+    keys: list[int]                                     # row_key of every body row
+    rows: list[list[Optional[tuple]]]                   # its cells; a merged cell stands in every row it covers
+    head: list[list[tuple]]                             # per column: its header cells, the top level first
+    head_key: int = 0
+    head_page: int = 0                                  # where the header is printed (a table may go on overleaf)
+
+    def pack(self) -> dict:
+        r = [[[round(v, 1) for v in c] if c else 0 for c in row] for row in self.rows]
+        return {"k": self.keys, "r": r, "h": [[[round(v, 1) for v in c] for c in col] for col in self.head],
+                "hk": self.head_key, "hp": self.head_page}
+
+    @classmethod
+    def unpack(cls, d: dict) -> "TableGrid":
+        return cls(d["k"], [[tuple(c) if c else None for c in row] for row in d["r"]],
+                   [[tuple(c) for c in col] for col in d["h"]], d.get("hk", 0), d.get("hp", 0))
+
+
 @dataclass
 class TextMatch:
     status: str                 # exact | approximate | ambiguous | not_found | no_text_layer
@@ -225,9 +255,11 @@ class PageGeom:
     mediabox_h: float = 0.0
     rotation: int = 0
     words: list[Word] = field(default_factory=list)
+    tables: list[TableGrid] = field(default_factory=list)      # ruled tables of the page, cell by cell
     _tokens: Optional[tuple[list[str], list[int]]] = field(default=None, repr=False, compare=False)
     _streams: Optional[list] = field(default=None, repr=False, compare=False)
     _matches: dict = field(default_factory=dict, repr=False, compare=False)
+    _upright: Optional["PageGeom"] = field(default=None, repr=False, compare=False)
 
     # ------------------------------------------------------------ build/encode
     @classmethod
@@ -250,6 +282,9 @@ class PageGeom:
     def encode(self) -> tuple[str, bytes]:
         meta = {"w": round(self.width, 2), "h": round(self.height, 2), "m": [round(v, 4) for v in self.matrix],
                 "cb": [round(v, 2) for v in self.cropbox], "mbh": round(self.mediabox_h, 2), "rot": self.rotation}
+        if self.tables:     # packed: a page full of numbers has hundreds of cells
+            raw = json.dumps([t.pack() for t in self.tables], separators=(",", ":")).encode()
+            meta["tables"] = base64.b64encode(zlib.compress(raw, 6)).decode()
         rows = [[round(w.x0, 1), round(w.y0, 1), round(w.x1, 1), round(w.y1, 1), w.text] + ([1] if w.sup else [])
                 for w in self.words]
         return json.dumps(meta), zlib.compress(json.dumps(rows, ensure_ascii=False, separators=(",", ":")).encode(), 6)
@@ -258,9 +293,11 @@ class PageGeom:
     def decode(cls, page: int, label: str, meta_json: str, blob: Optional[bytes]) -> "PageGeom":
         meta = json.loads(meta_json or "{}")
         rows = json.loads(zlib.decompress(blob).decode()) if blob else []
+        tables = json.loads(zlib.decompress(base64.b64decode(meta["tables"]))) if meta.get("tables") else []
         return cls(page, label or "", meta.get("w", 0.0), meta.get("h", 0.0), tuple(meta.get("m", (1, 0, 0, 1, 0, 0))),
                    tuple(meta.get("cb", (0, 0, 0, 0))), meta.get("mbh", 0.0), meta.get("rot", 0),
-                   [Word(r[0], r[1], r[2], r[3], r[4], bool(r[5]) if len(r) > 5 else False) for r in rows])
+                   [Word(r[0], r[1], r[2], r[3], r[4], bool(r[5]) if len(r) > 5 else False) for r in rows],
+                   [TableGrid.unpack(t) for t in tables])
 
     # ------------------------------------------------------------ transforms
     @property
@@ -466,7 +503,42 @@ class PageGeom:
             return TextMatch("ambiguous", score=best[0], alternatives=len(rivals) + 1)
         return TextMatch("exact" if best[0] >= 0.999 else "approximate", best[3], best[0])
 
+    def upright(self) -> "PageGeom":
+        """The page with its words where they are shown: on a turned page lines run along the stored page's height."""
+        if not self.rotation:
+            return self
+        if self._upright is None:
+            a, b, c, d, e, f = self.matrix
+            words = []
+            for w in self.words:
+                xs = [a * x + c * y + e for x in (w.x0, w.x1) for y in (w.y0, w.y1)]
+                ys = [b * x + d * y + f for x in (w.x0, w.x1) for y in (w.y0, w.y1)]
+                words.append(Word(min(xs), min(ys), max(xs), max(ys), w.text, w.sup))
+            self._upright = PageGeom(self.page, self.label, self.width, self.height, words=words)
+        return self._upright
+
     # ------------------------------------------------------------ table relations
+    def cell_words(self, rect: Sequence[float]) -> tuple[int, ...]:
+        """The words printed inside a table cell (by their centre), in reading order."""
+        key = ("cell", *rect)
+        if key not in self._matches:
+            x0, y0, x1, y1 = rect
+            self._matches[key] = tuple(i for i, w in enumerate(self.words)
+                                       if x0 <= (w.x0 + w.x1) / 2 <= x1 and y0 <= (w.y0 + w.y1) / 2 <= y1)
+        return self._matches[key]
+
+    def cell_has(self, rect: Sequence[float], text: str) -> Optional[Box]:
+        """Where a cell shows this text: all of the cell when it holds nothing else, else the phrase inside it."""
+        want = norm_tokens(text)
+        ids = self.cell_words(rect)
+        if not want or not ids:
+            return None
+        if _same_tokens([t for i in ids if not self.words[i].sup for t in norm_tokens(self.words[i].text)], want) or \
+                _same_tokens([t for i in ids for t in norm_tokens(self.words[i].text)], want):
+            return self.box(ids)
+        inside = set(ids)
+        return next((b for b in self.find_phrase(text, label=True) if set(b.words) <= inside), None)
+
     def visual_row(self, box: Box, tol: float = 0.5) -> list[int]:
         """Words on the same visual line as box."""
         return [i for i, w in enumerate(self.words) if v_overlap(w.box(i), box) > tol]
@@ -495,6 +567,85 @@ class CellGrounding:
     # Why it is not grounded, for the location diagnostics: value_missing (not in the text layer) | row_missing
     # (not in the row of the label) | header_missing (no matching column header above it) | conflict | ambiguous
     why: str = ""
+
+
+def _same_tokens(a: list[str], b: list[str]) -> bool:
+    """The same text; a symbol set in pieces (t + subscript RFC) counts as the symbol, digits never run together."""
+    return a == b or ("".join(a) == "".join(b) and [t for t in a if t[-1].isdigit()] == [t for t in b if t[-1].isdigit()])
+
+
+def _other_row(geom: PageGeom, grid: TableGrid, i: int, name: str) -> bool:
+    """Whether a name is printed as the label of other rows of the table and not of row i. An empty cell belongs to
+    the label above it ("tRFC1 | 4 Gb", "| 8 Gb")."""
+    def is_name(rect) -> bool:
+        return bool(rect) and (b := geom.cell_has(rect, name)) is not None and set(b.words) == set(geom.cell_words(rect))
+
+    if any(c and geom.cell_has(c, name) for c in grid.rows[i]):
+        return False
+    columns = {j for row in grid.rows for j, c in enumerate(row) if is_name(c)}
+    for j in columns:
+        above = next((r[j] for r in reversed(grid.rows[:i + 1]) if j < len(r) and r[j] and geom.cell_words(r[j])), None)
+        if is_name(above):
+            return False
+    return bool(columns)
+
+
+def _ground_in_grid(geom: PageGeom, value: str, row_labels: Sequence[str], headers: Sequence[str],
+                    groups: Sequence[str], prev: Optional[PageGeom], label_left: bool,
+                    row_cells: Sequence[str] = (), names: Sequence[str] = ()) -> Optional[CellGrounding]:
+    """ground_cell by the table's own cells: the value's cell, a label in a cell of the same row and the header cell
+    of the same column. None when no ruled table has this value in the row of the label under a header that says
+    something: the words' positions decide then."""
+    good: dict[tuple, CellGrounding] = {}
+    shared: dict[tuple, int] = {}       # how many of row_cells the value's row has
+    conflicts: list[str] = []
+    for grid in geom.tables:
+        hg = geom if grid.head_page in (0, geom.page) else prev if prev is not None and prev.page == grid.head_page else None
+        for i, row in enumerate(grid.rows):
+            for j, rect in enumerate(row):
+                val = geom.cell_has(rect, value) if rect else None
+                if val is None:
+                    continue
+                others = [c for k, c in enumerate(row) if c and c != rect and (k < j or not label_left)]
+                lab = next((b for text in row_labels if text for c in others if (b := geom.cell_has(c, text))), None)
+                if lab is None or hg is None or j >= len(grid.head):
+                    continue
+                levels = grid.head[j]
+                head = next((b for c in reversed(levels) for h in headers if (b := hg.cell_has(c, h))), None)
+                if head is None:
+                    said = [t for c in levels for i in hg.cell_words(c) for t in norm_tokens(hg.words[i].text)]
+                    word = next((t for t in said if t in HEADER_WORDS), "")
+                    if word:
+                        conflicts.append(word)
+                    continue
+                boxes, wrong = [], ""
+                for g in groups:
+                    b = next((b for c in levels if (b := hg.cell_has(c, g))), None)
+                    if b is not None:
+                        if hg is geom and b.words != head.words:
+                            boxes.append(b)
+                    elif any(hg.cell_has(c, g) for col in grid.head for c in col):
+                        wrong = f"group '{g}'"
+                    elif not any(geom.cell_has(c, g) for c in row if c) and \
+                            any(geom.cell_has(c, g) for other in grid.rows for c in other if c):
+                        wrong = f"row of '{g}'"
+                if not wrong:       # one label fits ("8 Gb"), but the row is another parameter's
+                    wrong = next((f"row of '{n}'" for n in (*row_labels, *names) if n and _other_row(geom, grid, i, n)), "")
+                if wrong:
+                    conflicts.append(wrong)
+                    continue
+                good[val.words] = CellGrounding("grounded", val, lab, head, boxes, page=geom.page, header_page=hg.page)
+                n = sum(1 for x in row_cells if any(c and geom.cell_has(c, x) for c in row))
+                shared[val.words] = max(n, shared.get(val.words, 0))
+    best = [k for k in good if shared[k] == max(shared.values())]
+    if len(best) == 1:
+        return good[best[0]]
+    if good:
+        return CellGrounding("ambiguous", reason=f"'{value}' matches {len(good)} cells", page=geom.page, why="ambiguous")
+    if conflicts:
+        return CellGrounding("conflict", reason=f"'{value}' is in the row but under '{conflicts[0]}'", page=geom.page,
+                             why="conflict")
+    return None
 
 
 def _left_of(a: Box, b: Box, tol: float = 2.0) -> bool:
@@ -539,16 +690,36 @@ def _column_header(geom: PageGeom, c: Box, wanted: list[Box], head_toks: set[str
 
 def ground_cell(geom: PageGeom, value: str, row_labels: Sequence[str], headers: Sequence[str],
                 groups: Sequence[str] = (), prev: Optional[PageGeom] = None,
-                label_left: bool = True) -> CellGrounding:
+                label_left: bool = True, row_cells: Sequence[str] = (), names: Sequence[str] = ()) -> CellGrounding:
     """Find the one place on the page where `value` sits in the row of a row label and the column of a
     header (and, for multi-level headers, under the group label). Duplicated numbers elsewhere on the page do
     not count; two equally valid places make it ambiguous; a value found in its row but under a different
     column header is a conflict (e.g. min and max swapped).
 
     prev: the previous page, whose header row is used for a table continued from there.
+    row_cells: the other cells of the row, which tell rows of the same label apart ("tRFC1 | 8 Gb | 1X").
+    names: names of the row that are not looked for, but must not be those of other rows of the table.
     """
     if not geom.has_text:
         return CellGrounding("no_text_layer", page=geom.page, why="no_text_layer")
+    by_cell = _ground_in_grid(geom, value, row_labels, headers, groups, prev, label_left, row_cells, names) \
+        if geom.tables else None
+    if by_cell is not None:
+        return by_cell
+    if geom.rotation:       # rows and columns are those of the page as shown
+        res = _ground_by_position(geom.upright(), value, row_labels, headers, groups,
+                                  prev.upright() if prev is not None else None, label_left)
+        hg = prev if prev is not None and res.header_page == prev.page else geom
+        for name, g in (("value", geom), ("label", geom), ("header", hg)):
+            if getattr(res, name) is not None:
+                setattr(res, name, g.box(getattr(res, name).words))
+        res.groups = [geom.box(b.words) for b in res.groups]
+        return res
+    return _ground_by_position(geom, value, row_labels, headers, groups, prev, label_left)
+
+
+def _ground_by_position(geom: PageGeom, value: str, row_labels: Sequence[str], headers: Sequence[str],
+                        groups: Sequence[str], prev: Optional[PageGeom], label_left: bool) -> CellGrounding:
     cands = geom.find_phrase(value)
     if not cands:
         return CellGrounding("not_found", reason=f"'{value}' is not in the text layer", page=geom.page,
@@ -632,6 +803,18 @@ def find_unit(geom: PageGeom, unit: str, value: Box, header: Optional[Box]) -> t
     want = norm_tokens(unit)
     if not want:
         return "ok", None
+    cx, cy = value.cx, value.cy
+    for grid in geom.tables:        # a unit merged over several rows is printed beside only one of them
+        row = next((r for r in grid.rows if any(c and c[0] <= cx <= c[2] and c[1] <= cy <= c[3] for c in r)), None)
+        for c in row or ():
+            if c and not (c[0] <= cx <= c[2] and c[1] <= cy <= c[3]):
+                said = [w for i in geom.cell_words(c) for w in norm_tokens(geom.words[i].text)]
+                if said == want:
+                    return "ok", geom.box(geom.cell_words(c))
+    if geom.rotation:
+        up = geom.upright()
+        state, box = find_unit(up, unit, up.box(value.words), up.box(header.words) if header is not None else None)
+        return state, geom.box(box.words) if box is not None else None
     for b in geom.find_phrase(unit):
         if v_overlap(b, value) > 0.3 and b.x0 >= value.x0 - 2:
             return "ok", b

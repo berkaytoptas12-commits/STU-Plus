@@ -26,7 +26,7 @@ from collections.abc import Iterable
 from typing import Optional
 
 from techrag.domains import fold_tr
-from techrag.geometry import PageGeom, ground_cell, norm_tokens
+from techrag.geometry import PageGeom, TableGrid, ground_cell, norm_tokens, row_key
 from techrag.units import find_quantities, table_quantities
 from techrag.verify import CITATION, _bare_numbers, split_sentences
 
@@ -104,11 +104,60 @@ def _cells(row: str) -> list[str]:
     return [c.strip() for c in row.strip().strip("|").split("|")]
 
 
+# "350 ns", "8 Gb", "400 kbit/s", "12 cycles" - not "1000BASE-T"
+_VALUE_CELL = re.compile(r"[-+±<>≤≥~]?\s*\d+(?:[.,]\d+)*(?:\s*\w{0,3}|\s*[A-Za-zµμΩ]{1,5}/\w{1,3}|\s+[a-zµμΩ%°]+)")
+
+
+def _label_columns(cells: list[str]) -> list[int]:
+    """The leading cells that name a row (parameter, symbol, condition) rather than hold a value."""
+    out: list[int] = []
+    for j, c in enumerate(cells[:3]):
+        if out and re.match(r"(?:max|min)\s*\(|[-+±<>≤≥~]?\s*\d", c, re.I) and find_quantities(c):
+            break               # "max(10 ns, 4 nCK)", "7.5 ns or 4 nCK"
+        if c and re.search(r"[A-Za-z]", c) and not _VALUE_CELL.fullmatch(c):
+            out.append(j)
+        elif out:
+            break
+    return out
+
+
+def _names(claim: str, cell: str) -> bool:
+    """Does the claim write this cell's text, word for word? One or two letters ("H", "VL") only as they are written."""
+    cell = CITATION.sub("", cell).strip()
+    if len(cell) <= 2:
+        return bool(cell) and re.search(rf"(?<!\w){re.escape(cell)}(?!\w)", claim) is not None
+    want, said = norm_tokens(cell), norm_tokens(claim)
+    return bool(want) and any(said[i:i + len(want)] == want for i in range(len(said) - len(want) + 1))
+
+
+_COLUMN_WORDS = {"min": "min", "minimum": "min", "asgari": "min", "az": "min", "max": "max", "maksimum": "max",
+                 "maximum": "max", "azami": "max", "fazla": "max", "cok": "max", "typ": "typ", "typical": "typ", "tipik": "typ",
+                 "nom": "typ", "nominal": "typ"}
+
+
+def _said(text: str) -> set[str]:
+    return {_COLUMN_WORDS.get(t, t) for t in norm_tokens(fold_tr(CITATION.sub(" ", text)))}
+
+
+def _named_columns(columns: list[int], cells: list[str], u: dict, want: set[str]) -> list[int]:
+    """Of several cells of a row with the same value, those whose column the claim names ("DDR4-3200 için", "en az"):
+    a value printed under four speeds is evidence for the one that was asked. All of them when it names none."""
+    said, header = _said(u.get("claim") or ""), u.get("header") or []
+    out = []
+    for n in want:
+        same = [j for j in columns if n in _numbers(cells[j])]
+        fit = {j: len(said & _said(header[j]) - {n}) if j < len(header) else 0 for j in same}
+        best = max(fit.values(), default=0)
+        out += [j for j in same if fit[j] == best]
+    return sorted(set(out))
+
+
 def units_of(text: str) -> list[dict]:
     """Source text -> sentences (lines of a paragraph re-joined) and table rows (each row knows its table's
     header row)."""
     out: list[dict] = []
     header: Optional[list[str]] = None
+    rows: list[int] = []        # row_key of every row of the current table, shared by its rows
     para: list[str] = []
 
     def flush():
@@ -124,6 +173,7 @@ def units_of(text: str) -> list[dict]:
         if not s:
             flush()
             header = None
+            rows = []
             continue
         if s.startswith("|"):
             flush()
@@ -131,13 +181,16 @@ def units_of(text: str) -> list[dict]:
                 continue
             nxt = lines[i + 1].strip() if i + 1 < len(lines) else ""
             if _SEP.match(nxt):
-                header = _cells(s)
+                header, rows = _cells(s), []
                 # values printed in the header itself (speed bins: "DDR3-800 | DDR3-1066 | ...")
-                out.append({"kind": "header", "text": s, "cells": header})
+                out.append({"kind": "header", "text": s, "cells": header, "table": rows})
                 continue
-            out.append({"kind": "row", "text": s, "cells": _cells(s), "header": header or []})
+            cells = _cells(s)
+            rows.append(row_key(cells))
+            out.append({"kind": "row", "text": s, "cells": cells, "header": header or [], "table": rows})
             continue
         header = None
+        rows = []
         para.append(s)
     flush()
     return out
@@ -197,7 +250,7 @@ def quoted_units(quote: str, claim: str, source_text: str, limit: int = 3) -> li
     same_unit = [(q, x) for u in chosen for x in _quantities(u) for q in claim_q if x.base == q.base]
     if same_unit and not any(q.matches(x) for q, x in same_unit):
         return []
-    return [dict(u, numbers=sorted(set(_written(u, nums, claim_q).values()))) for u in chosen]
+    return [dict(u, numbers=sorted(set(_written(u, nums, claim_q).values())), claim=claim) for u in chosen]
 
 
 def _support(claim: str, source_text: str, limit: int = 3, ignore: Iterable[str] = ()) -> tuple[list[dict], str]:
@@ -205,6 +258,7 @@ def _support(claim: str, source_text: str, limit: int = 3, ignore: Iterable[str]
     nums, words = _numbers(claim), _content(claim)
     terms = _terms(claim, {t for e in ignore for t in norm_tokens(e)})
     claim_q = _claim_quantities(claim, nums)
+    bare = CITATION.sub(" ", claim)
     scored = []
     for u in units_of(source_text):
         if u["kind"] == "header" and not nums:
@@ -216,18 +270,26 @@ def _support(claim: str, source_text: str, limit: int = 3, ignore: Iterable[str]
         hit_w = len(words & _content(u["text"])) / max(1, len(words))
         if not nums and hit_w < 0.4 and not (len(shared) >= 2 or (shared and len(terms) == 1)):
             continue
-        scored.append((3 * len(hits) + len(shared) + hit_w, u, hits))
+        named = sum(_names(bare, u["cells"][j]) for j in _label_columns(u["cells"])) if u["kind"] == "row" else 0
+        scored.append((3 * len(hits) + len(shared) + hit_w + named, u, hits))
     scored.sort(key=lambda x: -x[0])
     if not scored:
         return [], ("no_support_numbers" if nums else "no_support_terms")
-    if not nums and len(scored) > 1 and scored[0][0] == scored[1][0] and scored[0][1]["text"] != scored[1][1]["text"]:
-        return [], "tie"
+    equal = list({u["text"]: (u, hits) for s, u, hits in scored if s == scored[0][0]}.values())
+    if len(equal) > 1:
+        # Nothing tells them apart. Rows the claim names (both hold the value of the symbol it asks about) are all
+        # evidence; rows it does not name are other parameters with the same number, and one would be a guess.
+        rows = [u for u, _ in equal if u["kind"] == "row"]
+        if not nums or (rows and (len(equal) > limit or scored[0][0] <= 3 * len(equal[0][1]))):
+            return [], "tie"
+        if len(rows) == len(equal) and all(set(h) == set(equal[0][1]) for _, h in equal):
+            return [dict(u, numbers=sorted(set(h.values())), claim=claim) for u, h in equal], ""
     chosen, covered = [], set()
     for _score, u, hits in scored:
         got = set(hits)
         if chosen and (not nums or got <= covered):
             continue
-        chosen.append(dict(u, numbers=sorted(set(hits.values()))))
+        chosen.append(dict(u, numbers=sorted(set(hits.values())), claim=claim))
         covered |= got
         if len(chosen) >= limit or (nums and covered >= nums) or not nums:
             break
@@ -349,15 +411,70 @@ class EvidenceLocator:
         g, m = best
         return "located", [self._region(g, doc, m.words, "text", u["text"], m.status)], {}
 
+    def _cell_region(self, geom: PageGeom, doc, rect, role: str, quote: str = "") -> Optional[dict]:
+        ids = geom.cell_words(rect)
+        return self._region(geom, doc, ids, role, quote or " ".join(geom.words[i].text for i in ids)) if ids else None
+
+    def _grid_header(self, grid: TableGrid, j: int, geom: PageGeom, doc) -> list[dict]:
+        """The header cells of a column, on the page they are printed on."""
+        g = geom if grid.head_page in (0, geom.page) else self.store.page_geom(doc.id, grid.head_page)
+        cells = grid.head[j] if g is not None and j < len(grid.head) else []
+        return [r for c in cells if (r := self._cell_region(g, doc, c, "header"))]
+
+    def _by_grid(self, u: dict, geoms: list[PageGeom], doc) -> Optional[tuple[str, list[dict], dict]]:
+        """A row of a table read from the PDF itself: its cells are known, nothing has to be searched for. None when
+        the row is not one of these (a transcription of the vision model, an index written before cells were kept)."""
+        cells = [CITATION.sub("", c).strip() for c in u["cells"]]
+        key, want = row_key(u["cells"]), set(u.get("numbers") or [])
+        if u["kind"] == "header":
+            at = [(g, t, -1) for g in geoms for t in g.tables if t.head_key == key]
+        else:
+            at = [(g, t, i) for g in geoms for t in g.tables for i, k in enumerate(t.keys) if k == key]
+        if len(at) > 1:     # the same line in several tables: the one that has the source's other rows as well
+            whole = [x for x in at if set(u.get("table") or ()) <= set(x[1].keys)]
+            head = [x for x in whole or at if u["kind"] == "header" or x[1].head_key == row_key(u["header"])]
+            at = head or whole or at
+        if not at:
+            return None
+        if len(at) > 1:
+            return "ambiguous", [], {"reason": "repeated", "alternatives": len(at), "page": at[0][0].page}
+        geom, grid, i = at[0]
+        if u["kind"] == "header":
+            regions = [r for j, c in enumerate(cells) if c and _numbers(c) & want for r in self._grid_header(grid, j, geom, doc)
+                       if _numbers(r["quote"]) & want]
+            return ("located", _dedupe(regions), {}) if regions else None
+        rects = grid.rows[i]
+        labels = _label_columns(cells)
+        places = [j for j, c in enumerate(cells) if c and j not in labels and j < len(rects) and rects[j]]
+        printed = {j: " ".join(geom.words[k].text for k in geom.cell_words(rects[j]) if not geom.words[k].sup) for j in places}
+        values = [j for j in places if _numbers(cells[j]) & want and _numbers(printed[j]) & want]
+        # a lone digit ("CL 5", "8 weeks") is no number to search for, but it is one in the column the claim names
+        claim = CITATION.sub(" ", u.get("claim") or "")
+        digits = [j for j in places if not _numbers(cells[j]) and _VALUE_CELL.fullmatch(cells[j])
+                  and norm_tokens(printed[j]) == norm_tokens(cells[j]) and _names(claim, cells[j])
+                  and j < len(u["header"]) and _said(claim) & _said(u["header"][j])]
+        regions = []
+        for j in sorted({*_named_columns(values, cells, u, want), *digits}):
+            if r := self._cell_region(geom, doc, rects[j], "value", cells[j]):
+                regions += [r, *self._grid_header(grid, j, geom, doc)]
+        if regions:
+            regions += [r for j in labels if j < len(rects) and rects[j]
+                        and (r := self._cell_region(geom, doc, rects[j], "label", cells[j]))]
+            return "located", _dedupe(regions), {}
+        # a claim without a value of its own cell: the row as a whole
+        ids = sorted({w for c in rects if c for w in geom.cell_words(c)})
+        return ("located", [self._region(geom, doc, ids, "row", " ".join(c for c in cells if c))], {}) if ids else None
+
     def _row(self, u: dict, geoms: list[PageGeom], doc) -> tuple[str, list[dict]]:
+        found = self._by_grid(u, geoms, doc)
+        if found is not None:
+            return found
         cells, header = u["cells"], u["header"]
-        labels = []
-        for c in cells[:3]:
-            if c and re.search(r"[A-Za-z]", c) and not re.fullmatch(r"[-+±]?\d+(?:[.,]\d+)*\s*\w{0,3}", c):
-                labels.append(CITATION.sub("", c).strip())
-            elif labels:
-                break
+        labels = [CITATION.sub("", cells[j]).strip() for j in _label_columns(cells)]
         want = set(u.get("numbers") or [])
+        row = [c for c in (CITATION.sub("", c).strip() for c in cells) if c]
+        held = [j for j, c in enumerate(cells) if j not in _label_columns(cells) and _numbers(c) & want]
+        named = _named_columns(held, cells, u, want)
         regions, state = [], "not_located"
         tried: Optional[tuple[int, str, str]] = None   # (rank, why, value): the attempt nearest to grounded
         amb_value = ""
@@ -365,7 +482,7 @@ class EvidenceLocator:
             cell = CITATION.sub("", cell).strip()
             if not cell or cell in labels or not re.search(r"\d", cell):
                 continue
-            if want and not (_numbers(cell) & want):
+            if want and j not in named:
                 continue
             head = [x.strip() for x in (header[j] if j < len(header) else "").split(" / ") if x.strip()]
             if not head or not labels:
@@ -373,16 +490,18 @@ class EvidenceLocator:
             value = cell
             nums = [q.number for q in find_quantities(cell)] or _bare_numbers(cell)
             for g in geoms:
-                res = ground_cell(g, value, labels, [head[-1]], head[:-1])
+                prev = self.store.page_geom(doc.id, g.page - 1) if g.page > 1 else None     # a header left overleaf
+                res = ground_cell(g, value, labels, [head[-1]], head[:-1], prev, row_cells=row)
                 if res.status == "not_found" and nums and nums[0] != value:
                     value = nums[0]
-                    res = ground_cell(g, value, labels, [head[-1]], head[:-1])
+                    res = ground_cell(g, value, labels, [head[-1]], head[:-1], prev, row_cells=row)
                 if res.status == "grounded":
                     regions.append(self._region(g, doc, res.value.words, "value", cell))
                     if res.label is not None:
                         regions.append(self._region(g, doc, res.label.words, "label", " ".join(labels)))
-                    if res.header is not None and res.header_page == g.page:
-                        regions.append(self._region(g, doc, res.header.words, "header", head[-1]))
+                    if res.header is not None:
+                        regions.append(self._region(g if res.header_page == g.page else prev, doc, res.header.words,
+                                                    "header", head[-1]))
                     state = "located"
                     break
                 if res.status == "ambiguous" and state != "located":
@@ -406,6 +525,9 @@ class EvidenceLocator:
 
     def _header(self, u: dict, geoms: list[PageGeom], doc) -> tuple[str, list[dict]]:
         """Header cells holding the claim's numbers ("DDR3-1600"), each where it is printed once on the page."""
+        found = self._by_grid(u, geoms, doc)
+        if found is not None:
+            return found
         want = set(u.get("numbers") or [])
         regions, state = [], "not_located"
         amb_value = ""

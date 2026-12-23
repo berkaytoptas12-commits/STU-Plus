@@ -33,7 +33,7 @@ from techrag.embeddings import Embedder
 from techrag.geometry import norm_tokens
 from techrag.ingest.chunker import Chunk, chunk_blocks
 from techrag.ingest.cleaning import clean_blocks
-from techrag.ingest.loaders import TABLE_KIND, Block, LoadedDocument, load_document
+from techrag.ingest.loaders import READER_VERSION, TABLE_KIND, Block, LoadedDocument, load_document
 from techrag.ingest.metadata import build_metadata, compute_supersedence, llm_metadata
 from techrag.ingest.quality import (FATAL_STAGES, DocQuality, IngestFailure, RetryNotBetter, add_document,
                                     empty_summary, failure_record, failure_stage, scrub)
@@ -134,7 +134,7 @@ def ingest_fingerprint(cfg: Config, vision_model: Optional[str]) -> str:
     from techrag.store import INDEX_FORMAT
 
     v = cfg.vision
-    parts = {"format": INDEX_FORMAT, "chunking": asdict(cfg.chunking),
+    parts = {"format": INDEX_FORMAT, "reader": READER_VERSION, "chunking": asdict(cfg.chunking),
              "vision": {"model": vision_model, "dpi": v.dpi, "min_page_score": v.min_page_score,
                         "max_pages": v.max_pages_per_doc, "prompt": PROMPT_VERSION} if vision_model else None}
     return hashlib.sha1(json.dumps(parts, sort_keys=True).encode()).hexdigest()[:16]

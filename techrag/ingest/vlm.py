@@ -288,7 +288,7 @@ def ground_table(table: ExtractedTable, geom: Optional[PageGeom], prev: Optional
                 counts["not_found"] += 1
                 reasons.append(f"'{cell}' has no row label or column header")
                 continue
-            res = ground_cell(geom, cell, labels, [levels[-1]], levels[:-1], prev)
+            res = ground_cell(geom, cell, labels, [levels[-1]], levels[:-1], prev, row_cells=[c for c in r if c])
             key = res.status if res.status in counts else "not_found"
             counts[key] += 1
             if res.status != "grounded":
@@ -366,7 +366,7 @@ def ground_parameter(p: dict, geom: Optional[PageGeom], prev: Optional[PageGeom]
     for k, v in fields:
         res = ground_cell(geom, v, names, FIELD_HEADERS[k], conds, prev)
         if res.status == "not_found" and conds:
-            res = ground_cell(geom, v, conds, FIELD_HEADERS[k], conds, prev, label_left=False)
+            res = ground_cell(geom, v, conds, FIELD_HEADERS[k], conds, prev, label_left=False, names=names)
         if res.status != "grounded":
             statuses.append(res.status)
             evidence["reasons"].append(f"{k}: {res.reason or res.status}")

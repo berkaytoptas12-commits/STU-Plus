@@ -1,6 +1,25 @@
 
 ## STU Plus — Windows masaüstü uygulaması
 
+### 0.1.10 — tablo değerleri kendi hücresinde işaretlenir
+- **Tablo hücreleri:** çizgili PDF tablolarında her hücrenin sayfadaki yeri artık indekse yazılır. Değer sayfada aranmaz,
+  doğrudan kendi hücresi işaretlenir. Standartlardakine benzeyen 824 yapay tablo değerinde: önceden 167'si, şimdi
+  824'ü tam hücresinde (önceden çoğunda bütün satır boyanıyordu). 66 karışık gerçek PDF'teki 1066 değerde: doğru yer
+  %64 → %77, yanlış yer %5,9 → %2,3.
+- **Önemli düzeltme, yanlış satır:** aynı koşul iki parametrede de varsa (ör. "8 Gb" hem tRFC1 hem tRFC2 satırında)
+  görsel modelin karıştırdığı bir değer "doğrulandı" sayılabiliyordu. Artık sayılmaz.
+- **Önemli düzeltme, yan sayfalar:** yan çevrilmiş sayfalarda bazı paragraflar indekse hiç girmiyor, tablonun metni ikinci
+  kez dağınık olarak giriyordu.
+- Alt çizgili adlar (tWTR_L, CK_t, RESET_n) tablolardan bozuk okunuyordu ("tWTR L _") ve adıyla bulunamıyordu.
+- Birkaç satıra yayılan adlar, iki katlı başlıklar ve sonraki sayfada başlıksız süren tablolar doğru okunur.
+- Aynı değer birkaç sütundaysa ifadenin söylediği sütun ("DDR4-3200 için en az") işaretlenir. Hangi satır olduğu belli
+  değilse artık ilki işaretlenmez; nedeni şeritte yazar.
+- **Yapmanız gereken:** Admin › Ortak kütüphane › **Yeniden tara** (kişisel belgeler için **Yeniden indeksle**). Bütün
+  belgeler bir kez yeniden okunur; görsel modelin cevapları önbellekten gelir. O zamana kadar eski indeks çalışmaya devam
+  eder. "Tamamen yeniden oluştur" gerekmez.
+- Doğrulanan: testler ve yukarıdaki ölçümler. Gerçek model sunucusu ve gerçek standart belgeleriyle denenmedi. Çizgisiz
+  tablolarda iyileşme beklenmez.
+
 ### 0.1.9 — soru aramaya hazırlanamazsa söylenir
 - Her soru önce İngilizceye çevrilip arama terimlerine ayrılır. Bu adım yanıt vermezse arama yalnızca yazılan Türkçe
   kelimelerle yapılıyor, cevapta **hiçbir şey yazmıyordu**; yanlış bir "bulunamadı" buradan gelebilirdi. Artık cevabın
