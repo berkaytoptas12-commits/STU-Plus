@@ -453,7 +453,24 @@ def cmd_doctor(cfg: Config, args) -> int:
         r = check_service(svc)
         check(f"{name} endpoint", r["ok"] and bool(svc.model),
               f"{svc.base_url} model={svc.model or '(not set)'}" + (f" -> {r['error']}" if r.get("error") else ""))
+        if name == "llm" and r["ok"] and svc.model:
+            _print(_judge_form_line(cfg))
     return 0 if ok else 1
+
+
+def _judge_form_line(cfg: Config) -> str:
+    """Whether the server holds the judge's reply to its form. Not a fault when it does not: the reply is checked
+    afterwards, as with every server."""
+    from techrag.llm import LLMClient
+
+    try:
+        state = LLMClient(cfg.llm).check_schema()
+    except Exception as exc:
+        return f"[-- ] judge reply form: could not be tested ({exc})"
+    if state == "enforced":
+        return "[OK ] judge reply form: enforced by the server (JSON schema)"
+    why = "refuses a JSON schema" if state == "refused" else "accepts a JSON schema but does not apply it"
+    return f"[-- ] judge reply form: the server {why}; replies are only checked afterwards"
 
 
 def cmd_serve(cfg: Config, args) -> int:

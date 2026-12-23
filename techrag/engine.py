@@ -42,7 +42,7 @@ from techrag.tools import TOOL_SCHEMAS, SourceRegistry, ToolExecutor, parameter_
 from techrag.verify import (CITATION, NOT_CHECKED, SUPPORTED, UNSUPPORTED, UNVERIFIED, Claim, ParsedAnswer,
                             JUDGE_FAILURE_CODES, Verification, apply_verdict, deterministic_check, is_not_found,
                             judge_failed,
-                            parse_answer, parse_citations, parse_verdicts, render, repair_citations)
+                            parse_answer, parse_citations, parse_verdicts, render, repair_citations, verdict_schema)
 
 log = logging.getLogger("techrag.engine")
 _UNSET = object()
@@ -837,15 +837,17 @@ class RAGEngine:
                      items: Optional[list[dict]] = None, reply_min: int = 0) -> dict:
         items = items or [self._judge_item(c, registry, JUDGE_SOURCE_CHARS) for c in batch]
         reply = self._judge_reply(len(batch), reply_min)
+        ids = [c.id for c in batch]
         res = self.llm.chat([{"role": "system", "content": JUDGE_SYSTEM},
                              {"role": "user", "content": judge_user_prompt(items)}],
-                            json_mode=True, temperature=0.0, thinking=False, max_tokens=reply)
+                            json_mode=True, schema=verdict_schema(ids), temperature=0.0, thinking=False,
+                            max_tokens=reply)
         if res.finish_reason == "length":
             details = (res.usage or {}).get("completion_tokens_details") or {}
             thinking = int(details.get("reasoning_tokens") or 0) or (round(len(res.reasoning) / 3.5)
                                                                       if res.reasoning else 0)
             raise JudgeCutOff(reply, min(thinking, reply))
-        return parse_verdicts(parse_json_object(res.content), [c.id for c in batch])
+        return parse_verdicts(parse_json_object(res.content), ids)
 
     def _judge(self, claims: list[Claim], registry: SourceRegistry, v: Verification) -> None:
         """Strict: only an explicit 'supported' for the claim's id approves it. Anything else (error, timeout,

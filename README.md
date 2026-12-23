@@ -70,6 +70,14 @@ hata verdi) · **uygulanmadı** (doğrulama veya denetçi Ayarlar'da kapalı). C
 bazıları çıkarıldı / bulunamadı / doğrulama tamamlanamadı / uygulanmadı / **netleştirme gerekiyor** (cevap,
 belirtilmemiş bir koşula bağlı; "kaynakta bulunamadı" sonucundan ayrıdır). "Denetçi çağrıldı" ile
 "denetçi başarıyla tamamlandı" ayrı alanlardır; arayüz yalnızca kontrol denendi diye "doğrulandı" demez.
+
+**Denetçinin cevap kalıbı:** denetçiden her karar bir JSON şemasıyla istenir; bunu destekleyen model sunucusu (vLLM
+"structured outputs") modeli yazarken bu kalıba uydurur: yalnızca sorulan ifadelerin numaraları, yalnızca üç geçerli
+karar, eksik ifade yok. Böylece doğru bir ifade, denetçi kararı yanlış biçimde yazdığı için cevaptan düşmez. Kalıp
+kararın **doğru** olmasını sağlamaz, yalnızca okunabilir olmasını. Sunucu şemayı reddederse, onunla hata verirse ya da
+kabul edip uygulamazsa eski yol sürer: cevap sonradan katı biçimde denetlenir, geçersiz karar tek tek yeniden sorulur.
+Sunucunuzun kalıbı uygulayıp uygulamadığını Ayarlar'da sohbet modelinin **Test et** düğmesi ve `STUPlus.exe doctor`
+yazar.
 Akış sırasında yazılan taslak yalnızca ilerleme olarak (katlanmış, "doğrulanmamış" etiketiyle) gösterilir.
 
 ### Yerel hesaplama bütçesi
@@ -155,7 +163,8 @@ herkes açıp (🔓) yeni anahtarı yazabilir, kaydedince alan yeniden kilitleni
 geldiği yazar: **kurum ayarlarından** ya da **bu bilgisayarda değiştirildi** (bu durumda **Kurum anahtarına dön**
 bağlantısı çıkar). Kullanıcının değiştirdiği anahtar yalnızca kendi bilgisayarında geçerlidir; alanı boşaltıp kaydetmek
 de kurum anahtarına döner. Model listesi sunucunun `/v1/models` ucundan **otomatik çekilir** ve açılır listede gösterilir;
-**Test et** düğmesi bağlantıyı ve modeli dener (embedding boyutu, rerank skoru, LLM cevabı).
+**Test et** düğmesi bağlantıyı ve modeli dener (embedding boyutu, rerank skoru, LLM cevabı; sohbet modellerinde ayrıca
+sunucunun denetçi kalıbını uygulayıp uygulamadığı).
 
 * **İki sohbet modeli: Kapsamlı ve Hızlı.** Ayarlar'da **Sohbet modeli — Kapsamlı** (önceki "sohbet modeli") ve
   **Sohbet modeli — Hızlı** ayrı ayrı seçilir. Hızlı model seçiliyse sohbet kutusunun solunda küçük bir
@@ -803,7 +812,7 @@ doğrulama, hücre eşleştirme, konum, geçiş) sınar, gerçek bir modelin do�
 | Tablolar/parametreler "doğrulanmadı" | Görsel model tanımlı mı, sayfada metin katmanı var mı (OCR)? Doküman uyarılarında hangi hücrenin neden eşleşmediği yazar (yanlış sütun, birim, satır koşulu). `inspect --table-pages` |
 | "Kaynak sayfası bulundu, kesin konum eşleştirilemedi" | Kaynak metni sayfada tek bir yere eşlenemedi (tekrarlanan metin, metin katmanı farklı). Sayfa yine de doğrudur; ifadenin doğruluğu "Doğrulama" durumundadır. |
 | "Eski indeks" uyarısı / vurgu yok | Admin › Ortak kütüphane → "Konum verisini oluştur" veya `STUPlus.exe migrate` |
-| "Doğrulama tamamlanamadı" | Denetçi (sohbet modeli) hata verdi veya geçerli karar döndürmedi; sunucuyu/`techrag.log`'u kontrol edin. Bu durumda ifadeler bilerek gösterilmez. |
+| "Doğrulama tamamlanamadı" | Denetçi (sohbet modeli) hata verdi veya geçerli karar döndürmedi; sunucuyu/`STUPlus.log`'u kontrol edin. Bu durumda ifadeler bilerek gösterilmez. |
 | Belge "kaynak yok" görünüyor | Dosya silinmiş/taşınmış ya da klasör yeniden adlandırılmış. Dosya geri gelirse yeniden taramada otomatik düzelir; gerçekten silindiyse sol paneldeki uyarıdan "İndeksten kaldır". |
 | Yeniden tarama "erişilemeyen" diyor | Ağ paylaşımı bağlı mı / klasör yetkisi var mı? Belgeler bu durumda silinmiş sayılmaz. |
 | Sürekli netleştirme sorusu | Soruya standart/sürümü ve koşulu (hız sınıfı, yoğunluk, sıcaklık) yazın ya da soldan belge seçin; "tüm değerleri listele" gibi bir istek koşul sorusunu atlar; tamamen kapatmak için `retrieval.clarify_ambiguous: false` |

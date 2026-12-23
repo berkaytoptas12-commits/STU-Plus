@@ -96,6 +96,10 @@ def strip_think(text: str) -> str:
     return re.sub(r"^.*?</think>", "", text, flags=re.DOTALL).strip()
 
 
+# A server that cannot hold a reply to a JSON schema says so in its own words (vLLM, SGLang and their grammar engines).
+_SCHEMA_ERROR = re.compile(r"response_format|schema|grammar|guided|structured", re.I)
+
+
 class LLMClient:
     def __init__(self, cfg: LLMConfig, transport: Optional[httpx.BaseTransport] = None,
                  service: Optional[ServiceConfig] = None):
@@ -108,13 +112,15 @@ class LLMClient:
         # says so explicitly as well - otherwise the server's default applies, which may be "think"
         self._send_off_kwargs = self._send_effort
         self._json_mode_ok = True
+        self._schema_ok = True     # the server takes a JSON schema for the reply (response_format json_schema)
+        self._schema_errors = 0    # requests that failed with a schema (HTTP 5xx) and went through without it
         self._usage_ok = True   # ask for token counts at the end of the stream (dropped if the server refuses)
         self.tools_supported: Optional[bool] = None if cfg.tools == "auto" else cfg.tools == "on"
         self._context: Optional[int] = None
         self._context_probed = False
 
     # ------------------------------------------------------------------ payload
-    def _payload(self, messages, tools, thinking, json_mode, max_tokens, temperature) -> dict:
+    def _payload(self, messages, tools, thinking, json_mode, max_tokens, temperature, schema=None) -> dict:
         p: dict = {
             "model": self.model,
             "messages": list(messages),
@@ -131,7 +137,10 @@ class LLMClient:
             p["reasoning_effort"] = self.cfg.reasoning_effort
         elif self._send_off_kwargs and not thinking:
             p["chat_template_kwargs"] = {"enable_thinking": False}
-        if json_mode and self._json_mode_ok:
+        if schema is not None and self._schema_ok:
+            p["response_format"] = {"type": "json_schema",
+                                    "json_schema": {"name": "reply", "strict": True, "schema": schema}}
+        elif json_mode and self._json_mode_ok:
             p["response_format"] = {"type": "json_object"}
         if self._usage_ok:
             p["stream_options"] = {"include_usage": True}
@@ -140,16 +149,26 @@ class LLMClient:
     # ------------------------------------------------------------------- stream
     def stream(self, messages: Sequence[Message], *, tools: Optional[list] = None, thinking: bool = False,
                json_mode: bool = False, max_tokens: Optional[int] = None,
-               temperature: Optional[float] = None) -> Iterator[tuple[str, object]]:
-        """Yields ("content", str), ("reasoning", str) and finally ("result", ChatResult)."""
+               temperature: Optional[float] = None, schema: Optional[dict] = None) -> Iterator[tuple[str, object]]:
+        """Yields ("content", str), ("reasoning", str) and finally ("result", ChatResult).
+
+        schema: a JSON schema the server holds the reply to while it is generated (vLLM structured outputs). A server
+        that refuses it gets json_mode's plain "some JSON" (when set) from then on; the caller still checks the
+        reply, since a server may also accept a schema and ignore it."""
         if not self.model:
             raise LLMError("no chat model configured (Settings > Chat model)")
         svc = self.api.svc
         retries, waited = max(0, int(getattr(svc, "max_retries", 3))), 0
-        for _attempt in range(4 + retries):
-            payload = self._payload(messages, tools, thinking, json_mode, max_tokens, temperature)
+        dropped: Optional[int] = None    # the HTTP status this call failed with while it carried the schema
+        for _attempt in range(6 + retries):   # every option a server can refuse once, and the last try
+            payload = self._payload(messages, tools, thinking, json_mode, max_tokens, temperature, schema)
+            # What THIS request asked for: requests run side by side, and another one may have switched an option off
+            # in the meantime - this one was refused for the same reason and must be sent again too.
+            fmt = payload.get("response_format", {}).get("type")
             try:
                 yield from self._stream_once(payload)
+                if dropped is not None:
+                    self._schema_failed(dropped)
                 return
             except APIError as exc:
                 if exc.status in RETRY_STATUS and waited < retries:
@@ -166,16 +185,47 @@ class LLMClient:
                     log.warning("the model server refused reasoning_effort (HTTP %s)", exc.status)
                     self._send_effort = False
                     continue
-                if exc.status in (400, 422) and "response_format" in body and json_mode and self._json_mode_ok:
+                if exc.status in (400, 422) and fmt == "json_schema" and _SCHEMA_ERROR.search(body):
+                    if self._schema_ok:
+                        log.warning("the model server refused a JSON schema for the reply (HTTP %s): the reply's form "
+                                    "is checked afterwards only", exc.status)
+                    self._schema_ok = False
+                    continue
+                if fmt == "json_schema" and exc.status >= 500 and exc.status not in RETRY_STATUS:
+                    schema, dropped = None, exc.status    # maybe the schema, maybe the server: once more without it
+                    continue
+                if exc.status in (400, 422) and "response_format" in body and fmt == "json_object":
                     self._json_mode_ok = False
                     continue
-                if exc.status in (400, 422) and "stream_options" in body and self._usage_ok:
+                if exc.status in (400, 422) and "stream_options" in body and "stream_options" in payload:
                     self._usage_ok = False
                     continue
                 if tools and exc.status in (400, 422) and "tool" in body:
                     self.tools_supported = False
                     raise ToolsUnsupported(str(exc)) from exc
                 raise LLMError(str(exc), getattr(exc, "code", "")) from exc
+
+    def _schema_failed(self, status: int) -> None:
+        """A request failed with the schema and went through without it. Once may be chance; twice is the schema."""
+        self._schema_errors += 1
+        if self._schema_errors >= 2 and self._schema_ok:
+            log.warning("the model server fails on a JSON schema for the reply (HTTP %s): not sent any more", status)
+            self._schema_ok = False
+
+    def check_schema(self) -> str:
+        """Whether the server really holds a reply to a schema: it is asked for one word while the schema allows only
+        another form. "enforced"; "ignored" (accepted, but the reply is free); "refused"."""
+        schema = {"type": "object", "properties": {"color": {"type": "string", "enum": ["red", "blue"]}},
+                  "required": ["color"], "additionalProperties": False}
+        res = self.chat([{"role": "user", "content": "Reply with the single word hello and nothing else."}],
+                        schema=schema, max_tokens=60, temperature=0.0, thinking=False)
+        if not self._schema_ok or self._schema_errors:
+            return "refused"
+        try:
+            obj = json.loads(res.content)
+        except ValueError:
+            return "ignored"
+        return "enforced" if isinstance(obj, dict) and obj.get("color") in ("red", "blue") else "ignored"
 
     def _stream_once(self, payload: dict) -> Iterator[tuple[str, object]]:
         """One request. When the question it belongs to is stopped (askctx), the response is closed at once - the
@@ -205,6 +255,9 @@ class LLMClient:
                         if data == "[DONE]":
                             break
                         obj = json.loads(data)
+                        if obj.get("error") and first is None and "json_schema" in payload.get("response_format", {}):
+                            # the reply's status was already sent: a schema the engine cannot use is reported here
+                            raise APIError(f"LLM stream error: {str(obj['error'])[:400]}", 500, str(obj["error"]))
                         if obj.get("usage"):
                             result.usage = obj["usage"]
                         for choice in obj.get("choices") or []:

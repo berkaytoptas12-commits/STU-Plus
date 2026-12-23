@@ -505,6 +505,22 @@ def repair_citations(parsed: ParsedAnswer, registry) -> list[Claim]:
 
 # ----------------------------------------------------------------------------------- judge
 
+def verdict_schema(ids: Sequence[int]) -> dict:
+    """The judge's reply as a JSON schema: as many verdicts as claims, only these claim ids, only the known verdicts.
+    The model server holds the judge to it while it writes, so a misspelt verdict, another field name or a missing
+    claim cannot cost a correct statement its place in the answer. Only plain schema features, which every grammar
+    engine of vLLM/SGLang knows. An id could still come twice: parse_verdicts refuses that, and the claims are asked
+    again one by one, where it is impossible."""
+    item = {"type": "object",
+            "properties": {"id": {"type": "integer", "enum": list(ids)},
+                           "verdict": {"type": "string", "enum": list(VERDICTS)},
+                           "reason": {"type": "string"}},
+            "required": ["id", "verdict", "reason"], "additionalProperties": False}
+    return {"type": "object",
+            "properties": {"verdicts": {"type": "array", "items": item, "minItems": len(ids), "maxItems": len(ids)}},
+            "required": ["verdicts"], "additionalProperties": False}
+
+
 def parse_verdicts(obj, ids: Sequence[int]) -> dict[int, tuple[str, str]]:
     """{claim id: (verdict, reason)}. verdict is one of VERDICTS, or 'missing' / 'invalid' when the judge's
     output does not give exactly one recognised verdict for that id."""

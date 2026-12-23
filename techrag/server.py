@@ -532,6 +532,11 @@ def create_app(cfg: Config, engine: Optional[RAGEngine] = None, warmup: bool = T
                 result["ok"] = s[0] > s[1]
                 result["detail"] = f"scores {s[0]:.3f} vs {s[1]:.3f}"
             result["latency_ms"] = int((time.time() - t) * 1000)
+            if p.service in ("llm", "llm_fast"):    # the model that also judges: is its reply held to the form?
+                try:
+                    result["reply_form"] = client.check_schema()
+                except Exception as exc:            # only information: the model itself works
+                    log.info("the reply form could not be tested: %s", exc)
         except Exception as exc:
             result.update(ok=False, error=f"{exc.__class__.__name__}: {exc}", code=getattr(exc, "code", "") or "error")
         return result

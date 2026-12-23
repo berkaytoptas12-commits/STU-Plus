@@ -233,6 +233,9 @@ const I18N = {
     orgIncludeKey: "Ortak API anahtarını da kurum ayarlarına yaz",
     orgIncludeKeyHint: "Anahtar dosyaya düz metin olarak yazılır: klasörü okuyabilen herkes görebilir. Klasörün okuma iznini yalnızca uygulamayı kullanacak kişilere açın.",
     orgKeyIncluded: "Ortak API anahtarı da yazıldı; kullanıcılar ayrıca girmeden kullanır.", orgKeyMissing: "Kaydedilecek bir API anahtarı yok; anahtar yazılmadı.",
+    replyForm_enforced: "Denetçi kalıbı: sunucu uyguluyor (karar yalnızca beklenen biçimde yazılabilir).",
+    replyForm_ignored: "Denetçi kalıbı: sunucu kabul ediyor ama uygulamıyor; karar eskisi gibi sonradan denetlenir.",
+    replyForm_refused: "Denetçi kalıbı: sunucu desteklemiyor; karar eskisi gibi sonradan denetlenir.",
     orgKeyRemoved: "Ortak API anahtarı kurum ayarlarından kaldırıldı: kullanıcılar kendi anahtarlarını girer.",
     adminLocked: "Admin yetkiniz yok. Yetki için yöneticinize başvurun.",
     orgAdmins: "Admin yetkisi olan kullanıcı adları (her satıra bir ad)",
@@ -591,6 +594,9 @@ const I18N = {
     orgIncludeKey: "Also write the shared API key into the organization settings",
     orgIncludeKeyHint: "The key is written to the file in plain text: anyone who can read the folder can see it. Give read access to the folder only to the people who use the app.",
     orgKeyIncluded: "The shared API key was written too; users use it without entering it.", orgKeyMissing: "There is no API key to save; no key was written.",
+    replyForm_enforced: "Judge reply form: enforced by the server (a verdict can only be written in the expected form).",
+    replyForm_ignored: "Judge reply form: the server accepts it but does not apply it; verdicts are checked afterwards as before.",
+    replyForm_refused: "Judge reply form: not supported by the server; verdicts are checked afterwards as before.",
     orgKeyRemoved: "The shared API key was taken out of the organization settings: users enter their own key.",
     adminLocked: "You have no Admin rights. Ask your administrator for access.",
     orgAdmins: "User names with Admin rights (one per line)",
@@ -2421,7 +2427,16 @@ function svcCard(svc) {
     res.className = "result";
     res.textContent = "…";
     const r = await postJSON("/api/settings/test", probe({ model: sel.value }));
-    if (r.ok) { res.className = "result ok"; res.textContent = `✓ ${r.detail || ""}${r.latency_ms ? ` (${r.latency_ms} ms)` : ""}`; }
+    if (r.ok) {
+      res.className = "result ok";
+      res.textContent = `✓ ${r.detail || ""}${r.latency_ms ? ` (${r.latency_ms} ms)` : ""}`;
+      if (r.reply_form) {   // whether the server holds the judge's reply to its form
+        const form = document.createElement("div");
+        form.className = "small muted";
+        form.textContent = t("replyForm_" + r.reply_form);
+        res.append(form);
+      }
+    }
     else showError(res, r, r.error || r.detail);
   });
   if ((s.base_url || (fast && s.model)) && !(same && same.checked)) load();

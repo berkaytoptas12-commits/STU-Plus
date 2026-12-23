@@ -1,6 +1,20 @@
 
 ## STU Plus — Windows masaüstü uygulaması
 
+### 0.1.4 — denetçinin cevabı kalıba bağlı
+- **Denetçi kalıbı:** bağımsız denetçiden kararlar artık bir JSON şemasıyla istenir. Destekleyen model sunucusunda
+  (vLLM) denetçi yalnızca sorulan ifadeler için ve yalnızca geçerli bir karar yazabilir. Kararı yanlış biçimde yazdığı
+  için doğru bir ifadenin "doğrulanamadı" sayılıp cevaptan çıkması ve yeniden sorulması böylece önlenir.
+- **Desteklemeyen sunucu:** şemayı reddeden, onunla hata veren ya da kabul edip uygulamayan sunucuda cevaplar eskisi
+  gibi çalışır; kararlar her durumda sonradan da katı biçimde denetlenir.
+- **Test et / doctor:** Ayarlar'da sohbet modelinin **Test et** düğmesi ve `STUPlus.exe doctor` sunucunun kalıbı
+  gerçekten uygulayıp uygulamadığını yazar.
+- **Düzeltme:** aynı anda giden istekler sunucunun desteklemediği bir seçenek yüzünden birlikte reddedilince yalnızca
+  ilki yeniden gönderiliyor, diğerleri hata veriyordu; artık hepsi yeniden gönderilir.
+- Doğrulanan: testler (sahte model sunucusu); şemanın vLLM'in kullandığı iki motorda (xgrammar, llguidance) doğru
+  cevabı kabul edip bozuk cevapları reddettiği; Test et ve doctor üç tür sunucuyla. Gerçek bir vLLM sunucusu ve gerçek
+  modelle denenmedi: kararların doğruluğuna etkisi değerlendirmeyle ölçülmelidir.
+
 ### 0.1.3 — ortak anahtar yalnızca istenince yazılır, günlük silinmez
 - **Kurum ayarları:** "Ortak API anahtarını da kurum ayarlarına yaz" kutusu yeni kurulumda artık **kapalı** gelir
   (anahtar dosyaya düz metin yazılır). Kurum dosyasında zaten anahtar varsa kutu işaretli gelir; yeniden kaydetmek
