@@ -115,6 +115,7 @@ const I18N = {
     rc_number_not_found: "'{value}' sayısı atıf yapılan kaynaklarda bulunamadı.",
     rc_user_value_as_documented: "Soruda kullanıcının verdiği bir değer, belgede yazıyormuş gibi sunulmuş; kullanıcı girdisi / varsayım olduğu belirtilmeli.",
     rc_judge_unsupported: "Bağımsız denetleyici: atıf yapılan kaynaklar bu ifadeyi desteklemiyor.",
+    rc_value_other_column: "'{value}' değeri kaynakta bu sütunda ({column}) değil, {found} sütununda yazıyor.",
     rc_read_from_figure: "Metinde yazmıyor; sayfadaki şekilden okundu.",
     rc_judge_partial: "Bağımsız denetleyici: kaynaklar ifadeyi yalnızca kısmen destekliyor.",
     rc_judge_no_verdict: "Denetleyici bu ifade için geçerli bir karar döndürmedi (teknik sorun; ifade yanlış bulunmadı, doğrulanamadı).",
@@ -525,6 +526,7 @@ const I18N = {
     rc_number_not_found: "Number '{value}' was not found in the cited sources.",
     rc_user_value_as_documented: "A value given by the user in the question is presented as documented; say it is the user's input / an assumption.",
     rc_judge_unsupported: "Independent checker: the cited sources do not support this statement.",
+    rc_value_other_column: "The source gives '{value}' as {found}, not as {column}.",
     rc_read_from_figure: "Not stated by the text; read from the figure on the page.",
     rc_judge_partial: "Independent checker: the sources support the statement only partly.",
     rc_judge_no_verdict: "The checker returned no valid verdict for this statement (technical problem; the statement was not found wrong, it could not be verified).",
@@ -1679,7 +1681,7 @@ function claimReasons(c) {
     if (k.code === "value_not_found" && (k.elsewhere || []).length) key = "rc_value_elsewhere";
     if (k.code === "judge_cut_off" && k.thinking) key = "rc_judge_cut_off_thinking";
     const vals = { value: k.value ?? "", sources: citeRefs(k.sources), source: k.source ?? "", elsewhere: citeRefs(k.elsewhere),
-      values: (k.values || []).join(", "), tokens: k.tokens ?? "", thinking: k.thinking ?? "" };
+      values: (k.values || []).join(", "), column: k.column ?? "", found: (k.found || []).join("/"), tokens: k.tokens ?? "", thinking: k.thinking ?? "" };
     let s = t(key);
     if (s === key) return k.detail || k.code;
     s = s.replace(/\{(\w+)\}/g, (_, n) => vals[n] ?? "");

@@ -24,8 +24,9 @@ import re
 from dataclasses import asdict, dataclass, field
 from typing import Callable, Optional, Sequence
 
+from techrag.plain import checkable
 from techrag.prompts import HEADINGS, NOT_FOUND
-from techrag.units import _quantity, find_quantities, short_bit, table_quantities
+from techrag.units import _quantity, find_quantities, is_unit_token, parse_number, short_bit, table_quantities, unit_info
 
 SUPPORTED, UNSUPPORTED, UNVERIFIED, NOT_CHECKED = "supported", "unsupported", "unverified", "not_checked"
 FIGURE = "figure"       # read from a figure on the cited page: not printed as text, so not verified like the rest
@@ -162,6 +163,21 @@ class Claim:
     evidence: list[dict] = field(default_factory=list)  # locations, filled by the engine
     outcome: str = ""               # kept | flagged | removed
     citation_fix: dict = field(default_factory=dict)  # {added: n, values: [...]} when a citation was repaired
+    header: list[str] = field(default_factory=list)   # a table row: the headings of its columns
+
+    @property
+    def key(self) -> tuple:
+        """The same statement, cited alike: a table row says something else under other headings."""
+        return self.text, tuple(self.citations), tuple(self.header)
+
+    def as_read(self) -> str:
+        """The statement as it is meant. A table row says nothing without its headings: "Parametre: tRFC | Max (us): 295"."""
+        if not any(self.header):
+            return self.text
+        cells = _cells(self.text)
+        parts = [f"{self.header[i]}: {c}" if i < len(self.header) and self.header[i] else c
+                 for i, c in enumerate(cells) if c.strip("-:* ")]
+        return f"(table row, heading: cell) {' | '.join(parts)}"
 
     @property
     def uses_user_input(self) -> bool:
@@ -208,6 +224,10 @@ def _heading_name(line: str, names: Sequence[str]) -> bool:
 _SEP = re.compile(r"^\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?$")
 
 
+def _cells(row: str) -> list[str]:
+    return [c.strip() for c in row.strip().strip("|").split("|")]
+
+
 def parse_answer(answer: str) -> ParsedAnswer:
     doc_heads = [h[0] for h in HEADINGS.values()] + ["documented", "kaynaklarda"]
     inf_heads = [h[1] for h in HEADINGS.values()] + ["engineering inference", "mühendislik yorumu"]
@@ -216,14 +236,17 @@ def parse_answer(answer: str) -> ParsedAnswer:
     lines: list[Line] = []
     section = "lead"
     in_fence = False
+    header: list[str] = []      # of the table being read
 
-    def add_claim(text: str, i: int) -> int:
+    def add_claim(text: str, i: int, head: Sequence[str] = ()) -> int:
         kind = "inference" if section == "inference" else "fact"
-        claims.append(Claim(len(claims) + 1, text, i, section, parse_citations(text), kind))
+        claims.append(Claim(len(claims) + 1, text, i, section, parse_citations(text), kind, header=list(head)))
         return claims[-1].id
 
     for i, line in enumerate(raw_lines):
         s = line.strip()
+        if not s.startswith("|"):
+            header = []
         if s.startswith("```"):
             in_fence = not in_fence
             lines.append(Line("fence", line))
@@ -259,13 +282,14 @@ def parse_answer(answer: str) -> ParsedAnswer:
                 # Column labels need no evidence; a header that states values ("| tRFC 16Gb | 410 ns |") does.
                 cid = add_claim(s, i) if (find_quantities(s.replace("|", " ")) or CITATION.search(s)) else None
                 lines.append(Line("table_head", line, segments=[Segment(line, cid)] if cid else []))
+                header = [CITATION.sub("", c).strip().strip("*").strip() for c in _cells(s)]
                 continue
-            cells = [c.strip() for c in s.strip().strip("|").split("|")]
+            cells = _cells(s)
             filled = [c for c in cells if c.strip("-:* ")]
             # Every data row is a statement ("| ODT | Disabled |" included); only an empty row or a single
             # group label without values ("| **Timing** | | |") is structure.
             label = len(filled) <= 1 and not (CITATION.search(s) or find_quantities(s) or _bare_numbers(s))
-            cid = None if label else add_claim(s, i)
+            cid = None if label else add_claim(s, i, header)
             lines.append(Line("table_row", line, segments=[Segment(line, cid)]))
             continue
         m = _LIST_MARKER.match(line)
@@ -301,16 +325,16 @@ def _value_present(num: str, hay: str) -> bool:
 
 
 def _evidence(src) -> str:
-    return f"{src.header()}\n{src.evidence()}"
+    return checkable(f"{src.header()}\n{src.evidence()}")
 
 
 def _value_evidence(src) -> str:
     """What a value may be found in: the evidence text plus the document's identity (title, standard, revision) -
     not the page or section number of the source header, which are no evidence for a value."""
     if src.kind in ("calc", "user"):
-        return src.evidence()
+        return checkable(src.evidence())
     ident = " ".join([src.doc_title or "", " ".join(src.entities or []), src.revision or ""])
-    return f"{ident}\n{src.evidence()}"
+    return checkable(f"{ident}\n{src.evidence()}")
 
 
 def _user_marked(text: str, value: str) -> bool:
@@ -337,6 +361,109 @@ def _source_quantities(src, text: str) -> list:
                     q = _quantity(num, str(p["unit"]).strip())
                     if q:
                         out.append(q)
+    return out
+
+
+_QUALIFIER_WORDS = {
+    "min": re.compile(r"\b(?:min(?:imum)?|en az|asgari|en düşük|en küçük|alt sınır)\b", re.I),
+    "typ": re.compile(r"\b(?:typ(?:ical)?|nom(?:inal)?|tipik)\b", re.I),
+    "max": re.compile(r"\b(?:max(?:imum)?|maks(?:imum)?|en fazla|en çok|azami|en yüksek|en büyük|üst sınır)\b", re.I)}
+_NUMBER_CELL = re.compile(r"[<>≤≥~]?\s*([-+±]?\d+(?:[.,]\d+)*)(?:\s*(\S{1,8}))?")
+
+
+def _qualifier(heading: str) -> str:
+    """min | typ | max when the heading says exactly one of them."""
+    found = [q for q, pat in _QUALIFIER_WORDS.items() if pat.search(heading)]
+    return found[0] if len(found) == 1 else ""
+
+
+def _heading_unit(heading: str) -> str:
+    """The unit a heading gives its column: "Max (us)", "Süre [ns]", "Min ns". A single letter counts only in brackets."""
+    for m in re.finditer(r"[(\[]\s*([^()\[\]]{1,10}?)\s*[)\]]", heading):
+        if unit_info(m.group(1)):
+            return m.group(1)
+    words = re.split(r"[\s,/]+", heading.strip())
+    last = words[-1] if len(words) > 1 else ""
+    return last if len(last) > 1 and is_unit_token(last) and unit_info(last) else ""
+
+
+def _row_values(c: Claim) -> list[tuple[str, str, str]]:
+    """(number, unit, qualifier) of each number cell of a table row, the unit from its own cell, its heading or the row's
+    unit column."""
+    cells = [checkable(CITATION.sub(" ", x)).strip() for x in _cells(c.text)]
+    row_unit = next((x for i, x in enumerate(cells) if i < len(c.header) and re.search(r"\b(?:units?|birim\w*)\b", c.header[i], re.I)
+                     and unit_info(x)), "") or next((x for x in reversed(cells) if x and not re.search(r"\d", x) and unit_info(x)
+                                                     and (len(x) > 1 or x in "VAΩW%")), "")
+    out = []
+    for i, x in enumerate(cells):
+        m = _NUMBER_CELL.fullmatch(x)
+        if not m or m.group(2) and not unit_info(m.group(2)):
+            continue
+        head = checkable(c.header[i]) if i < len(c.header) else ""
+        unit = m.group(2) or _heading_unit(head) or row_unit
+        out.append((m.group(1), unit, _qualifier(head)))
+    return out
+
+
+def _same_number(a: str, b: str) -> bool:
+    return any(abs(x - y) <= 1e-9 * max(abs(x), abs(y), 1e-30) for x in parse_number(a) for y in parse_number(b))
+
+
+def _listed_under(src, number: str, label: str) -> Optional[set[str]]:
+    """The columns (min/typ/max) a source's table or parameter row lists this number in; None when it also stands in the
+    running text, where its column cannot be told. Rows that carry the statement's own label decide alone."""
+    if src.kind == "parameter":
+        p = (src.extra or {}).get("param") or {}
+        return {q for q in ("min", "typ", "max") if any(_same_number(number, n) for n in _bare_numbers(str(p.get(q) or "")))}
+    own: set[str] = set()
+    every: set[str] = set()
+    head: list[str] = []
+    prose = []
+    want = {t for t in re.findall(r"\w{2,}", label.lower()) if not t.isdigit()}
+    lines = src.evidence().split("\n")
+    for i, line in enumerate(lines):
+        s = line.strip()
+        if not s.startswith("|"):
+            head = []
+            prose.append(s)
+            continue
+        if _SEP.match(s):
+            continue
+        cells = _cells(s)
+        if i + 1 < len(lines) and _SEP.match(lines[i + 1].strip()):
+            head = cells
+            continue
+        for j, cell in enumerate(cells):
+            if j < len(head) and (q := _qualifier(head[j])) and any(_same_number(number, n) for n in _bare_numbers(cell)):
+                every.add(q)
+                if want & set(re.findall(r"\w{2,}", " ".join(cells[:3]).lower())):
+                    own.add(q)
+    if any(_same_number(number, n) for n in _bare_numbers(" ".join(prose))):
+        return None
+    return own or every
+
+
+def _check_row(c: Claim, docs: list, qty: dict, fail: Callable) -> list[dict]:
+    """A table row read with its headings: the unit and the column (min/typ/max) belong to the value as much as in a
+    sentence. Returns the origins of the values whose unit was found; what a source contradicts fails."""
+    out = []
+    label = next((x for x in _cells(c.text) if re.search(r"[^\W\d]", x)), "")
+    for number, unit, qualifier in _row_values(c):
+        q = _quantity(number, unit) if unit else None
+        if q is not None and docs:
+            hit = [s.n for s in docs if any(q.matches(x) for x in qty[s.n])]
+            if hit:
+                out.append({"text": f"{number} {unit}", "from": "document", "sources": hit, "number": number})
+            elif any(_same_number(number, x.number) for s in docs for x in qty[s.n]):
+                fail("value_not_found", f"value '{number} {unit}' not found in the cited sources (they give this number with another "
+                     "unit)", value=f"{number} {unit}", elsewhere=[])
+                continue
+        if qualifier and docs:
+            listed = [_listed_under(s, number, label) for s in docs]
+            found = set().union(*(x for x in listed if x))
+            if None not in listed and found and qualifier not in found:
+                fail("value_other_column", f"value '{number}' is given as {'/'.join(sorted(found))} in the cited sources, not as "
+                     f"{qualifier}", value=number, column=qualifier, found=sorted(found))
     return out
 
 
@@ -386,8 +513,9 @@ def deterministic_check(claims: list[Claim], registry) -> None:
         user_calcs = [s for s in calcs if any("user" in i.get("kinds", []) for i in s.extra.get("inputs", []))]
         pools = [("document", good_docs), ("user", users + user_calcs),
                  ("calculation", [s for s in calcs if s not in user_calcs])]
-        text = CITATION.sub(" ", c.text)
+        text = checkable(CITATION.sub(" ", c.text))
         quantities = find_quantities(text)
+        in_row = _check_row(c, good_docs, qty_all, fail) if c.header else []
         for q in quantities:
             origin = None
             for name, srcs in pools:
@@ -423,6 +551,10 @@ def deterministic_check(claims: list[Claim], registry) -> None:
             fail("value_not_found", f"value '{value}' not found in the cited sources{note}", value=value,
                  elsewhere=elsewhere[:3])
         qty_numbers = {q.number.lstrip("±+-") for q in quantities}
+        for v in in_row:        # the unit stands in the heading or in a cell of its own: the pair was found in a source
+            if v["number"].lstrip("±+-") not in qty_numbers:
+                qty_numbers.add(v["number"].lstrip("±+-"))
+                c.values.append({k: v[k] for k in ("text", "from", "sources")})
         for num in _bare_numbers(text):
             if num.lstrip("-") in qty_numbers:
                 continue
@@ -710,7 +842,8 @@ class Verification:
         }
 
     def problems_text(self) -> str:
-        return "\n".join(f"- id {c.id}: \"{c.text}\" -> {'; '.join(c.reasons)}" for c in self.failing)
+        return "\n".join(f"- id {c.id}: \"{c.text}\" -> {'; '.join(c.reasons)}"
+                         + (f" (its columns: {' | '.join(c.header)})" if any(c.header) else "") for c in self.failing)
 
 
 def _replacement(kind: str, text: Optional[str]) -> Optional[str]:

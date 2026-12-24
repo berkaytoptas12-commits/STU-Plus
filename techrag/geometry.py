@@ -708,18 +708,54 @@ def ground_cell(geom: PageGeom, value: str, row_labels: Sequence[str], headers: 
         return by_cell
     if geom.rotation:       # rows and columns are those of the page as shown
         res = _ground_by_position(geom.upright(), value, row_labels, headers, groups,
-                                  prev.upright() if prev is not None else None, label_left)
+                                  prev.upright() if prev is not None else None, label_left, names)
         hg = prev if prev is not None and res.header_page == prev.page else geom
         for name, g in (("value", geom), ("label", geom), ("header", hg)):
             if getattr(res, name) is not None:
                 setattr(res, name, g.box(getattr(res, name).words))
         res.groups = [geom.box(b.words) for b in res.groups]
         return res
-    return _ground_by_position(geom, value, row_labels, headers, groups, prev, label_left)
+    return _ground_by_position(geom, value, row_labels, headers, groups, prev, label_left, names)
+
+
+def _name_state(geom: PageGeom, c: Box, name: str, top: float) -> str:
+    """Whose row is the value in, in a table without lines? "own": the name stands in it, or above it with nothing else in
+    between in its column, or it is the only one there; "other": another name does; "unsure": the names stand in the
+    middle of their rows, so a row without one could belong to either; "": the name is not printed left of the value."""
+    boxes = [b for b in geom.find_phrase(name, label=True) if b.x1 <= c.x0 + 2.0 and b.y0 >= top]
+    if not boxes:
+        return ""
+    if any(v_overlap(b, c) > 0.3 for b in boxes):
+        return "own"
+    size = max(1.0, c.h)
+    # the value's column, up and down from the value as far as its rows follow each other
+    rows = sorted((w.box(i) for i, w in enumerate(geom.words) if w.y0 >= top and w.x0 < c.x1 and w.x1 > c.x0), key=lambda b: b.y0)
+    first, last = c, c
+    for b in reversed([b for b in rows if b.y0 < c.y0]):
+        if first.y0 - b.y1 > 3.0 * size:
+            break
+        first = b
+    for b in (b for b in rows if b.y0 > c.y0):
+        if b.y0 - last.y1 > 3.0 * size:
+            break
+        last = b
+    x0 = boxes[0].x0
+    column = [w.box(i) for i, w in enumerate(geom.words) if abs(w.x0 - x0) <= 3.0 and w.y0 >= max(top, first.y0 - size)
+              and w.y1 <= last.y1 + size]
+    others = [b for b in column if not any(v_overlap(b, x) > 0.3 for x in boxes)]
+    if not others:
+        return "own"
+    if any(v_overlap(b, c) > 0.3 for b in column):
+        return "other"
+    if not any(v_overlap(b, first) > 0.3 for b in column):
+        return "unsure"         # the first row has no name beside it: names are centred over their rows
+    above = max((b for b in column if b.y1 <= c.y0 + 0.3 * size), key=lambda b: b.y1, default=None)
+    return "own" if above is not None and any(v_overlap(above, b) > 0.3 for b in boxes) else "other"
 
 
 def _ground_by_position(geom: PageGeom, value: str, row_labels: Sequence[str], headers: Sequence[str],
-                        groups: Sequence[str], prev: Optional[PageGeom], label_left: bool) -> CellGrounding:
+                        groups: Sequence[str], prev: Optional[PageGeom], label_left: bool,
+                        names: Sequence[str] = ()) -> CellGrounding:
     cands = geom.find_phrase(value)
     if not cands:
         return CellGrounding("not_found", reason=f"'{value}' is not in the text layer", page=geom.page,
@@ -775,6 +811,11 @@ def _ground_by_position(geom: PageGeom, value: str, row_labels: Sequence[str], h
                 row_ok = False
                 conflicts.append(f"row of '{g}'")
                 break
+        # The row is another parameter's: "8 Gb" fits, but the value stands beside tRFC2, not tRFC1.
+        states = {n: _name_state(geom, c, n, top) for n in names if n}
+        if row_ok and "own" not in states.values() and (bad := next((n for n, s in states.items() if s), None)):
+            row_ok = False
+            conflicts.append(f"row of '{bad}'" if states[bad] == "other" else f"no row that is surely that of '{bad}'")
         if not row_ok:
             continue
         g = CellGrounding("grounded", c, lab, header, group_boxes, page=geom.page)

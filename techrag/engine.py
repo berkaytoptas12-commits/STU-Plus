@@ -34,6 +34,7 @@ from techrag.ingest.quality import scrub
 from techrag.ingest.vlm import render_page as _render
 from techrag.library import LibraryView
 from techrag.llm import LLMClient, LLMError, ToolsUnsupported, image_part, parse_json_object
+from techrag.plain import readable
 from techrag.prompts import (ANSWER_NOW, FIGURE_NOTE, JUDGE_SYSTEM, NOT_FOUND, QUOTE_SYSTEM, answer_system_prompt, correct_prompt,
                              answer_user_prompt, judge_user_prompt, message, quote_user_prompt,
                              search_before_not_found)
@@ -75,7 +76,7 @@ def _answer_text(result) -> str:
     """What the model wrote as its answer. A tool call written out as text (some models do that once the tools are
     used up) is no part of it."""
     text = (result.content if result else "") or ""
-    return _TOOL_TEXT.sub("", text) if "<tool_call>" in text else text
+    return readable(_TOOL_TEXT.sub("", text) if "<tool_call>" in text else text)
 
 
 class JudgeCutOff(RuntimeError):
@@ -760,7 +761,7 @@ class RAGEngine:
             regen_time = time.time() - tr
             timings["regenerate"] = round(regen_time, 3)
             if revised:
-                known = {(c.text, tuple(c.citations)): (FIGURE if c.status == FIGURE else c.judge["verdict"], c.judge["reason"])
+                known = {c.key: (FIGURE if c.status == FIGURE else c.judge["verdict"], c.judge["reason"])
                          for c in verification.claims if c.status in (SUPPORTED, FIGURE)}
                 yield {"type": "status", "stage": "verifying"}
                 v2, parsed2 = self._verify(revised, registry, known)
@@ -891,7 +892,7 @@ class RAGEngine:
         todo = []
         for c in pending:
             c.judge["required"] = True
-            key = (c.text, tuple(c.citations))
+            key = c.key
             if known and key in known and known[key][0] == FIGURE:
                 c.judge.update(called=True, completed=True, verdict="unsupported", reason=known[key][1])
                 read_from_figure(c)
@@ -928,7 +929,7 @@ class RAGEngine:
             s = registry.get(n)
             if s is not None:
                 srcs.append((n, f"{s.header()}\n{judge_excerpt(s.evidence(), c.text, limit)}"))
-        return {"id": c.id, "type": c.kind, "claim": c.text, "sources": srcs}
+        return {"id": c.id, "type": c.kind, "claim": c.as_read(), "sources": srcs}
 
     @staticmethod
     def _judge_reply(n: int, reply_min: int = 0) -> int:
@@ -945,7 +946,7 @@ class RAGEngine:
             seen = self._page_transcription(s) if s.kind == "page" else ""
             text = f"{FIGURE_NOTE}\n{judge_excerpt(seen, c.text, limit)}" if seen else judge_excerpt(s.evidence(), c.text, limit)
             srcs.append((n, f"{s.header()}\n{text}"))
-        return {"id": c.id, "type": c.kind, "claim": c.text, "sources": srcs}
+        return {"id": c.id, "type": c.kind, "claim": c.as_read(), "sources": srcs}
 
     def _page_transcription(self, s) -> str:
         """The vision model's transcription of a page source; asked for when the chat model got the image itself."""
@@ -1119,7 +1120,7 @@ class RAGEngine:
             except (TypeError, ValueError):
                 continue
             if cid in failing and isinstance(f.get("text"), str):
-                fixes[cid] = f["text"]
+                fixes[cid] = readable(f["text"])
         revised = render(parsed, lambda c: "keep", fixes) if fixes else ""
         return "" if revised == render(parsed, lambda c: "keep") else revised   # nothing usable changed
 
