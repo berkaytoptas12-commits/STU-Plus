@@ -39,7 +39,7 @@ flowchart TB
         R --> S["BM25 + vektör -> RRF -> rerank (API) -> bölüme genişletme;<br/>karşılaştırmalarda her standart için ayrı kanıt"]
         F --> S
         P --> S
-        S --> AG["Ajan (tool calling): search_docs, get_parameter, get_table,<br/>get_page_image, calculate - hepsi aynı kapsamda"]
+        S --> AG["Ajan (tool calling): search_docs, get_parameter, get_table,<br/>find_figure, get_page_image, calculate - hepsi aynı kapsamda"]
         AG --> VE["Doğrulama: atıf + birim duyarlı sayı kontrolü (soru kanıt sayılmaz)<br/>-> katı bağımsız denetçi -> hatalı cümlelerin 1 kez düzeltilmesi<br/>-> cevap yalnızca doğrulanmış ifadelerden yeniden kurulur"]
         VE --> L["Kanıt konumu: her ifade/atıf için cümle veya hücre koordinatları"]
         L --> X["Cevap + doğrulama durumu + [n] -> PDF sayfasında vurgu"]
@@ -63,12 +63,15 @@ flowchart TB
 | Yanlış atıf (değer doğru, köşeli parantezdeki kaynak yanlış) | Bir ifadenin **tek** sorunu değerlerinin atıf yaptığı kaynakta olmaması ise ve cevapla birlikte verilen başka bir doğrulanmış kaynak bu değerlerin **hepsini** yazıyorsa, o kaynağın atfı mevcut atfın yanına eklenir (önce aynı belgeden kaynak). İfade baştan yeniden kontrol edilir ve **denetçinin onayı yine gerekir**; metnin geri kalanı değişmez. Düzeltme ifade ayrıntılarında "atıf düzeltildi" olarak gösterilir. Başka bir sorun varsa (atıfsız ifade, var olmayan kaynak, kaynakta hiç olmayan değer) düzeltme yapılmaz. |
 | Soru tasarım dilinde, standart gereksinimi kendi terimleriyle yazıyor ("length matching gerekir mi?" ↔ intra/inter-pair skew sınırı) | Bunu bir eşleme tablosu değil LLM kurar, iki noktada: (1) planlayıcı, sorulan kavramı standartta hangi gereksinimin (sınır, zamanlama, elektriksel parametre, zorunlu prosedür) belirlediğini düşünüp onlar için de standardın terimleriyle arama sorgusu ve "standart bunu nasıl yazardı" diye değersiz (sayılar X) bir cümle üretir; bu cümle yalnızca anlamsal aramada kullanılır, kanıt olmaz ve gösterilmez. Ek model çağrısı yoktur. (2) Cevap modeli "bulunamadı" derse bir kez, ilgili gereksinimi araçlarla standardın terimleriyle araması istenir (araç çağırma açıksa; yalnızca bu cevaplarda bir model turu daha). Cevap kuralı: gereksinim atıfla verilir, tasarım sonucu "Mühendislik yorumu" bölümünde açıklanır; kaynakta olmayan bir değere dayanan sayısal dönüşüm (ör. ps → mm için kartın mm başına gecikmesi) sayı olarak verilmez — kullanıcı o değeri soruda verirse hesap onun varsayımı olarak yapılır. Doğrulama aynı. |
 | Kanıt başka tabloda / bölümde ("bkz. Tablo 4-12") | Bulunan bir pasaj "Table 4-12", "Section 3.2", "clause 5.4.1", "§ 4.5" diye başka bir tabloya/bölüme başvuruyorsa, o tablo (başlık satırından bulunur; düz metindeki bir anma değil) veya bölüm ayrı bir kaynak olarak eklenir — en fazla 3 başvuru, her biri ~1200 token; kaynak listesinde "↪ başvurulan Tablo 4-12" diye işaretlenir. Başvuru başka bir belgeyi adıyla gösteriyorsa ("Table 4-12 of JESD79-5") tablo **o belgeden** alınır: belge yüklüyse, güncelse, tek anlamlıysa ve sorunun kapsamına giriyorsa. Değilse hiçbir şey eklenmez; pasajın kendi belgesindeki aynı numaralı tablo onun yerine konmaz. |
+| Kaynak yüklü olmayan bir standarda gönderiyor ("… JESD22-A114'e göre test edilir") | Cevabın dayandığı kaynaklar okuyucuyu kütüphanede olmayan bir standarda gönderiyorsa ve o cümle soruyla ilgiliyse cevabın üstünde adı, kaynağı ve sayfasıyla yazar (en fazla 3). "Bulunamadı" cevabında da yazar: bilgi o belgede olabilir. Yalnızca adı geçen (karşılaştırma, kaynakça) ya da başka revizyonu yüklü olan standartlar yazılmaz. Bütün kütüphanenin listesi kalite raporundadır (3.3). |
+| Şekilde görünen ama metinde yazmayan bilgi (zamanlama diyagramı, durum makinesi) | Şekiller adlarından bulunur ("Figure 27 — Read burst operation"): soru bir şekli soruyorsa ya da kaynak "Figure 27'ye bakın" diyorsa şekil hangi sayfada olursa olsun getirilir. Modelin yalnızca şekilden okuduğu ifade metinle doğrulanamaz; sayfanın görsel modelle çıkarılan dökümüne karşı **ikinci kez** denetlenir, orada da yoksa çıkarılır, varsa cevapta *(şekilden okundu)* diye **ayrı işaretlenir**. Hiçbir zaman "doğrulandı" sayılmaz. İçindeki her sayı yine sayfada metin olarak basılı olmalıdır: eğriden ya da eksenden okunan değer kabul edilmez. Atfa tıklayınca şeklin adı işaretlenir. |
 
 ### Doğrulama durumları
 
 Her ifade için: **destekleniyor** · **desteklenmiyor** · **doğrulanamadı** (kontrol tamamlanamadı, ör. denetçi
-hata verdi) · **uygulanmadı** (doğrulama veya denetçi Ayarlar'da kapalı). Cevap düzeyinde: tümü doğrulandı /
-bazıları çıkarıldı / bulunamadı / doğrulama tamamlanamadı / uygulanmadı / **netleştirme gerekiyor** (cevap,
+hata verdi) · **şekilden okundu** (metinde yazmıyor, sayfadaki şekilden okundu; kendiniz bakın) · **uygulanmadı**
+(doğrulama veya denetçi Ayarlar'da kapalı). Cevap düzeyinde: tümü doğrulandı /
+bazıları çıkarıldı / şekilden okunan ifade var / bulunamadı / doğrulama tamamlanamadı / uygulanmadı / **netleştirme gerekiyor** (cevap,
 belirtilmemiş bir koşula bağlı; "kaynakta bulunamadı" sonucundan ayrıdır). "Denetçi çağrıldı" ile
 "denetçi başarıyla tamamlandı" ayrı alanlardır; arayüz yalnızca kontrol denendi diye "doğrulandı" demez.
 
@@ -216,7 +219,8 @@ sunucunun denetçi kalıbını uygulayıp uygulamadığı).
   1–30; rerank'e giden aday sayısı, varsayılan 40; anahtar kelime ve vektör aramasının aday sayıları, varsayılan 50;
   pasajlar bağlam bütçesine — bağlam uzunluğunun %60'ı — sığdığı kadar verilir, rerank aday sayısı top k'den küçük
   olamaz), yanlış atıf düzeltmesi (açık/kapalı), yeri bulunamayan alıntı için kaynağın cümlesini modele sorma
-  (açık/kapalı; bkz. "PDF'de kanıt vurgulama"), "bulunamadı"
+  (açık/kapalı; bkz. "PDF'de kanıt vurgulama"), yalnızca şekilden okunan ifadeleri işaretleyerek gösterme (kapalıysa
+  cevaptan çıkarılır), "bulunamadı"
   demeden önce ilgili gereksinimi bir kez daha aratma (açık/kapalı), en fazla araç turu (0–10, varsayılan 4;
   her tur ayrı bir model çağrısıdır), izlenecek
   tablo/bölüm başvurusu sayısı (0 = kapalı), VLM tablo sayfası eşiği ve belge başına VLM sayfa sınırı. Değerler
@@ -246,7 +250,9 @@ başkasına verince ayarlar onunla gitmez. Bunun için ayarlar bir kez **ortak b
    **ortak API anahtarı**. Bu kutu yeni kurulumda kapalıdır; kurum dosyasında zaten anahtar varsa işaretli gelir
    (yeniden kaydetmek anahtarı kimseden almaz). İşareti kaldırıp kaydetmek anahtarı dosyadan çıkarır ve sonuç bunu
    söyler. Anahtar dosyaya **düz metin** olarak yazılır: klasörü okuyabilen herkes görebilir, bu yüzden klasörün okuma
-   iznini yalnızca uygulamayı kullanacak kişilere açın. **Kişisel klasörler
+   iznini yalnızca uygulamayı kullanacak kişilere açın. Uygulama dosyanın izinlerine bakar ve herkesi kapsayan bir grup
+   (Everyone, Authenticated Users, Domain Users, Users) okuyabiliyorsa kırmızıyla yazar; paylaşımın kendi izinleri daha dar
+   olabilir. **Kişisel klasörler
    yazılmaz.** **"Admin yetkisi olan kullanıcı adları"** alanına (her satıra bir ad) yazılan kullanıcılar Admin'i
    kullanabilir; boş bırakılırsa herkes (bkz. 3.6). Kendi adınız listede yoksa kaydedilmez (kendinizi kilitlememeniz
    için); alanın altında sizin kullanıcı adınız yazar. Dosya yarım kalmayacak şekilde yazılır; o klasöre yazma
@@ -261,6 +267,10 @@ başkasına verince ayarlar onunla gitmez. Bunun için ayarlar bir kez **ortak b
    yazılmaz (sonradan değişip değişmediğini anlamak için yalnızca geri çevrilemez bir parmak izi tutulur); klasöre
    ulaşılamayan günler için bilgisayarda tutulan kurum ayarları kopyasında da anahtar şifrelidir.
 
+* **Ortak anahtarı korumanın yolları** (BT biriminizle seçin), en güvenliden başlayarak: (1) model sunucusunda ya da önündeki
+  geçitte **kullanıcı başına anahtar**: biri sızarsa yalnızca o iptal edilir; (2) anahtarı dosyaya **yazmamak**: her kullanıcı
+  bir kez girer, kendi bilgisayarında şifreli durur; (3) anahtar dosyada, ama klasörü yalnızca uygulamayı kullanan gruba
+  açmak. Anahtarı "gizleyerek" dosyaya koymak koruma değildir: programın okuyabildiğini, dosyayı okuyabilen herkes çözebilir.
 * **Kurum ayarları varsayılandır, kilit yoktur:** kullanıcı bir ayarı değiştirirse onun değeri geçerlidir. Kullanıcının
   kendi dosyasına yalnızca kurum ayarından farklı olan değerler yazılır; böylece kurum dosyasını sonradan
   değiştirdiğinizde (yeniden **Kurum ayarlarını kaydet**) değişiklik, o ayarı kendisi değiştirmemiş herkese bir sonraki
@@ -400,6 +410,10 @@ değildir.
 * **Belge ayrıntıları:** belge adı, bucket, son işlem zamanı, yeniden işleme gerekip gerekmediği; her sorun için
   aşama (okuma / ayrıştırma / belge bilgisi / VLM / embedding / indeks yazımı), PDF sayfası, varsa tablo adı,
   anlaşılır neden ve önerilen işlem. Kaynak PDF mevcutsa **"Sayfaya git"** o sayfayı sağ panelde açar.
+* **Eksik standartlar** (açınca hesaplanır): belgelerin okuyucuyu gönderdiği ama kütüphanede olmayan standartlar, en çok
+  belgede geçen önce; her biri için kaç belgede geçtiği ve geçtiği sayfalar (tıklanınca açılır). Hangi belgeyi eklemenin
+  işe yarayacağını gösterir. Model kullanılmaz; yalnızca yayın numarasıyla yazılmış standartlar bulunur (JESD, IEC, IEEE,
+  MIL-STD, IPC, ISO …), "USB şartnamesi" gibi adlar bulunmaz.
   Başarısız bir belgenin önceki indeksi varsa "önceki indeks korunuyor ve cevaplarda kullanılıyor" yazar.
 * Doğrulanmamış tablo satırları raporda görünse de **cevaplarda kullanılmaz** (kurallar değişmedi).
 * Bu sürümden önce indekslenmiş belgeler için "kalite bilgisi mevcut değil" yazar; tahmin yapılmaz. Bilgi, belge
@@ -675,6 +689,8 @@ Sekmeler:
   kaynaklar bu ifadeyi desteklemiyor", "Denetleyiciye ulaşılamadı … (teknik sorun; ifade yanlış bulunmadı)") ve
   "İfade ayrıntıları" (her ifadenin durumu; kullanıcı girdisi / hesap içerip içermediği; "atıf düzeltildi").
   Dipnot işaretli değerler "295⁽1⁾" (295, dipnot 1), on üzeri gösterimler "10^-12" olarak yazılır.
+* **İlgili şekiller:** cevabın altında, soruyla ya da cevabın dayandığı cümlelerle ilgili en fazla dört şekil düğme olarak
+  çıkar; tıklayınca sayfası sağda açılır. Yalnızca şeklin yerini gösterir, içeriği hakkında bir şey söylemez.
 * **Geri bildirim:** her cevabın altında 👍 (doğru/faydalı, hemen kaydedilir) ve 👎 (yanlış/eksik). 👎 kısa bir
   form açar: doğru değer, birim, parametre, belge, sayfa, not ve "belgeler bu soruyu cevaplamıyor". Kayıtlar
   yalnızca bu bilgisayarda kullanıcı klasöründe (`%APPDATA%\STUPlus\feedback.json`) tutulur;
@@ -774,7 +790,7 @@ yüklenebilir.
 
 **Admin › Değerlendirme** sekmesi: bir soru setini mevcut kütüphaneye karşı arka planda çalıştırır
 (ilerleme çubuğu, "Durdur"; pencere kullanılabilir kalır). Set seçimi: uygulamayla gelen **örnek set** (30 taslak
-soru), **geri bildirimden aday maddeler**, **kütüphanenin kendi tablolarından otomatik sorular** veya **kendi `.yaml`
+soru), **geri bildirimden aday maddeler**, **kütüphanenin kendi tablolarından otomatik sorular**, **uzman soruları** veya **kendi `.yaml`
 dosyanız**; "yalnızca erişim" seçeneği model
 cevabı üretmeden recall@k/MRR ölçer. Sonuç tablosunda her oran **pay/payda** ile gösterilir ("1/1, %100");
 paydası 0 olan oran "ölçülmedi" yazar (0 sayılmaz). Raporlar kullanıcı klasörüne
@@ -794,6 +810,15 @@ alınmaz: sembolü olmayan, ifade/aralık/belirsiz sayı ya da SI karşılığı
 çok değer olan veya aynı sembole aynı koşulda başka değer verilen satırlar. **Neyi ölçmez:** indekslemenin kaçırdığı
 değerleri, kural, karşılaştırma ve tasarım sorularını; bu yüzden uzman sorularının yerini tutmaz ve benchmark sayılmaz
 (`status: candidate`). Kişisel kütüphaneden soru üretilmez.
+
+**Uzman soruları:** asıl ölçü, konuyu bilen birinin onayladığı kural ve tasarım sorularıdır. **Taslak üret** ile sohbet
+modeli belgelerdeki kural cümlelerinden Türkçe soru taslağı yazar (belgelere dağıtılır, aynı parça iki kez kullanılmaz,
+kişisel belgeler kullanılmaz). Taslak şu denetimlerden geçmezse gösterilmez: dayandığı cümle belgede kelimesi kelimesine
+geçmeli, beklenen cevaptaki her sayı ve aranacak sözcükler o cümlede olmalı, soru cevabı ele vermemeli. **Taslakları
+incele** her soruyu beklenen cevabı, aranacak sözcükleri ve sayfasıyla gösterir; **Sayfayı aç** ile belgeye bakıp düzeltir,
+**onaylar** ya da silersiniz. **Yalnızca onayladıklarınız ölçülür** (`status: expert_verified`); taslaklar hiçbir sonuca
+girmez. Sorular kullanıcı klasöründe durur (`%APPDATA%\STUPlus\eval_questions.json`); **Dosyayı indir** ile `.yaml` olarak
+paylaşılır ve başka bir bilgisayarda "kendi dosyanız" olarak yüklenir. Hedef: konulara dağılmış 30–50 onaylı soru.
 
 **İki çalıştırmayı karşılaştırma:** aynı sekmedeki **Karşılaştırma** kutusunda "Önce" ve "Sonra" raporu seçilir (kendiliğinden
 en yeni rapor ile aynı setle ondan önce alınan rapor gelir). Ekran şunları gösterir:
@@ -908,7 +933,9 @@ girerek açıyorsa model sunucuları için **"Sistem proxy ayarlarını kullan"*
   kenarına taşan tablolar) bazı doğru satırlar "doğrulanmadı" kalabilir. Bu bilinçli bir tercihtir: emin
   olunamayan satır onaylanmaz, orijinal PDF metni kanıt olarak kalır.
 * Şekil/zamanlama diyagramlarındaki ve yalnızca görüntüde bulunan bilgiler metin katmanında yoksa
-  doğrulanamaz; bu tür ifadeler "doğrulanamadı" olarak çıkarılır.
+  doğrulanamaz; bu tür ifadeler "şekilden okundu" diye ayrı işaretlenir (ayarla kapatılabilir). İşaret, görsel modelin aynı
+  sayfada aynı şeyi okuduğunu gösterir; görsel modelin **doğru** okuduğunu göstermez. Gerçek modelle ne sıklıkta yanıldığı
+  ölçülmedi. Adı metin olarak basılmamış (yalnızca görüntü içinde) şekiller adıyla bulunamaz.
 * Denetçi aynı (veya ayarlanan) LLM'dir; deterministik kontroller sayı/birim/atıf hatalarını yakalar ama
   anlamsal hataların yakalanması denetçi modelinin kalitesine bağlıdır.
 * Standart/sürüm etiketleme `domains.yaml` desenleri + LLM meta verisiyle yapılır; olağan dışı dosya adları
@@ -943,7 +970,8 @@ girerek açıyorsa model sunucuları için **"Sistem proxy ayarlarını kullan"*
   tablo bulamaz).
 * Başvuru takibi yalnızca İngilizce/Türkçe kalıpları ("Table/Tablo 4-12", "Section/Bölüm 3.2", "clause",
   "§ 4.5") kapsar. Başka bir belgeye yapılan başvuru ("Table 4-12 of JESD79-5") yalnızca belge adı başvurunun hemen
-  yanında yazıyorsa izlenir; adı uzakta geçen veya yüklü olmayan belge için kaynak eklenmez ve bu şimdilik söylenmez.
+  yanında yazıyorsa izlenir; adı uzakta geçen veya yüklü olmayan belge için kaynak eklenmez. Yüklü olmayan standart,
+  cümle soruyla ortak bir terim taşıyorsa söylenir; ortak terim yoksa söylenmeyebilir.
   Sentetik belgelerle test edildi. Yanlış atıf düzeltmesi aynı değeri yazan birden çok kaynak varsa aynı belgedeki, sonra en üst
   sıradaki kaynağı seçer; doğru bağlamda olup olmadığına denetçi karar verir.
 * Kaynağın kendi cümlesini modele sorma, sahte model sunucusuyla test edildi; gerçek modelin doğru cümleyi ne sıklıkta
@@ -976,6 +1004,7 @@ techrag/
                    gizle/göster, güvenli çıkış; argümanla CLI
   mirror.py        ağdaki salt-okunur kütüphanenin indeksinin yerel kopyası, açılışta güncellik denetimi
   org.py           kurum ayarları: ortak klasördeki kurum-ayarlari.yaml, exe'nin yanındaki işaretçi, yerel kopya
+  readers.py       kurum dosyasını hangi geniş grupların okuyabildiği (Windows izin listesi)
   icon.py          uygulamanın simgesi (resources/sayisal-tasarim.png): PNG çözme ve ölçekleme (numpy),
                    derlemede exe'nin .ico'su olarak yazılır
   launcher.py      masaüstü simgesi (Win32 katmanlı pencere, DPI/çoklu monitör, sağ tık menüsü, aç/gizle için
@@ -988,6 +1017,8 @@ techrag/
   geometry.py      sayfa kelime konumları, ekran/PDF dönüşümleri, metin ve hücre eşleştirme
   retrieval.py     varlık kapsamı (sessiz genişletme yok), BM25+vektör+RRF+rerank, standart başına kanıt
   crossref.py      bir başvurunun hangi belgeyi gösterdiği ("Table 4-12 of JESD79-5")
+  gaps.py          kaynakların gönderdiği ama yüklü olmayan standartlar (cevapta ve kütüphane genelinde)
+  figures.py       şekillerin adlarından dizini: bir şekli bulma, "Figure 27" başvurusu, ilgili şekiller
   query.py         planlayıcı;  domains.py  koleksiyon/standart varlıkları, TR->EN terimler
   clarify.py       netleştirici sorular (eksik koşul, yalnız indeksten seçenekler, bekleyen soruyla birleştirme)
   ingest/          loaders, cleaning, structure, chunker, metadata (seri/sürüm/revizyon), vlm (hücre doğrulama),
@@ -1002,6 +1033,7 @@ techrag/
   trash.py         kişisel belge kaldırma: Geri Dönüşüm Kutusu ya da _indeks\silinenler (kalıcı silme yok)
   evaluation.py    olgu tabanlı değerlendirme şeması, metrikler (pay/payda), raporlar
   evallibrary.py   kütüphanenin doğrulanmış tablo hücrelerinden değer soruları (model kullanmadan)
+  evaldrafts.py    modelin yazdığı soru taslakları, denetimleri ve uzman onayı
   evalcompare.py   iki raporun karşılaştırılması; rapora yazılan sürüm, ayar ve kütüphane bilgisi
   feedback.py      cevap geri bildirimi (kullanıcı klasöründe) ve aday değerlendirme maddeleri
   api.py, llm.py, embeddings.py, reranker.py   OpenAI uyumlu istemciler (vLLM)

@@ -1,6 +1,24 @@
 
 ## STU Plus — Windows masaüstü uygulaması
 
+### 0.1.11 — eksik standart uyarısı, şekiller, uzman soruları
+- **Eksik standart uyarısı:** cevabın kaynağı "… JESD22-A114'e göre test edilir" deyip kütüphanede olmayan bir standarda
+  gönderiyorsa cevabın üstünde adı ve sayfasıyla yazar. "Bulunamadı" cevabında da yazar. Bütün kütüphanenin eksik
+  listesi: Admin › Ortak kütüphane › İndeksleme kalite raporu › **Eksik standartlar**.
+- **Şekiller:** "read burst zamanlama diyagramı" gibi sorularda şekil adından bulunur, başka sayfada olsa da getirilir.
+  Cevabın altında **İlgili şekiller** düğmeleri çıkar.
+- **Davranış değişikliği:** yalnızca şekilden okunan ifade artık silinmez; ikinci bir denetimden geçerse
+  *(şekilden okundu)* işaretiyle gösterilir ve doğrulama kutusu sarı olur. Bu ifadeler doğrulanmış **değildir**, şekle
+  kendiniz bakın. İçindeki sayılar yine sayfada yazılı olmak zorundadır. Eskisi gibi silinsin isterseniz: Admin ›
+  Ayarlar › Gelişmiş.
+- **Uzman soruları:** Admin › Değerlendirme'de model belgelerden soru taslağı yazar, siz sayfasına bakıp onaylarsınız.
+  Yalnızca onayladıklarınız ölçülür.
+- **Ortak API anahtarı:** anahtarın durduğu dosyayı herkes okuyabiliyorsa Admin › Ayarlar kırmızıyla uyarır.
+- **Yapmanız gereken:** belgeleri yeniden taramak gerekmez (0.1.10'a geçmediyseniz bir kez **Yeniden tara**). Kurum
+  ayarları ve kütüphane eski sürümlerle uyumludur.
+- Doğrulanan: testler (sahte model sunucusu, gerçek tarayıcı, yapay belgeler; dosya izinleri gerçek Windows'ta). Gerçek
+  model sunucusu ve gerçek standart belgeleriyle denenmedi.
+
 ### 0.1.10 — tablo değerleri kendi hücresinde işaretlenir
 - **Tablo hücreleri:** çizgili PDF tablolarında her hücrenin sayfadaki yeri artık indekse yazılır. Değer sayfada aranmaz,
   doğrudan kendi hücresi işaretlenir. Standartlardakine benzeyen 824 yapay tablo değerinde: önceden 167'si, şimdi

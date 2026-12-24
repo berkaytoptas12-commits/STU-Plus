@@ -25,7 +25,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from techrag import __version__, admins, askctx, mirror, org, tls
+from techrag import __version__, admins, askctx, mirror, org, readers, tls
 from techrag.api import APIClient, check_service, configure_tls, current_tls, error_code, normalize_base_url
 from techrag.config import (PERSONAL_INDEX_DIR, Config, ServiceConfig, _apply_env, apply_dict, resource_path, same_path,
                             usable)
@@ -418,7 +418,15 @@ def create_app(cfg: Config, engine: Optional[RAGEngine] = None, warmup: bool = T
             update_settings(state["cfg"], {"org": {"path": str(Path(out["file"]).parent), "asked": True},
                                            "read_only": state["cfg"].read_only})
             state["cfg"].org.path, state["cfg"].org.asked = str(Path(out["file"]).parent), True
-        return out
+        return out | {"key_readers": readers.crowds(out["file"]) if out["key_included"] else []}
+
+    @app.get("/api/org/key-readers", dependencies=admin_guard)
+    def org_key_readers():
+        """The groups holding everybody that may read the organization file while it holds the shared API key in plain
+        text (techrag.readers); null: could not be found out."""
+        path = org.STATUS["path"]
+        has_key = bool(org.value("auth", "api_key")) and not org.STATUS["cached"]
+        return {"key": has_key, "readers": readers.crowds(path) if has_key and path else []}
 
     @app.post("/api/org/use", dependencies=guard)
     def org_use(req: OrgUseRequest):

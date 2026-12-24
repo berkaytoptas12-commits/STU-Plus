@@ -209,6 +209,31 @@ def test_the_shared_key_is_written_only_when_asked(ui, cfg, tmp_path):  # noqa: 
     assert (start, there) == (True, False) and "kaldırıldı" in said
 
 
+def test_a_key_everyone_can_read_is_said_in_words(ui, tmp_path, monkeypatch):  # noqa: F811
+    from techrag import readers
+
+    share = tmp_path / "ortak"
+    share.mkdir()
+    who = [["authenticated", "domain_users"]]
+    monkeypatch.setattr(readers, "crowds", lambda p: who[0])
+    ui.evaluate("() => postJSON('/api/settings', { auth: { api_key: 'sk-ortak-2' } }, 'PUT')")
+    _admin(ui, "adm-settings")
+    ui.evaluate("() => loadAdminSettings()")
+    assert ui.inner_text("#org-key-open") == ""
+    ui.fill("#org-path", str(share))
+    ui.set_checked("#org-include-key", True)
+    ui.evaluate("() => saveOrg()")
+    text = ui.inner_text("#org-key-open")
+    assert "Authenticated Users (oturum açan herkes), Domain Users" in text and "BT biriminden" in text and "sk-ortak" not in text
+    for who[0], words in ((None, "öğrenilemedi"), ([], "")):        # opened again later
+        ui.evaluate("() => loadAdminSettings()")
+        ui.wait_for_function("(w) => { const x = document.querySelector('#org-key-open').textContent; return w ? x.includes(w) : !x; }", arg=words)
+    who[0] = ["everyone"]
+    ui.set_checked("#org-include-key", False)
+    ui.evaluate("() => saveOrg()")
+    assert ui.inner_text("#org-key-open") == "", "no key in the file"
+
+
 @pytest.mark.parametrize("form,words", [("enforced", "uyguluyor"), ("ignored", "uygulamıyor"), ("refused", "desteklemiyor"), (None, "")])
 def test_the_connection_test_says_whether_the_judges_form_is_enforced(ui, form, words):  # noqa: F811
     ui.route("**/api/settings/models*", lambda r: r.fulfill(json={"ok": True, "models": ["chat"]}))

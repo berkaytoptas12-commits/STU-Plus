@@ -460,6 +460,8 @@ dialog::backdrop { background: rgba(0, 0, 0, .35); }
 .ex-card textarea { resize: vertical; font: inherit; }
 .ex-card .ex-page { flex-direction: row; align-items: center; }
 .ex-card .ex-page input { width: 80px; }
+.org-key-open { color: var(--bad); margin: 0; }
+.org-key-open:empty { display: none; }
 .ex-state { font-weight: 600; color: var(--warn); }
 .ex-state.ok { color: var(--ok); }
 .eval-result { font-size: 13px; }

@@ -272,6 +272,9 @@ const I18N = {
     keyUseOrg: "Kurum anahtarına dön", keyUsedOrg: "Kurum anahtarına dönüldü.",
     orgIncludeKey: "Ortak API anahtarını da kurum ayarlarına yaz",
     orgIncludeKeyHint: "Anahtar dosyaya düz metin olarak yazılır: klasörü okuyabilen herkes görebilir. Klasörün okuma iznini yalnızca uygulamayı kullanacak kişilere açın.",
+    orgKeyOpen: "⚠ Anahtarın durduğu dosyayı şu gruplar okuyabiliyor: {0}. Yani ağdaki hemen herkes anahtarı görebilir. BT biriminden klasörün okuma iznini yalnızca uygulamayı kullanan gruba vermesini isteyin ya da kutunun işaretini kaldırın (kullanıcılar anahtarı bir kez kendileri girer).",
+    orgKeyOpenUnknown: "Anahtarın durduğu dosyanın okuma izinleri öğrenilemedi; klasörü kimlerin okuyabildiğini BT biriminize sorun.",
+    rd_everyone: "Everyone (herkes)", rd_authenticated: "Authenticated Users (oturum açan herkes)", rd_users: "Users (bütün kullanıcılar)", rd_domain_users: "Domain Users (şirketteki bütün kullanıcılar)",
     orgKeyIncluded: "Ortak API anahtarı da yazıldı; kullanıcılar ayrıca girmeden kullanır.", orgKeyMissing: "Kaydedilecek bir API anahtarı yok; anahtar yazılmadı.",
     replyForm_enforced: "Denetçi kalıbı: sunucu uyguluyor (karar yalnızca beklenen biçimde yazılabilir).",
     replyForm_ignored: "Denetçi kalıbı: sunucu kabul ediyor ama uygulamıyor; karar eskisi gibi sonradan denetlenir.",
@@ -679,6 +682,9 @@ const I18N = {
     keyUseOrg: "Use the organization's key", keyUsedOrg: "Back to the organization's key.",
     orgIncludeKey: "Also write the shared API key into the organization settings",
     orgIncludeKeyHint: "The key is written to the file in plain text: anyone who can read the folder can see it. Give read access to the folder only to the people who use the app.",
+    orgKeyOpen: "⚠ These groups can read the file that holds the key: {0}. So nearly everyone on the network can see it. Ask IT to give read permission on the folder only to the group that uses the app, or untick the box (users then enter the key once themselves).",
+    orgKeyOpenUnknown: "The read permissions of the file that holds the key could not be found out; ask your IT who can read the folder.",
+    rd_everyone: "Everyone", rd_authenticated: "Authenticated Users (everyone signed in)", rd_users: "Users (all users)", rd_domain_users: "Domain Users (all users of the company)",
     orgKeyIncluded: "The shared API key was written too; users use it without entering it.", orgKeyMissing: "There is no API key to save; no key was written.",
     replyForm_enforced: "Judge reply form: enforced by the server (a verdict can only be written in the expected form).",
     replyForm_ignored: "Judge reply form: the server accepts it but does not apply it; verdicts are checked afterwards as before.",
@@ -3161,6 +3167,20 @@ function orgReplacedLine(o) {
   const label = (n) => { const k = "orgSet_" + n.replace(/\./g, "_"); const s = t(k); return s !== k ? s : n; };
   return " " + t("orgReplaced", names.map(label).join(", "));
 }
+// Whole crowds that can read the organization file while it holds the shared key: "" when there are none.
+function orgKeyOpenLine(crowds) {
+  if (crowds === null) return t("orgKeyOpenUnknown");
+  return (crowds || []).length ? t("orgKeyOpen", crowds.map((c) => t("rd_" + c)).join(", ")) : "";
+}
+async function checkOrgKey() {
+  const box = $("#org-key-open");
+  box.textContent = "";
+  if (!((state.info || {}).org || {}).org_key) return;
+  try {
+    const r = await getJSON("/api/org/key-readers");
+    if (r.key) box.textContent = orgKeyOpenLine(r.readers);
+  } catch (e) { /* the hint above says what to look after */ }
+}
 function renderOrgStatus() {
   const o = (state.info || {}).org || {};
   $("#org-status").textContent = orgLine(o) + orgIgnoredLine(o) + orgReplacedLine(o);
@@ -3174,6 +3194,7 @@ function renderOrgStatus() {
   $("#org-include-key").checked = !!o.org_key;
   $("#org-admins-me").innerHTML = t("orgAdminsMe", `<code>${esc((state.info || {}).user || "?")}</code>`);
   $("#org-save-status").textContent = "";
+  checkOrgKey();
 }
 async function saveOrg() {
   const st = $("#org-save-status");
@@ -3200,6 +3221,7 @@ async function saveOrg() {
     else lines.push(t("orgPointerFailed", r.pointer_error, folder));
     if ((r.warnings || []).includes("library_local")) lines.push(t("orgLibraryLocal", (state.info || {}).library || ""));
     st.innerHTML = lines.map((x) => `<div>${esc(x)}</div>`).join("");
+    $("#org-key-open").textContent = r.key_included ? orgKeyOpenLine(r.key_readers) : "";
     await loadInfo();
     $("#org-status").textContent = orgLine(state.info.org);
   } catch (e) {
