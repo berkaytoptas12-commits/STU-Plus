@@ -88,15 +88,15 @@ def test_a_picture_without_text_is_named_not_invented(tmp_path):
 
 
 def test_a_number_read_differently_every_time_is_not_guessed(monkeypatch):
-    readings = {2.0: "851.4", 1.3: "357.4"}
+    blank, readings = np.zeros((50, 300), np.uint8), {2.0: "851.4", 1.3: "357.4"}
     monkeypatch.setattr(ocr, "_read_pieces", lambda g, boxes, p, scale: [[[0, 0, 9, 9, readings[scale]]] if b[0] < 50 else [[0, 0, 9, 9, "350"]]
                                                                          for b in boxes])
     words = [[10, 10, 40, 20, "351.4"], [100, 10, 130, 20, "350"], [200, 10, 230, 20, "ns"]]
-    assert ocr._confirm(np.zeros((50, 300), np.uint8), words, 255) == 1
+    assert ocr._confirm(blank, words, 255, blank) == 1
     assert [w[4] for w in words] == [ocr.UNREADABLE, "350", "ns"]
     readings[1.3] = "851.4"         # two of three agree
     words = [[10, 10, 40, 20, "351.4"]]
-    assert ocr._confirm(np.zeros((50, 300), np.uint8), words, 255) == 0 and words[0][4] == "851.4"
+    assert ocr._confirm(blank, words, 255, blank) == 0 and words[0][4] == "851.4"
 
 
 def test_an_unreadable_number_supports_no_statement():
@@ -200,3 +200,75 @@ def test_closing_the_app_stops_between_two_pages(lib, monkeypatch):
     monkeypatch.setattr(ocr, "is_scanned", lambda page: path_pages.append(1) or True)
     with pytest.raises(IngestStopped):
         lib(gate=gate)
+
+
+# ------------------------------------------------------------------------------------------- what must not be lost
+
+def small_numbers(rng, texts=("122.1", "129.4"), rule=False):
+    """Two small numbers side by side on noisy paper, as a grey picture at 300 dpi; ``rule``: a real line under them."""
+    d = pymupdf.open()
+    p = d.new_page(width=200, height=60)
+    for i, t in enumerate(texts):
+        p.insert_text((60 + 24 * i, 30), t, fontsize=7, fontname="tiro")
+    if rule:
+        p.draw_line((40, 33.5), (150, 33.5), width=0.5)
+    pm = p.get_pixmap(dpi=300, colorspace=pymupdf.csGRAY)
+    a = np.frombuffer(pm.samples, np.uint8).reshape(pm.h, pm.stride)[:, :pm.w].astype(float)
+    return np.clip(a * 0.9 + 12 + rng.normal(0, 12, a.shape), 0, 255).astype(np.uint8)
+
+
+def test_the_feet_of_a_row_of_numbers_are_no_line():
+    """They were taken for one and wiped - with the decimal point: 122.1 became 1221."""
+    depth = np.zeros((9, 160), np.int32)
+    for x in range(4, 60, 9):
+        depth[3:6, x:x + 8] = ocr._CLIP
+    for x in range(88, 150, 9):
+        depth[3:6, x:x + 8] = ocr._CLIP
+    assert not ocr._solid(depth[3:6, 4:150]), "between two numbers there is paper"
+    assert ocr._solid(np.full((3, 160), ocr._CLIP)) and ocr._solid(depth[3:6, 4:58])
+    worn = np.full((3, 300), ocr._CLIP)
+    worn[:, 140:150] = 0
+    assert ocr._solid(worn), "a worn spot does not end a line"
+
+
+def test_a_thin_slice_through_letters_is_no_line():
+    depth = np.zeros((30, 300), np.int32)
+    depth[15, 20:280] = ocr._CLIP
+    assert not ocr._under_letters(depth, 15, 15, 20, 280)
+    for x in range(24, 270, 24):
+        depth[5:15, x:x + 9] = ocr._CLIP         # stems standing on it
+    assert ocr._under_letters(depth, 15, 15, 20, 280)
+    depth[:] = 0
+    depth[15:20, 20:280] = ocr._CLIP
+    assert not ocr._under_letters(depth, 15, 15, 20, 280), "one row of a thicker line"
+
+
+def test_a_point_that_is_seen_must_be_read():
+    rng = np.random.default_rng(5)
+    for texts, want in ((("122.1", "129.4"), True), (("1221", "3200"), False)):
+        gray = small_numbers(rng, texts)
+        k = 300 / 72
+        for i in range(2):
+            box = [(60 + 24 * i) * k, 24 * k, (60 + 24 * i + 16) * k, 30.4 * k, texts[i]]
+            assert ocr._has_point(gray, box, 241) is want, texts[i]
+
+
+@pytest.mark.parametrize("readings,want", [(["1221", "1221"], "[?]"), (["122.1", "122.1"], "122.1"),
+                                           (["122:1", "122:1"], "[?]")])
+def test_a_number_that_lost_its_point_is_not_a_value(monkeypatch, readings, want):
+    gray, k = small_numbers(np.random.default_rng(6)), 300 / 72
+    word = [60 * k, 24 * k, 76 * k, 30.4 * k, readings[0]]
+    monkeypatch.setattr(ocr, "_read_pieces", lambda g, boxes, paper, scale: [[[0, 0, 1, 1, readings[1]]] for _ in boxes])
+    ocr._confirm(gray, [word], 241, gray)
+    assert word[4] == want
+
+
+def test_a_number_that_was_touched_by_a_removed_line_must_read_the_same_with_it(monkeypatch):
+    gray, k = small_numbers(np.random.default_rng(7), ("350", "850")), 300 / 72
+    clean = gray.copy()
+    clean[int(27 * k):int(28 * k), :] = 241
+    seen = {id(clean): "350", id(gray): "850"}
+    monkeypatch.setattr(ocr, "_read_pieces", lambda g, boxes, paper, scale: [[[0, 0, 1, 1, seen[id(g)]]] for _ in boxes])
+    word = [60 * k, 24 * k, 76 * k, 30.4 * k, "350"]
+    ocr._confirm(clean, [word], 241, gray)
+    assert word[4] == "[?]"

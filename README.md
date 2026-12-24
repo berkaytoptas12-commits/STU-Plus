@@ -959,8 +959,10 @@ girerek açıyorsa model sunucuları için **"Sistem proxy ayarlarını kullan"*
   test edildi; gerçek JEDEC/PCI-SIG tablolarında (dönük sütun başlıkları, iç içe birleşik hücreler, sayfa
   kenarına taşan tablolar) bazı doğru satırlar "doğrulanmadı" kalabilir. Bu bilinçli bir tercihtir: emin
   olunamayan satır onaylanmaz, orijinal PDF metni kanıt olarak kalır.
-* OCR, bilgisayarda çizilip bozulmuş (200–300 dpi, eğik, gürültülü) yapay taramalarla ölçüldü; denenen tablolarda yanlış okunan
-  değer kalmadı, okunamayanlar `[?]` oldu. Gerçek, kötü taranmış bir standartla denenmedi: soluk baskı, el yazısı, damga ve çok
+* OCR, bilgisayarda çizilip bozulmuş (200–300 dpi, eğik, gürültülü) yapay taramalarla ölçüldü. Ayarlamada kullanılmayan 8
+  taramadaki 445 sayının 419'u (%94) aynen okundu; kalanı `[?]` oldu ya da bir adın parçasıydı ("DDR4-2400" yerine
+  "DDR¢ -2400"; böyle bir sütunun değeri doğrulanmaz). Yanlış okunmuş bir ölçü değeri çıkmadı, ama bu gerçek belgelerde hiç
+  çıkmayacağı anlamına gelmez. Gerçek, kötü taranmış bir standartla denenmedi: soluk baskı, el yazısı, damga ve çok
   küçük yazıda daha çok `[?]` ve yanlış harf beklenir. İki okuma aynı biçimde yanılırsa yanlış bir değer geçebilir. Türkçe
   harfler tanınmaz. Metin katmanı zaten olan (başka programın OCR'ından geçmiş) sayfalar yeniden okunmaz.
 * Yazma kilidi, bir bilgisayardaki ayrı programlarla ve bir ağ klasörü taklidiyle test edildi; gerçek bir ağ paylaşımında iki

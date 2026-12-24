@@ -30,7 +30,7 @@ from techrag.config import resource_path, write_text_atomic
 
 log = logging.getLogger("techrag.ocr")
 
-OCR_VERSION = 1         # raised when pages are read differently: cached pages are read again
+OCR_VERSION = 2         # raised when pages are read differently: cached pages are read again
 DPI = 300
 LANGUAGE = "eng"
 UNREADABLE = "[?]"      # in place of a number that was read differently every time
@@ -102,6 +102,28 @@ def _long_runs(depth: np.ndarray, length: int, share: float = 0.75) -> np.ndarra
     return out & (local >= 0.5 * 2 * near * _CLIP)
 
 
+def _solid(part: np.ndarray) -> bool:
+    """A ruling line has no gaps. The feet of a row of small numbers ("122.1   129.4") weigh like one over their whole width,
+    but between them there is paper."""
+    k = 21                          # pixels: the space between two numbers is wider, a worn spot of a line is not
+    if part.shape[1] <= 2 * k:
+        return True
+    cs = np.cumsum(np.pad(part, ((0, 0), (1, 0))), axis=1)
+    return bool(((cs[:, k:] - cs[:, :-k]).max(axis=0) < 0.4 * k * _CLIP).mean() <= 0.015)
+
+
+def _under_letters(depth: np.ndarray, y0: int, y1: int, x0: int, x1: int) -> bool:
+    """Whether a thin stroke is a slice through letters: over a part of it there is ink right above or below. Over a ruling
+    line there is next to none - or, where only one of its rows was found, over all of it: the line itself."""
+    if y1 - y0 > 3:
+        return False
+    for a, b in ((y0 - 4, y0 - 1), (y1 + 2, y1 + 5)):
+        rows = depth[max(0, a):max(0, b), x0:x1]
+        if len(rows) and 0.24 < (np.convolve(rows.mean(axis=0), np.ones(5) / 5, "same") > 0.5 * _CLIP).mean() < 0.8:
+            return True
+    return False
+
+
 def _strokes(mask: np.ndarray, depth: np.ndarray, length: float) -> list[tuple[int, int, int, int]]:
     """(first row, last row, x0, x1) of the ruling lines in a mask of horizontal strokes. The runs of neighbouring rows are
     one stroke. A line stands free: there is paper close above it and close below it - next to a row of pixels through a
@@ -124,7 +146,8 @@ def _strokes(mask: np.ndarray, depth: np.ndarray, length: float) -> list[tuple[i
             continue
         above = depth[max(0, y0 - _FREE):y0, x0:x1].mean(axis=1)
         below = depth[y1 + 1:y1 + 1 + _FREE, x0:x1].mean(axis=1)
-        if (not len(above) or above.min() < 0.2 * _CLIP) and (not len(below) or below.min() < 0.2 * _CLIP):
+        if (not len(above) or above.min() < 0.2 * _CLIP) and (not len(below) or below.min() < 0.2 * _CLIP) \
+                and _solid(depth[y0:y1 + 1, x0:x1]) and not _under_letters(depth, y0, y1, x0, x1):
             out.append((y0, y1, x0, x1))
     return out
 
@@ -219,10 +242,53 @@ def _letters(text: str) -> str:
     return "t" + text[1:] if len(text) > 1 and text[0] == "{" and text[1].isupper() and "}" not in text else text
 
 
-def _confirm(gray: np.ndarray, words: list[list], paper: int) -> int:
+def _blobs(mask: np.ndarray) -> list[tuple[int, int, int, int, int]]:
+    """(x0, y0, x1, y1, pixels) of the connected dark spots of a small picture."""
+    h, w = mask.shape
+    left = mask.copy()
+    out = []
+    for y, x in zip(*np.nonzero(mask)):
+        if not left[y, x]:
+            continue
+        left[y, x] = False
+        todo, ys, xs = [(y, x)], [y], [x]
+        while todo:
+            a, b = todo.pop()
+            for c in range(max(0, a - 1), min(h, a + 2)):
+                for d in range(max(0, b - 1), min(w, b + 2)):
+                    if left[c, d]:
+                        left[c, d] = False
+                        todo.append((c, d))
+                        ys.append(c)
+                        xs.append(d)
+        out.append((min(xs), min(ys), max(xs), max(ys), len(xs)))
+    return out
+
+
+def _has_point(gray: np.ndarray, word: list, paper: int) -> bool:
+    """Whether a small dot stands at the foot of a word, between its letters: the decimal point the reading must have."""
+    y, x = max(0, int(word[1]) - 3), max(0, int(word[0]) - 3)
+    ink = paper - gray[y:int(word[3]) + 8, x:int(word[2]) + 4].astype(float)
+    if ink.size == 0 or ink.shape[1] > 900:
+        return False
+    spots = _blobs(ink > 0.35 * np.percentile(ink, 97))
+    big = [b for b in spots if b[3] - b[1] > 0.45 * ink.shape[0]]
+    if len(big) < 2:
+        return False
+    foot = float(np.median([b[3] for b in big]))
+    size = foot - float(np.median([b[1] for b in big])) + 1
+    first, last = min(b[0] for b in big), max(b[2] for b in big)
+    return any(b[2] - b[0] < 0.32 * size and b[3] - b[1] < 0.32 * size and b[4] >= max(2.0, 0.006 * size * size)
+               and b[1] > foot - 0.33 * size and b[3] <= foot + 0.12 * size and first < b[0] and b[2] < last for b in spots)
+
+
+def _confirm(gray: np.ndarray, words: list[list], paper: int, before: np.ndarray) -> int:
     """Every word with a digit is read a second time on its own, larger; where the two readings differ a third one
-    decides, and a number no two readings agree on is not guessed: it becomes UNREADABLE. Returns how many did."""
-    todo = [w for w in words if any(ch.isdigit() for ch in w[4])]
+    decides, and a number no two readings agree on is not guessed: it becomes UNREADABLE. So does one whose decimal point is
+    seen but not read, and one that reads differently in the picture ``before`` the ruling lines were taken out of it (a
+    line went through it, or something was taken for a line). Returns how many did."""
+    numbers = [w for w in words if any(ch.isdigit() for ch in w[4])]
+    todo = numbers
     for scale in (2.0, 1.3):
         if not todo:
             break
@@ -239,10 +305,21 @@ def _confirm(gray: np.ndarray, words: list[list], paper: int) -> int:
                 w[5:] = [seen + [now]]
                 left.append(w)
         todo = left
-    for w in todo:
+    lost = list(todo)
+    good = [w for w in numbers if not any(w is x for x in lost)]
+    lost += [w for w in good if sum(ch.isdigit() for ch in w[4]) > 1 and not re.search(r"\d\D+\d", w[4])
+             and (_has_point(gray, w, paper) or _has_point(before, w, paper))]
+    lost += [w for w in good if re.search(r"\d\d:\d", w[4])]          # "332:1": a speck over the point; 332 alone would be a value
+    cut = [w for w in good if (gray[int(w[1]) + 1:int(w[3]) - 1, int(w[0]):int(w[2])] != before[int(w[1]) + 1:int(w[3]) - 1, int(w[0]):int(w[2])]).any()]
+    if cut:
+        boxes = [(int(w[0]) - 7, int(w[1]) - 5, int(w[2]) + 8, int(w[3]) + 6) for w in cut]
+        for w, got in zip(cut, _read_pieces(before, boxes, paper, 2.0)):
+            if _digits(" ".join(x[4] for x in sorted(got, key=lambda x: x[0]))) != _digits(w[4]):
+                lost.append(w)
+    for w in lost:
         w[4] = UNREADABLE
         del w[5:]
-    return len(todo)
+    return len(lost)
 
 
 def _read(page) -> dict:
@@ -263,14 +340,19 @@ def _read(page) -> dict:
             if len(boxes) < 4:
                 continue
             pieces = [(int(round(c[0] / k)) + 3, int(round(c[1] / k)) + 3, int(round(c[2] / k)) - 3, int(round(c[3] / k)) - 3) for c in boxes]
-            again = [w for part in _read_pieces(clean, pieces, paper, SHEET_SCALE) for w in part]
+            size = [(b[2] - b[0]) * (b[3] - b[1]) for b in pieces]
+            again = []
+            for i, part in enumerate(_read_pieces(clean, pieces, paper, SHEET_SCALE)):
+                # on a crooked scan cells can lie over each other: a word belongs to the smallest one it is in
+                inner = [b for j, b in enumerate(pieces) if (size[j], j) < (size[i], i)]
+                again += [w for w in part if not any(b[0] <= (w[0] + w[2]) / 2 <= b[2] and b[1] <= (w[1] + w[3]) / 2 <= b[3] for b in inner)]
             x0, y0, x1, y1 = (v / k for v in table.bbox)
             outside = [w for w in words if not (x0 <= (w[0] + w[2]) / 2 <= x1 and y0 <= (w[1] + w[3]) / 2 <= y1)]
             if len(again) >= 0.7 * (len(words) - len(outside)):
                 words = outside + again
         doc.close()
     if words:
-        _confirm(clean, words, int(np.median(gray[::7, ::7])))
+        _confirm(clean, words, int(np.median(gray[::7, ::7])), gray)
     return {"words": [[round(v * k, 1) for v in w[:4]] + [w[4]] for w in words], "lines": [[round(v * k, 1) for v in ln] for ln in lines]}
 
 

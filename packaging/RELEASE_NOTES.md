@@ -22,7 +22,8 @@
   Çizgisiz tablo düzeltmesi ve taranmış sayfalar için bütün belgeler bir kez yeniden okunur; görsel modelin cevapları
   önbellekten gelir, o zamana kadar eski indeks çalışır. Birden çok yönetici varsa hepsi bu sürüme geçmeli: eski sürüm
   yazma kilidini tanımaz.
-- Doğrulanan: testler (sahte model sunucusu, gerçek tarayıcı, yapay belgeler ve yapay taramalar). Gerçek model sunucusu,
+- Doğrulanan: testler (sahte model sunucusu, gerçek tarayıcı, yapay belgeler). OCR: yapay taramalardaki 445 sayının %94'ü
+  aynen okundu, yanlış okunmuş ölçü değeri çıkmadı; gerçekte olabilir, taranmış sayfadaki değeri sayfadan kontrol edin. Gerçek model sunucusu,
   gerçek taranmış standartlar ve gerçek ağ klasöründe iki bilgisayarla denenmedi.
 
 ### 0.1.11 — eksik standart uyarısı, şekiller, uzman soruları
