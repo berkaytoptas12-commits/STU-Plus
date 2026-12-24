@@ -153,6 +153,11 @@ const I18N = {
     evalRetrievalOnly: "Yalnızca erişim (model cevabı üretmeden recall@k / MRR)", evalRun: "Çalıştır", evalStop: "Durdur",
     evalRunning: "{0}/{1} soru", evalDone: "Tamamlandı — rapor kaydedildi", evalCancelled: "Durduruldu (rapor kaydedilmedi)",
     evalFailed: "Başarısız: {0}", evalNoFile: "Bir .yaml dosyası seçin.", evalHistory: "Önceki raporlar", evalNoReports: "Kayıtlı rapor yok.",
+    evalSetExpert: "Uzman soruları ({0} onaylı, {1} taslak bekliyor)", exCount: "Yeni taslak sayısı", exMake: "Taslak üret", exReview: "Taslakları incele", exOpen: "Sayfayı aç",
+    exHint: "Model belgelerdeki kurallardan soru taslağı yazar; siz sayfasına bakıp onaylar, düzeltir ya da silersiniz. Yalnızca onayladıklarınız ölçülür. Kişisel belgeler kullanılmaz.",
+    exQuestion: "Soru", exKeywords: "Doğru cevapta geçmesi gerekenler (; ile ayırın, | ile seçenek: 32 | otuz iki)", exNote: "Beklenen cevap", exPage: "Sayfa",
+    exApprove: "Doğru, onayla", exSave: "Kaydet", exReject: "Sil", exApproved: "✓ onaylı", exDraft: "taslak", exNone: "Henüz soru yok. “Taslak üret” ile başlayın.",
+    exMaking: "Taslak yazılıyor: {0}/{1}", exMade: "{0} taslak hazır ({1} parçaya bakıldı). Kullanılamayan taslaklar gösterilmez.", exNothing: "Yeni taslak çıkmadı: {0} parçaya bakıldı, hiçbirinden denetimden geçen bir soru yazılamadı.",
     evalNotBenchmark: "Doğrulanmış benchmark değil: maddelerin beklenen değerleri belgelerinize karşı bir uzman tarafından kontrol edilmedi; sayılar göstergedir.",
     evalBenchmark: "Tüm maddeler uzman tarafından belgelere karşı doğrulanmış.",
     evalHead: "{0} soru ({1} cevaplanabilir, {2} cevaplanamaz), {3} hata, {4} uzman doğrulamalı madde",
@@ -165,7 +170,7 @@ const I18N = {
     m_page_accuracy: "Doğru sayfa", m_evidence_location_accuracy: "Doğru kanıt konumu",
     m_internal_verification_pass_rate: "İç doğrulamanın kabul ettiği ifadeler (bağımsız doğruluk ölçüsü değildir)", m_avg_seconds: "Ortalama süre (sn)",
     evalDownload: "Dosyayı indir (düzenleyip kendi dosyanız olarak yükleyin)",
-    evalSetNameBundled: "örnek soru seti", evalSetNameFeedback: "geri bildirimden", evalSetNameLibrary: "kütüphane tablolarından",
+    evalSetNameBundled: "örnek soru seti", evalSetNameFeedback: "geri bildirimden", evalSetNameLibrary: "kütüphane tablolarından", evalSetNameExpert: "uzman soruları",
     evalCompare: "Karşılaştırma", cmpRun: "Karşılaştır", cmpBefore: "Önce", cmpAfter: "Sonra", cmpDiff: "Fark",
     cmpHint: "İki raporu yan yana koyar: neyin düzeldiğini, neyin bozulduğunu ve iki çalıştırma arasında neyin değiştiğini gösterir.",
     cmpN: "{0} soru", cmpCorrect: "{0} doğru", cmpPoints: "{0} puan", cmpOn: "açık", cmpOff: "kapalı", cmpUnknown: "bilinmiyor",
@@ -555,6 +560,11 @@ const I18N = {
     evalRetrievalOnly: "Retrieval only (recall@k / MRR, no model answers)", evalRun: "Run", evalStop: "Stop",
     evalRunning: "{0}/{1} questions", evalDone: "Finished — report saved", evalCancelled: "Stopped (no report saved)",
     evalFailed: "Failed: {0}", evalNoFile: "Choose a .yaml file.", evalHistory: "Previous reports", evalNoReports: "No saved reports.",
+    evalSetExpert: "Expert questions ({0} approved, {1} drafts waiting)", exCount: "New drafts", exMake: "Draft questions", exReview: "Review the drafts", exOpen: "Open the page",
+    exHint: "The model drafts questions from the rules in the documents; you look at the page and approve, correct or delete them. Only what you approve is measured. Personal documents are not used.",
+    exQuestion: "Question", exKeywords: "What a right answer must contain (separate with ; alternatives with | : 32 | thirty-two)", exNote: "Expected answer", exPage: "Page",
+    exApprove: "Right, approve", exSave: "Save", exReject: "Delete", exApproved: "✓ approved", exDraft: "draft", exNone: "No questions yet. Start with “Draft questions”.",
+    exMaking: "Writing drafts: {0}/{1}", exMade: "{0} draft(s) ready ({1} passages looked at). Unusable drafts are not shown.", exNothing: "No new draft: {0} passages were looked at, none gave a question that passed the checks.",
     evalNotBenchmark: "Not a validated benchmark: the items' expected values were not checked against your documents by an expert; the numbers are indicative.",
     evalBenchmark: "All items are expert-verified against the documents.",
     evalHead: "{0} questions ({1} answerable, {2} unanswerable), {3} errors, {4} expert-verified items",
@@ -567,7 +577,7 @@ const I18N = {
     m_page_accuracy: "Correct page", m_evidence_location_accuracy: "Correct evidence location",
     m_internal_verification_pass_rate: "Statements accepted by the internal checks (not an independent accuracy measure)", m_avg_seconds: "Average time (s)",
     evalDownload: "Download the file (edit it and load it as your own file)",
-    evalSetNameBundled: "example set", evalSetNameFeedback: "from feedback", evalSetNameLibrary: "from the library's tables",
+    evalSetNameBundled: "example set", evalSetNameFeedback: "from feedback", evalSetNameLibrary: "from the library's tables", evalSetNameExpert: "expert questions",
     evalCompare: "Comparison", cmpRun: "Compare", cmpBefore: "Before", cmpAfter: "After", cmpDiff: "Change",
     cmpHint: "Puts two reports side by side: what got better, what got worse, and what was different between the two runs.",
     cmpN: "{0} questions", cmpCorrect: "{0} correct", cmpPoints: "{0} points", cmpOn: "on", cmpOff: "off", cmpUnknown: "unknown",
@@ -2705,7 +2715,8 @@ function evalSummaryHtml(s, meta = {}) {
   return h + "</table>";
 }
 function evalSetName(set) {
-  return set === "bundled" ? t("evalSetNameBundled") : set === "feedback" ? t("evalSetNameFeedback") : set === "library" ? t("evalSetNameLibrary") : set || "";
+  return set === "bundled" ? t("evalSetNameBundled") : set === "feedback" ? t("evalSetNameFeedback") : set === "library" ? t("evalSetNameLibrary")
+    : set === "expert" ? t("evalSetNameExpert") : set || "";
 }
 
 // ---- two reports side by side (/api/eval/compare)
@@ -2819,6 +2830,9 @@ async function loadEvalInfo() {
   $("#eval-set-bundled").textContent = t("evalSetBundled", info.sets.bundled);
   $("#eval-set-feedback").textContent = t("evalSetFeedback", info.sets.feedback);
   $("#eval-set-library").textContent = t("evalSetLibrary", info.sets.library);
+  const ex = info.sets.expert || { approved: 0, drafts: 0 };
+  $("#eval-set-expert").textContent = t("evalSetExpert", ex.approved, ex.drafts);
+  $("input[name=eval-set][value=expert]").disabled = $("#btn-ex-download").disabled = !ex.approved;
   $("input[name=eval-set][value=library]").disabled = $("#btn-eval-download-library").disabled = !info.sets.library;
   const box = $("#eval-reports");
   if (!info.reports.length) box.innerHTML = `<p class="small muted">${esc(t("evalNoReports"))}</p>`;
@@ -2855,7 +2869,79 @@ async function loadEvalPage() {
     const info = await loadEvalInfo();
     await loadFeedbackInfo();
     if (info.running) pollEval(info.running);
+    if (info.drafting) pollDrafts(info.drafting);
   } catch (e) { $("#eval-status").textContent = `${t("errorPrefix")}: ${e.message}`; }
+}
+// Questions drafted by the model: each one is looked at by a person, with its page open beside it, before it counts.
+const exWords = (text) => text.split(";").map((k) => k.split("|").map((x) => x.trim()).filter(Boolean)).filter((k) => k.length).map((k) => (k.length > 1 ? k : k[0]));
+const exText = (keywords) => (keywords || []).map((k) => (Array.isArray(k) ? k.join(" | ") : k)).join("; ");
+function exCard(q) {
+  const div = document.createElement("div");
+  const approved = q.status === "expert_verified";
+  div.className = "ex-card";
+  div.dataset.id = q.id;
+  div.innerHTML = `<div class="small muted"><span class="ex-state${approved ? " ok" : ""}">${esc(t(approved ? "exApproved" : "exDraft"))}</span> ${esc(q.doc_title || q.document || "")}</div>
+    <label class="small">${esc(t("exQuestion"))}<textarea class="ex-q" rows="2" maxlength="600"></textarea></label>
+    <label class="small">${esc(t("exNote"))}<textarea class="ex-n" rows="3" maxlength="1500"></textarea></label>
+    <label class="small">${esc(t("exKeywords"))}<input class="ex-k" maxlength="600"></label>
+    <div class="row"><label class="small ex-page">${esc(t("exPage"))}<input class="ex-p" type="number" min="1"></label>
+      <button type="button" class="ghost small ex-open"${q.doc_id ? "" : " disabled"}>${esc(t("exOpen"))}</button>
+      <button type="button" class="small ex-ok">${esc(t(approved ? "exSave" : "exApprove"))}</button>
+      <button type="button" class="ghost small ex-no">${esc(t("exReject"))}</button><span class="small muted ex-msg"></span></div>`;
+  $(".ex-q", div).value = q.question;
+  $(".ex-n", div).value = q.note || "";
+  $(".ex-k", div).value = exText(q.keywords);
+  $(".ex-p", div).value = (q.pages || [])[0] || 1;
+  const send = async (change) => {
+    try {
+      await api(`/api/eval/drafts/${encodeURIComponent(q.id)}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(change) });
+      await loadEvalInfo();
+      if (change.status === "rejected") div.remove();
+      else { const s = $(".ex-state", div); s.textContent = t("exApproved"); s.classList.add("ok"); $(".ex-ok", div).textContent = t("exSave"); $(".ex-msg", div).textContent = ""; }
+    } catch (e) { $(".ex-msg", div).textContent = `${t("errorPrefix")}: ${e.message}`; }
+  };
+  $(".ex-ok", div).addEventListener("click", () => send({ status: "expert_verified", question: $(".ex-q", div).value, note: $(".ex-n", div).value,
+    keywords: exWords($(".ex-k", div).value), pages: [Math.max(1, parseInt($(".ex-p", div).value, 10) || 1)] }));
+  $(".ex-no", div).addEventListener("click", () => send({ status: "rejected" }));
+  $(".ex-open", div).addEventListener("click", () => {
+    $("#dlg-admin").close();
+    showDocument(q.doc_id, parseInt($(".ex-p", div).value, 10) || 1);
+  });
+  return div;
+}
+async function loadDrafts() {
+  const box = $("#ex-list");
+  box.hidden = false;
+  const qs = (await getJSON("/api/eval/drafts")).questions;
+  box.innerHTML = qs.length ? "" : `<p class="small muted">${esc(t("exNone"))}</p>`;
+  for (const q of qs) box.append(exCard(q));
+}
+async function makeDrafts() {
+  const n = Math.min(100, Math.max(1, parseInt($("#ex-count").value, 10) || 20));
+  try { pollDrafts((await postJSON("/api/eval/drafts", { count: n })).job); } catch (e) { $("#eval-status").textContent = `${t("errorPrefix")}: ${e.message}`; }
+}
+async function pollDrafts(id) {
+  const status = $("#eval-status");
+  state.evalJob = id;
+  $("#btn-ex-make").disabled = $("#btn-eval-run").disabled = true;
+  $("#btn-eval-stop").hidden = false;
+  for (;;) {
+    let job;
+    try { job = await getJSON(`/api/jobs/${id}`); } catch (e) { status.textContent = `${t("errorPrefix")}: ${e.message}`; break; }
+    const p = job.progress || {};
+    status.textContent = t("exMaking", p.done || 0, p.total || 0);
+    if (job.status === "done" || job.status === "cancelled") {
+      const r = job.report || {};
+      try { await loadEvalInfo(); await loadDrafts(); } catch (e) { /* the page shows them when it is opened again */ }
+      status.textContent = r.made ? t("exMade", r.made, r.tried) : t("exNothing", r.tried || 0);
+      break;
+    }
+    if (job.status === "failed") { status.textContent = t("evalFailed", (job.messages || []).slice(-1)[0] || ""); break; }
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  state.evalJob = null;
+  $("#btn-ex-make").disabled = $("#btn-eval-run").disabled = false;
+  $("#btn-eval-stop").hidden = true;
 }
 function evalLibraryLimit() {
   const n = parseInt($("#eval-library-limit").value, 10);
@@ -3789,6 +3875,13 @@ function bind() {
   $("#btn-eval-download-library").addEventListener("click", () =>
     downloadText(`/api/eval/questions?set=library&limit=${evalLibraryLimit()}`, "library_questions.yaml")
       .catch((e) => { $("#eval-status").textContent = `${t("errorPrefix")}: ${e.message}`; }));
+  $("#btn-ex-make").addEventListener("click", makeDrafts);
+  $("#btn-ex-review").addEventListener("click", () => {
+    if (!$("#ex-list").hidden) { $("#ex-list").hidden = true; return; }
+    loadDrafts().catch((e) => { $("#eval-status").textContent = `${t("errorPrefix")}: ${e.message}`; });
+  });
+  $("#btn-ex-download").addEventListener("click", () => downloadText("/api/eval/questions?set=expert", "expert_questions.yaml")
+    .catch((e) => { $("#eval-status").textContent = `${t("errorPrefix")}: ${e.message}`; }));
   $("#btn-fb-send").addEventListener("click", submitFeedback);
   $("#btn-pick-lib").addEventListener("click", async () => { await pickFolder($("#lib-new-path")); showLibPending(); });
   $("#lib-new-path").addEventListener("input", showLibPending);

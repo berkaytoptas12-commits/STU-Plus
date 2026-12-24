@@ -339,3 +339,46 @@ def test_the_figure_setting_is_saved(ui):  # noqa: F811
     ui.wait_for_function("() => document.querySelector('#adm-settings-status').textContent.length > 0")
     s = ui.evaluate("async () => (await (await fetch('/api/settings')).json())")
     assert s["answer"]["figure_statements"] is False and s["answer"]["source_quotes"] is True
+
+
+# ------------------------------------------------------------------------------------------ expert questions
+
+def test_an_expert_reviews_the_drafts(ui, cfg):  # noqa: F811
+    from techrag.evaldrafts import QuestionStore
+
+    qs = QuestionStore(cfg.user_data_dir)
+    base = {"status": "draft", "kind": "design", "keywords": ["REFRESH", ["7.8 us", "7,8 us"]], "document": "ddr/JESD79-4C_DDR4_Mini.pdf",
+            "doc_title": "JESD79-4C " + EVIL, "pages": [6], "note": "Beklenen " + EVIL}
+    qs.extend([{**base, "id": "ex-a", "key": "a", "question": "REFRESH ne sıklıkla verilir? " + EVIL},
+               {**base, "id": "ex-b", "key": "b", "question": "İkinci soru?"}])
+    _admin(ui, "adm-eval")
+    ui.wait_for_function("() => document.querySelector('#eval-set-expert').textContent.includes('0 onaylı, 2 taslak')")
+    assert ui.is_disabled("input[name=eval-set][value=expert]"), "drafts cannot be measured"
+    ui.click("#btn-ex-review")
+    ui.wait_for_selector(".ex-card[data-id=ex-a]")
+    assert ui.locator(".ex-card img, .ex-card script, .ex-card b").count() == 0 and not ui.evaluate("() => window.pwned")
+    assert ui.input_value(".ex-card[data-id=ex-a] .ex-k") == "REFRESH; 7.8 us | 7,8 us"
+    if os.environ.get("SHOT2"):
+        ui.screenshot(path=os.environ["SHOT2"])
+    ui.fill(".ex-card[data-id=ex-a] .ex-k", " ; ")
+    ui.click(".ex-card[data-id=ex-a] .ex-ok")
+    ui.wait_for_function("() => /keyword/.test(document.querySelector('.ex-card[data-id=ex-a] .ex-msg').textContent)")
+    ui.fill(".ex-card[data-id=ex-a] .ex-k", "REFRESH; 7.8 us | 7,8 us")
+    ui.fill(".ex-card[data-id=ex-a] .ex-q", "DDR4 REFRESH aralığı nedir?")
+    ui.click(".ex-card[data-id=ex-a] .ex-ok")
+    ui.wait_for_function("() => document.querySelector('#eval-set-expert').textContent.includes('1 onaylı, 1 taslak')")
+    assert "onaylı" in ui.inner_text(".ex-card[data-id=ex-a] .ex-state") and ui.is_enabled("input[name=eval-set][value=expert]")
+    ui.click(".ex-card[data-id=ex-b] .ex-no")
+    ui.wait_for_function("() => !document.querySelector('.ex-card[data-id=ex-b]')")
+    got = {d["id"]: d for d in qs.items()}
+    assert got["ex-a"]["status"] == "expert_verified" and got["ex-a"]["question"] == "DDR4 REFRESH aralığı nedir?"
+    assert got["ex-a"]["keywords"] == ["REFRESH", ["7.8 us", "7,8 us"]] and got["ex-b"] == {"id": "ex-b", "key": "b", "status": "rejected"}
+    ui.click(".ex-card[data-id=ex-a] .ex-open")
+    ui.wait_for_function("() => /Sayfa 6/.test((document.querySelector('#tab-source .pv-label') || {}).textContent || '')")
+
+
+def test_drafting_says_what_it_did(ui):  # noqa: F811
+    _admin(ui, "adm-eval")
+    ui.click("#btn-ex-make")       # the test's model answers "OK": nothing usable
+    ui.wait_for_function("() => /Yeni taslak çıkmadı|taslak hazır/.test(document.querySelector('#eval-status').textContent)")
+    assert "Yeni taslak çıkmadı" in ui.inner_text("#eval-status") and ui.is_enabled("#btn-ex-make") and ui.is_enabled("#btn-eval-run")

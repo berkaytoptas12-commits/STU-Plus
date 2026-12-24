@@ -65,9 +65,9 @@ class FeedbackStore:
         except FileNotFoundError:
             return []
         except ValueError:
-            aside = self.path.with_name(f"feedback.damaged-{datetime.now(timezone.utc).strftime('%Y%m%d%H%M%S%f')}.json")
+            aside = self.path.with_name(f"{self.path.stem}.damaged-{datetime.now(timezone.utc).strftime('%Y%m%d%H%M%S%f')}.json")
             self.path.replace(aside)
-            log.warning("the feedback file is damaged; it was kept as %s and a new one started", aside.name)
+            log.warning("the file %s is damaged; it was kept as %s and a new one started", self.path.name, aside.name)
             return []
         return [d for d in data if isinstance(d, dict)]
 

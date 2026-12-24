@@ -371,6 +371,14 @@
           <input type="number" id="eval-library-limit" min="1" max="2000" step="1" value="100"></label>
           <button type="button" class="ghost small" id="btn-eval-download-library" data-i18n="evalDownload"></button>
           <p class="hint" data-i18n="evalLibraryHint"></p></div>
+        <label><input type="radio" name="eval-set" value="expert"> <span id="eval-set-expert"></span></label>
+        <div class="eval-library"><label class="small"><span data-i18n="exCount"></span>
+          <input type="number" id="ex-count" min="1" max="100" step="1" value="20"></label>
+          <button type="button" class="ghost small" id="btn-ex-make" data-i18n="exMake"></button>
+          <button type="button" class="ghost small" id="btn-ex-review" data-i18n="exReview"></button>
+          <button type="button" class="ghost small" id="btn-ex-download" data-i18n="evalDownload"></button>
+          <p class="hint" data-i18n="exHint"></p></div>
+        <div id="ex-list" class="ex-list" hidden></div>
         <label><input type="radio" name="eval-set" value="custom"> <span data-i18n="evalSetCustom"></span>
           <input type="file" id="eval-file" accept=".yaml,.yml"></label>
       </div>

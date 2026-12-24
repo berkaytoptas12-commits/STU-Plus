@@ -129,12 +129,24 @@ class FeedbackRequest(BaseModel):
 
 
 class EvalRequest(BaseModel):
-    set: str = "bundled"              # bundled | feedback | library | custom
+    set: str = "bundled"              # bundled | feedback | library | expert | custom
     yaml: Optional[str] = Field(default=None, max_length=2_000_000)   # the custom set's file content
     name: str = Field(default="", max_length=200)                      # the custom set's file name
     limit: int = Field(default=100, ge=1, le=2000)                     # questions of the library's own set
     retrieval_only: bool = False
     mode: str = ""                    # which chat model answers: "fast" | "deep"/""
+
+
+class DraftRequest(BaseModel):
+    count: int = Field(default=20, ge=1, le=100)
+
+
+class QuestionChange(BaseModel):
+    question: Optional[str] = Field(default=None, max_length=2000)
+    note: Optional[str] = Field(default=None, max_length=4000)
+    keywords: Optional[list] = Field(default=None, max_length=30)
+    pages: Optional[list[int]] = Field(default=None, max_length=20)
+    status: Optional[str] = None      # draft | expert_verified | rejected
 
 
 STOPPED_MESSAGE = "stopped: the application is closing (remaining documents are processed by the next rescan)"
@@ -1460,11 +1472,67 @@ def create_app(cfg: Config, engine: Optional[RAGEngine] = None, warmup: bool = T
             bundled = len(load_items(bundled_questions()))
         except Exception:
             bundled = 0
-        running = next((j["id"] for j in jobs.items.values()
-                        if j["kind"] == "eval" and j["status"] in ("queued", "running")), None)
+        running, drafting = (next((j["id"] for j in jobs.items.values()
+                                   if j["kind"] == kind and j["status"] in ("queued", "running")), None)
+                             for kind in ("eval", "eval-drafts"))
         return {"sets": {"bundled": bundled, "feedback": len(candidate_items(feedback_store().items())),
-                         "library": library_items(e.store, 1)[1] if e else 0},
-                "reports": list_reports(eval_dir()), "running": running}
+                         "library": library_items(e.store, 1)[1] if e else 0,
+                         "expert": question_store().counts()},
+                "reports": list_reports(eval_dir()), "running": running, "drafting": drafting}
+
+    # questions the model drafts and an expert approves (techrag.evaldrafts)
+    def question_store():
+        from techrag.evaldrafts import QuestionStore
+
+        return QuestionStore(state["cfg"].user_data_dir)
+
+    @app.get("/api/eval/drafts", dependencies=admin_guard)
+    def eval_drafts():
+        qs = question_store()
+        ids = {d.rel_path or d.path: d.id for d in eng().shared.documents() if not d.missing}
+        order = {"draft": 0, "expert_verified": 1}
+        out = [{k: v for k, v in d.items() if k != "key"} | {"doc_id": ids.get(d.get("document", ""))} for d in qs.questions()]
+        return {"questions": sorted(out, key=lambda d: order[d["status"]]), "counts": qs.counts()}
+
+    @app.post("/api/eval/drafts", dependencies=admin_guard)
+    def make_eval_drafts(req: DraftRequest = DraftRequest()):
+        """The model drafts questions from the shared library's text in the background; nothing is measured with them
+        until a person has approved them."""
+        from techrag.evaldrafts import make_drafts
+        from techrag.ingest.quality import scrub
+
+        if any(j["kind"] in ("eval", "eval-drafts") and j["status"] in ("queued", "running") for j in jobs.items.values()):
+            raise HTTPException(409, "an evaluation is already running")
+        e = eng()
+        job = jobs.create("eval-drafts")
+        job["cancel"] = False
+        job["progress"] = {"done": 0, "total": req.count}
+
+        def run():
+            job["status"] = "running"
+            try:
+                job["report"] = make_drafts(e.store, e.llm, question_store(), req.count,
+                                            progress=lambda n, total: job["progress"].update(done=n, total=total),
+                                            should_stop=lambda: job["cancel"] or jobs.gate.stop.is_set())
+                job["status"] = "cancelled" if job["cancel"] else "done"
+            except Exception as exc:
+                job["messages"].append(f"ERROR: {scrub(f'{exc.__class__.__name__}: {exc}')}")
+                job["status"] = "failed"
+
+        threading.Thread(target=run, daemon=True).start()
+        return {"job": job["id"]}
+
+    @app.put("/api/eval/drafts/{qid}", dependencies=admin_guard)
+    def change_eval_draft(qid: str, req: QuestionChange):
+        try:
+            item = question_store().update(qid, req.model_dump(exclude_none=True))
+        except ValueError:
+            raise HTTPException(400, "a question needs at least one keyword the right answer contains")
+        except OSError as exc:
+            raise HTTPException(500, f"the question could not be saved: {exc.__class__.__name__}")
+        if item is None:
+            raise HTTPException(404, "question not found")
+        return {"ok": True, "counts": question_store().counts()}
 
     @app.get("/api/eval/questions", dependencies=admin_guard)
     def eval_questions(set: str = "bundled", limit: int = Query(100, ge=1, le=2000)):
@@ -1473,6 +1541,11 @@ def create_app(cfg: Config, engine: Optional[RAGEngine] = None, warmup: bool = T
         from techrag.evallibrary import export_yaml, library_items
         from techrag.evaluation import bundled_questions
 
+        if set == "expert":
+            from techrag.evaldrafts import export_yaml as export_expert
+
+            return Response(export_expert(question_store()), media_type="text/yaml; charset=utf-8",
+                            headers={"Content-Disposition": 'attachment; filename="expert_questions.yaml"'})
         if set == "library":
             return Response(export_yaml(library_items(eng().store, limit)[0]), media_type="text/yaml; charset=utf-8",
                             headers={"Content-Disposition": 'attachment; filename="library_questions.yaml"'})
@@ -1512,7 +1585,7 @@ def create_app(cfg: Config, engine: Optional[RAGEngine] = None, warmup: bool = T
         from techrag.feedback import candidate_items
         from techrag.ingest.quality import scrub
 
-        if any(j["kind"] == "eval" and j["status"] in ("queued", "running") for j in jobs.items.values()):
+        if any(j["kind"] in ("eval", "eval-drafts") and j["status"] in ("queued", "running") for j in jobs.items.values()):
             raise HTTPException(409, "an evaluation is already running")
         try:
             if req.set == "bundled":
@@ -1521,6 +1594,10 @@ def create_app(cfg: Config, engine: Optional[RAGEngine] = None, warmup: bool = T
                 items, label = parse_items(candidate_items(feedback_store().items())), "feedback"
             elif req.set == "library":
                 items, label = parse_items(library_items(eng().store, req.limit)[0]), "library"
+            elif req.set == "expert":
+                from techrag.evaldrafts import items as expert_items
+
+                items, label = parse_items(expert_items(question_store())), "expert"
             elif req.set == "custom":
                 items, label = load_items_text(req.yaml or ""), Path(req.name or "custom.yaml").name
             else:
@@ -1559,7 +1636,7 @@ def create_app(cfg: Config, engine: Optional[RAGEngine] = None, warmup: bool = T
     @app.post("/api/jobs/{job_id}/cancel", dependencies=guard)
     def cancel_job(job_id: str):
         job = jobs.items.get(job_id)
-        if not job or job["kind"] != "eval":
+        if not job or job["kind"] not in ("eval", "eval-drafts"):
             raise HTTPException(404, "no evaluation with this id")
         job["cancel"] = True
         return {"ok": True}
