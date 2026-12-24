@@ -132,6 +132,7 @@ const I18N = {
     adminSettingsHint: "Cevaplama, gelişmiş ayarlar, bağlantı güvenliği, görsel model, embedding ve reranker: Admin › Ayarlar.",
     adminSettingsIntro: "Admin ayarları: görsel model, embedding ve reranker sunucuları, cevaplama, gelişmiş ayarlar ve bağlantı güvenliği. Ortak API anahtarı ve sohbet modeli Ayarlar penceresindedir.",
     advMaxTokens: "Cevap uzunluğu sınırı (token)", advThinkTokens: "Düşünme için ek yer (token; düşünme açıkken sınıra eklenir)",
+    libraryBusy: "Ortak kütüphaneye şu anda {0} ({1}) yazıyor; başlangıç: {2}. İki kişi aynı anda yazarsa indeks bozulabilir. Onun işi bitince yeniden deneyin.",
     rebuildNote: "“Tamamen yeniden oluştur” işaretli: değişmemiş olanlar da dahil bütün belgeler ({0}) baştan işlenir. Bu uzun sürebilir.",
     advContext: "Model bağlam uzunluğu (token)", ctxInfo: "sunucunun bildirdiği: {0} · kullanılan: {1}",
     ctxUnknown: "sunucu bağlam uzunluğunu bildirmiyor; bu değer kullanılır",
@@ -550,6 +551,7 @@ const I18N = {
     adminSettingsHint: "Answering, advanced settings, connection security, vision model, embedding and reranker: Admin › Settings.",
     adminSettingsIntro: "Admin settings: the vision, embedding and reranker servers, answering, advanced settings and connection security. The shared API key and the chat model are in the Settings window.",
     advMaxTokens: "Length limit of an answer (tokens)", advThinkTokens: "Extra room for thinking (tokens; added to the limit while the model thinks)",
+    libraryBusy: "The shared library is being written by {0} ({1}) now, since {2}. Two people writing at once could damage the index. Try again when they are done.",
     rebuildNote: "“Full rebuild” is ticked: all documents ({0}), unchanged ones included, are processed from scratch. This can take long.",
     advContext: "Model context length (tokens)", ctxInfo: "server reports: {0} · used: {1}",
     ctxUnknown: "the server does not report its context length; this value is used",
@@ -956,6 +958,10 @@ async function api(path, opts = {}) {
   if (!res.ok) {
     let msg = `${res.status} ${res.statusText}`;
     try { const j = await res.json(); msg = j.detail || msg; } catch { /* not json */ }
+    if (res.status === 409 && String(msg).startsWith("library_busy|")) {
+      const [, user, machine, since] = String(msg).split("|");
+      msg = t("libraryBusy", user, machine, fmtTime(since));
+    }
     if (res.status === 403 && msg === "admin_required") {
       msg = t("adminLocked");
       if (path !== "/api/info") loadInfo().catch(() => {});   // the list may have changed since the page loaded

@@ -29,6 +29,7 @@ from techrag import __version__, admins, askctx, mirror, org, readers, tls
 from techrag.api import APIClient, check_service, configure_tls, current_tls, error_code, normalize_base_url
 from techrag.config import (APP_TITLE, PERSONAL_INDEX_DIR, Config, ServiceConfig, _apply_env, apply_dict, resource_path, same_path,
                             usable)
+from techrag.liblock import LibraryBusy, release_all
 from techrag.engine import RAGEngine
 from techrag.store import Store
 from techrag.ingest.loaders import SUPPORTED_SUFFIXES
@@ -174,7 +175,10 @@ class Jobs:
         """The application is closing: jobs stop before their next document, the index write in progress is allowed
         to finish and no write starts afterwards. False if a write did not finish within `timeout` (SQLite still
         rolls an interrupted transaction back, so the index stays consistent)."""
-        return self.gate.close(timeout)
+        closed = self.gate.close(timeout)
+        if closed:
+            release_all()
+        return closed
 
     def create(self, kind: str) -> dict:
         if self.gate.stop.is_set():
@@ -270,6 +274,10 @@ def create_app(cfg: Config, engine: Optional[RAGEngine] = None, warmup: bool = T
 
     # Swagger UI pulls assets from a CDN, which does not exist in an air-gapped network.
     app = FastAPI(title="techrag", version=__version__, docs_url=None, redoc_url=None, lifespan=lifespan)
+    @app.exception_handler(LibraryBusy)
+    async def library_busy(_request: Request, exc: LibraryBusy):
+        return JSONResponse({"detail": exc.code()}, status_code=409)
+
     app.state.jobs = jobs
     app.state.state = state
     app.state.mirrors = mirrors
@@ -808,6 +816,8 @@ def create_app(cfg: Config, engine: Optional[RAGEngine] = None, warmup: bool = T
         if c.read_only and not personal:
             raise HTTPException(403, "the library is opened read-only")
         e = eng()
+        if not personal:
+            e.shared.lock.check()       # said at once, not by a job that fails
         job = jobs.create(kind)
 
         def status(st: dict) -> None:
@@ -1421,6 +1431,7 @@ def create_app(cfg: Config, engine: Optional[RAGEngine] = None, warmup: bool = T
         if c.read_only:
             raise HTTPException(403, "the library is opened read-only")
         e = eng()
+        e.shared.lock.check()
         job = jobs.create("migrate")
 
         def run():

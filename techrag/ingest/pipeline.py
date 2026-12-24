@@ -21,6 +21,7 @@ import threading
 import time
 from collections import defaultdict
 from contextlib import contextmanager
+from functools import wraps
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Optional
@@ -40,10 +41,21 @@ from techrag.ingest.quality import (FATAL_STAGES, DocQuality, IngestFailure, Ret
 from techrag.ingest.sources import PlanItem, plan_changes, scan_root
 from techrag.ingest.structure import SECTION_SEP, assign_sections, section_label
 from techrag.ingest.vlm import PROMPT_VERSION, ExtractedTable, TableExtractor, is_figure_page, page_candidates
+from techrag.liblock import LibraryBusy
 from techrag.llm import LLMClient
 from techrag.store import Store
 
 Progress = Callable[[str], None]
+
+
+def _alone(func):
+    """The library is this app's to write for the whole run (minutes can pass between two documents): techrag.liblock."""
+    @wraps(func)
+    def alone(self, *args, **kw):
+        with self.store.lock.hold():
+            return func(self, *args, **kw)
+    return alone
+
 
 class IngestStopped(BaseException):
     """The application is closing. A BaseException, so that per-file error handling never records it as a failed
@@ -288,6 +300,7 @@ class Ingestor:
             self.store.check_embedding_model(name, dim)
 
     # ------------------------------------------------------------------ syncs
+    @_alone
     def run(self, target: Optional[Path] = None, rebuild: bool = False, prune: bool = True,
             report: Optional[IngestReport] = None, finish: bool = True) -> IngestReport:
         """The library's own sources folder (or one file/folder inside it, or a single outside file)."""
@@ -322,6 +335,7 @@ class Ingestor:
             self._finish(report)
         return report
 
+    @_alone
     def sync_root(self, root_id: int, rebuild: bool = False, report: Optional[IngestReport] = None,
                   finish: bool = True) -> IngestReport:
         """A document folder the user picked: read in place, buckets from its top-level folders (or the whole
@@ -359,6 +373,7 @@ class Ingestor:
             self._finish(report)
         return report
 
+    @_alone
     def sync_all(self, rebuild: bool = False) -> IngestReport:
         """Rescan: the library's sources folder and every document folder."""
         start = time.time()
@@ -366,12 +381,15 @@ class Ingestor:
         for r in self.store.roots():
             try:
                 self.sync_root(r["id"], rebuild, report, finish=False)
+            except LibraryBusy:
+                raise
             except Exception as exc:
                 report.failed[r["path"]] = scrub(f"{exc.__class__.__name__}: {exc}")
         report.seconds = time.time() - start
         self._finish(report)
         return report
 
+    @_alone
     def sync_roots(self, root_ids: list[int], rebuild: bool = False) -> IngestReport:
         """Several document folders as one run (the personal folder and the folders linked to it)."""
         start = time.time()
@@ -379,7 +397,7 @@ class Ingestor:
         for rid in root_ids:
             try:
                 self.sync_root(rid, rebuild, report, finish=False)
-            except IngestStopped:
+            except (IngestStopped, LibraryBusy):
                 raise
             except Exception as exc:
                 r = self.store.root(rid) or {"path": f"#{rid}"}
@@ -455,6 +473,8 @@ class Ingestor:
     def _failed(self, report: IngestReport, key: str, title: str, source: dict, exc: BaseException) -> None:
         """A document could not be processed: reported, and recorded in the quality report. Its existing index
         rows (an earlier, successful processing) are not touched and stay usable."""
+        if isinstance(exc, LibraryBusy):        # no fault of the document: another computer writes the library now
+            raise exc
         cause = exc.cause if isinstance(exc, IngestFailure) else exc
         report.failed[key] = scrub(f"{cause.__class__.__name__}: {cause}")
         stage = failure_stage(exc)
@@ -684,6 +704,8 @@ class Ingestor:
                     pages=[(p, g.label, *g.encode()) for p, g in sorted(doc.pages.items())],
                     source=dict(source or {"rel_path": rel}, ingest_fp=self.fingerprint), quality=record,
                 )
+            except LibraryBusy:
+                raise
             except Exception as exc:  # the transaction was rolled back: the old rows are still there
                 raise IngestFailure("index_write", exc) from exc
         n_params = sum(1 for t in table_rows for p in t["parameters"] if p.get("verified"))
@@ -743,6 +765,7 @@ class Ingestor:
         return np.vstack(out) if out else np.zeros((0, self.embedder.dim), np.float32)
 
     # ---------------------------------------------------------------- retry
+    @_alone
     def retry_failed(self, paths: Optional[list[str]] = None) -> IngestReport:
         """Retry what failed, as narrowly as possible: a partially processed document repeats only its failed
         VLM pages (pages answered before come from the cache; unchanged chunks keep their embeddings); a failed
@@ -846,13 +869,17 @@ def migrate_index(cfg: Config, store: Store, progress: Progress = lambda m: None
     store page geometry from the (unchanged) source PDFs, then re-run cell-level grounding on the cached
     VLM tables/parameters stored in the index. Tables whose original PDF text the old version dropped and
     that still cannot be grounded need a full re-index (reported)."""
+    with store.lock.hold():
+        return _migrate_index(cfg, store, progress, gate or WriteGate())
+
+
+def _migrate_index(cfg: Config, store: Store, progress: Progress, gate: WriteGate) -> dict:
     import json as _json
 
     from techrag.ingest.metadata import regex_version, series_key
     from techrag.ingest.vlm import ExtractedTable, validate
     from techrag.store import INDEX_FORMAT
 
-    gate = gate or WriteGate()
     rep = {"documents": 0, "pages": 0, "tables_grounded": 0, "tables_not_grounded": 0, "parameters_verified": 0,
            "parameters_unverified": 0, "skipped": [], "needs_reindex": []}
     for doc in store.legacy_documents():

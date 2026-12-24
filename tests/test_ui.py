@@ -316,8 +316,8 @@ def test_notes_feature_is_gone_and_saved_notes_are_left_alone(ui):
     assert ui.inner_text("#viewer-panel .viewer-head h2") == "Kaynak"
     _ask(ui, "DDR5 tRFC değeri nedir?")
     actions = ui.evaluate("() => [...document.querySelectorAll('.msg.assistant .msg-actions button')].map((b) => b.className)")
-    assert actions == ["ghost small btn-copy", "ghost small icon btn-fb-up", "ghost small icon btn-fb-down",
-                       "ghost small timing"], "Copy, the answer feedback buttons and the time; no note button"
+    assert actions == ["ghost small btn-copy", "ghost small btn-export", "ghost small btn-export", "ghost small icon btn-fb-up",
+                       "ghost small icon btn-fb-down", "ghost small timing"], "Copy, Word, PDF, feedback and the time; no note button"
     _cite(ui)  # sources, PDF page and highlight still work
     ui.wait_for_selector("#tab-source .hl.current")
     assert "Not" not in ui.inner_text("#viewer-panel .viewer-head")

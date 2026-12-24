@@ -9,6 +9,7 @@ typed parameter store (+FTS5).
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import shutil
@@ -21,6 +22,10 @@ from pathlib import Path
 from typing import Iterable, Iterator, Optional, Sequence
 
 import numpy as np
+
+from techrag.liblock import LibraryBusy, LibraryLock
+
+log = logging.getLogger("techrag.store")
 
 SCHEMA_VERSION = "5"
 # Documents ingested with this format carry metadata["index_format"]; older ones lack page geometry and
@@ -392,20 +397,20 @@ class Store:
         self._vectors_version: Optional[str] = None
         self._lock = threading.Lock()
         self._geom_cache: dict[tuple[int, int], object] = {}
+        self.lock = LibraryLock.of(self.db_path)        # one writer at a time, also across computers
         if read_only:
             if not self.db_path.exists():
                 raise FileNotFoundError(f"library index not found: {self.db_path}")
         else:
             self.db_path.parent.mkdir(parents=True, exist_ok=True)
-            with self.connect() as con:
-                con.execute("PRAGMA journal_mode=WAL")
-                self._migrate(con)
-                con.executescript(SCHEMA)
-                if not con.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone():
-                    con.execute("INSERT INTO meta VALUES('schema_version', ?)", (SCHEMA_VERSION,))
-                # a run still 'running' when the library is opened was cut off (the app was closed meanwhile)
-                con.execute("UPDATE ingest_runs SET status='interrupted' WHERE status='running'")
-                self._relink_published_quality(con)
+            self._ready = False
+            try:
+                self._open()
+            except LibraryBusy as exc:      # it is only read meanwhile; its own first write opens it properly
+                log.warning("%s", exc)
+        self._read_columns()
+
+    def _read_columns(self) -> None:
         with self.connect() as con:
             self.columns = {t: {r[1] for r in con.execute(f"PRAGMA table_info({t})")}
                             for t in ("chunks", "tables", "parameters", "pages", "documents", "roots", "excluded")}
@@ -475,9 +480,34 @@ class Store:
         finally:
             con.close()
 
+    def _open(self) -> None:
+        """Bring the index to this version's tables. Under the lock: LibraryBusy while another computer writes it."""
+        from techrag.mirror import is_network
+
+        # Write-ahead logging needs shared memory, which a network share does not have: there the plain journal is the
+        # one SQLite supports.
+        mode = "DELETE" if is_network(self.db_path) else "WAL"
+        with self.lock.hold(), self.connect() as con:
+            try:
+                con.execute(f"PRAGMA journal_mode={mode}")
+            except sqlite3.OperationalError as exc:     # somebody has the index open: it stays as it is
+                log.warning("the index's journal mode could not be set: %s", exc)
+            self._migrate(con)
+            con.executescript(SCHEMA)
+            if not con.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone():
+                con.execute("INSERT INTO meta VALUES('schema_version', ?)", (SCHEMA_VERSION,))
+            # a run still 'running' when the library is opened was cut off (the app was closed meanwhile)
+            con.execute("UPDATE ingest_runs SET status='interrupted' WHERE status='running'")
+            self._relink_published_quality(con)
+        self._ready = True
+
     def _writable(self) -> None:
         if self.read_only:
             raise PermissionError("this library is opened read-only")
+        self.lock.touch()
+        if not self._ready:
+            self._open()
+            self._read_columns()
 
     # ------------------------------------------------------------------ meta
     def get_meta(self, key: str, default: Optional[str] = None) -> Optional[str]:
@@ -1370,6 +1400,10 @@ class Store:
             raise ValueError("publish to a folder outside the current library (not the library, a folder inside "
                              "it or a folder containing it)")
         dest.mkdir(parents=True, exist_ok=True)
+        with LibraryLock.of(dest / "index.sqlite").hold():      # two admins publishing there, or one indexing it
+            return self._publish(dest, sources_dir, vlm_cache_dir)
+
+    def _publish(self, dest: Path, sources_dir: Path, vlm_cache_dir: Optional[Path]) -> Path:
         # The new index is prepared beside the published one and takes its place at the very end: until then (and when
         # the disk is full or the connection drops half-way) everyone goes on with the previous version.
         final = dest / "index.sqlite"

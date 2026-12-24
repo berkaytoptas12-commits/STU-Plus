@@ -530,3 +530,12 @@ def test_an_answer_and_a_conversation_are_saved_as_files(ui):  # noqa: F811
     ui.click("#btn-chat-new")
     ui.click(".chat-export[data-format=pdf]")
     assert "kaydedilecek cevap yok" in ui.inner_text("#chat-export-status")
+
+
+def test_a_library_another_admin_is_writing_is_named(ui):  # noqa: F811
+    ui.route("**/api/rescan", lambda r: r.fulfill(status=409, json={"detail": "library_busy|ayse|PC-12|2026-12-24T09:30:00+00:00"}))
+    _admin(ui, "adm-library")
+    ui.click("#btn-reindex-all")
+    with ui.expect_event("dialog") as d:
+        ui.click("#btn-folder-go")
+    assert "ayse (PC-12) yazıyor" in d.value.message and "library_busy" not in d.value.message
