@@ -1,0 +1,202 @@
+"""Scanned pages: read by the built-in OCR with words, lines and cells at their places, marked as such everywhere, and never
+with a number two readings do not agree on. The scans are made here from drawn pages, with noise and a slight turn: they
+check the mechanics, not how a real forty-year-old copy is read."""
+
+import json
+
+import numpy as np
+import pymupdf
+import pytest
+from fakeserver import sources_in
+from test_table_cells import REFRESH, REFRESH_SPANS, draw, locate, marked, table_of
+
+from techrag.ingest import ocr
+from techrag.ingest.loaders import OcrOptions, load_pdf
+from techrag.verify import parse_answer
+
+LINE = "MIL-STD-1553 terminals: the refresh cycle time is given in this standard for all densities."
+
+
+def scan(path, pages, dpi=200, noise=8.0, turn=0.0, extra=()):
+    """The drawn pages as pictures: grey paper, noise, slightly turned."""
+    rng = np.random.default_rng(2)
+    src, out = pymupdf.open(), pymupdf.open()
+    for rows, spans in pages:
+        page = src.new_page(width=595, height=842)
+        page.insert_text((40, 60), LINE, fontsize=11)
+        if rows:
+            draw(page, rows, spans)
+        for y, text in extra:
+            page.insert_text((40, y), text, fontsize=11)
+    for page in src:
+        pm = page.get_pixmap(matrix=pymupdf.Matrix(dpi / 72, dpi / 72).prerotate(turn), colorspace=pymupdf.csGRAY)
+        a = np.frombuffer(pm.samples, np.uint8).reshape(pm.h, pm.stride)[:, :pm.w].astype(float)
+        a = np.clip(a * 0.9 + 12 + rng.normal(0, noise, a.shape), 0, 255).astype(np.uint8)
+        new = out.new_page(width=pm.w * 72 / dpi, height=pm.h * 72 / dpi)
+        new.insert_image(new.rect, stream=pymupdf.Pixmap(pymupdf.csGRAY, pm.w, pm.h, a.tobytes(), False).tobytes("png"))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    out.save(str(path))
+    return path
+
+
+@pytest.fixture(scope="module")
+def refresh(tmp_path_factory):
+    path = scan(tmp_path_factory.mktemp("scan") / "MIL-STD-1553_Refresh.pdf", [(REFRESH, REFRESH_SPANS)], turn=0.3)
+    return path, load_pdf(path, ocr=OcrOptions())
+
+
+def test_the_language_data_is_shipped():
+    assert ocr.available() and (ocr.tessdata() / "README.txt").is_file()
+
+
+def test_without_ocr_a_scan_stays_empty_and_says_so(refresh):
+    doc = load_pdf(refresh[0])
+    assert not doc.blocks and doc.unread_pages == [1] and "no extractable text" in doc.warnings[0]
+
+
+def test_a_scanned_table_is_read_with_its_cells(refresh):
+    doc = refresh[1]
+    text = table_of(doc)
+    assert "| Refresh cycle time | tRFC1 | 8 Gb | 350 | ns |" in text and "| Fine granularity | tRFC2 | 8 Gb | 260 | ns |" in text
+    assert doc.ocr_pages == [1] and not doc.unread_pages and doc.pages[1].ocr and len(doc.pages[1].tables) == 1
+    assert "refresh cycle time is given" in "\n".join(b.text for b in doc.blocks) and "a digit may be misread" in doc.warnings[0]
+    rec = locate(doc, "8 Gb için tRFC1 en az 350 ns'dir [1].")
+    assert (2, 3) in marked(rec) and all(r == 2 for r, _ in marked(rec)), "marked where the picture shows it"
+
+
+def test_an_ordinary_page_is_not_read_by_ocr(tmp_path, monkeypatch):
+    monkeypatch.setattr(ocr, "read_page", lambda *a: pytest.fail("this page has text"))
+    d = pymupdf.open()
+    page = d.new_page()
+    draw(page, REFRESH, REFRESH_SPANS)
+    page.insert_image(pymupdf.Rect(400, 600, 500, 700), stream=pymupdf.Pixmap(pymupdf.csGRAY, 9, 9, bytes(81), False).tobytes("png"))
+    d.new_page()        # an empty page is not a scan either
+    d.save(str(tmp_path / "a.pdf"))
+    doc = load_pdf(tmp_path / "a.pdf", ocr=OcrOptions())
+    assert doc.ocr_pages == doc.unread_pages == []
+
+
+def test_a_picture_without_text_is_named_not_invented(tmp_path):
+    rng = np.random.default_rng(3)
+    a = np.clip(200 + 30 * np.sin(np.arange(900) / 40)[None, :] + rng.normal(0, 6, (900, 900)), 0, 255).astype(np.uint8)
+    d = pymupdf.open()
+    page = d.new_page()
+    page.insert_image(page.rect, stream=pymupdf.Pixmap(pymupdf.csGRAY, 900, 900, a.tobytes(), False).tobytes("png"))
+    d.save(str(tmp_path / "p.pdf"))
+    doc = load_pdf(tmp_path / "p.pdf", ocr=OcrOptions())
+    assert not doc.ocr_pages and doc.unread_pages == [1] and "OCR found no text" in doc.warnings[0]
+
+
+def test_a_number_read_differently_every_time_is_not_guessed(monkeypatch):
+    readings = {2.0: "851.4", 1.3: "357.4"}
+    monkeypatch.setattr(ocr, "_read_pieces", lambda g, boxes, p, scale: [[[0, 0, 9, 9, readings[scale]]] if b[0] < 50 else [[0, 0, 9, 9, "350"]]
+                                                                         for b in boxes])
+    words = [[10, 10, 40, 20, "351.4"], [100, 10, 130, 20, "350"], [200, 10, 230, 20, "ns"]]
+    assert ocr._confirm(np.zeros((50, 300), np.uint8), words, 255) == 1
+    assert [w[4] for w in words] == [ocr.UNREADABLE, "350", "ns"]
+    readings[1.3] = "851.4"         # two of three agree
+    words = [[10, 10, 40, 20, "351.4"]]
+    assert ocr._confirm(np.zeros((50, 300), np.uint8), words, 255) == 0 and words[0][4] == "851.4"
+
+
+def test_an_unreadable_number_supports_no_statement():
+    from test_table_answers import codes
+
+    table = "| Parameter | Min | Unit |\n|---|---|---|\n| tRFC | [?] | ns |"
+    assert codes(table, "tRFC en az 350 ns olmalıdır [1].") == ["value_not_found"]
+    assert parse_answer("tRFC [?] ns [1].").claims[0].citations == [1]
+
+
+def test_a_missing_line_between_two_rows_does_not_put_both_values_into_each(tmp_path):
+    """Any PDF, not only a scan: 350 and 550 stood in both rows, and either passed for either density."""
+    rows = [["Symbol", "Density", "Value"], ["tRFC1", "8 Gb", ""], ["", "16 Gb", ""]]
+    d = pymupdf.open()
+    page = d.new_page()
+    draw(page, rows, {(1, 0): (2, 1), (1, 2): (2, 1)})
+    page.insert_text((187, 129), "350", fontsize=7)
+    page.insert_text((187, 153), "550", fontsize=7)
+    d.save(str(tmp_path / "m.pdf"))
+    text = table_of(load_pdf(tmp_path / "m.pdf"))
+    assert "| tRFC1 | 8 Gb | 350 |" in text and "| tRFC1 | 16 Gb | 550 |" in text
+
+
+# --------------------------------------------------------------------------------------------- in the library
+@pytest.fixture
+def lib(cfg, refresh, registry, clients, fake):
+    """The scanned standard beside an ordinary one; pages read once are kept in the cache."""
+    import shutil
+
+    from conftest import make_standard_pdf
+
+    from techrag.engine import RAGEngine
+    from techrag.ingest.pipeline import Ingestor
+    from techrag.store import Store
+
+    (cfg.sources_dir / "gen").mkdir(parents=True)
+    shutil.copy(refresh[0], cfg.sources_dir / "gen" / refresh[0].name)
+    make_standard_pdf(cfg.sources_dir / "gen" / "JESD79-4C_DDR4.pdf")
+    fake.vlm = lambda text: {"tables": []}
+
+    def build(**kw):
+        store = Store(cfg.db_path)
+        rep = Ingestor(cfg, store, clients["embedder"], registry, llm=clients["llm"], vision=clients["vision"], **kw).run()
+        assert not rep.failed, rep.failed
+        engine = RAGEngine(cfg, store=store, embedder=clients["embedder"], reranker=clients["reranker"], llm=clients["llm"],
+                           vision=clients["vision"], domains=registry)
+        return engine, rep
+    return build
+
+
+def _scan_of(engine):
+    return next(d for d in engine.store.documents() if "1553" in d.path)
+
+
+def test_an_answer_from_a_scan_says_so(lib, fake):
+    engine, _ = lib()
+    fake.answer = lambda msgs, tools: {"content": "MIL-STD-1553 için 8 Gb'de tRFC1 350 ns'dir [%d]." % next(
+        k for k, s in sources_in(msgs).items() if "| 8 Gb | 350 | ns |" in s)}
+    out = engine.ask("MIL-STD-1553 8 Gb tRFC1 değeri nedir?")
+    assert out["verification"]["status"] == "supported", out["answer"]
+    assert "taranmış sayfalara dayanıyor" in out["notice"] and "sayfanın görüntüsünden" in out["notice"]
+    src = next(s for s in out["sources"] if s["cited"])
+    assert src["extra"]["ocr"] is True
+    prompt = next(c for c in fake.calls if "ANSWER CONTRACT" in json.dumps(c["body"].get("messages", [{}])[:1]))["body"]["messages"][-1]["content"]
+    text = prompt if isinstance(prompt, str) else prompt[0]["text"]
+    assert "SCANNED PAGE read by OCR" in text
+    q = engine.store.quality()[_scan_of(engine).path]
+    assert q["status"] == "ok" and [i["code"] for i in q["data"]["issues"] if i["code"] != "vlm_disabled"] == ["ocr_pages"]
+    fake.answer = lambda msgs, tools: {"content": "DDR4 tRFC 350 ns'dir [%d]." % next(k for k, s in sources_in(msgs).items() if "350 ns" in s)}
+    assert "notice" not in engine.ask("DDR4 tRFC değeri nedir?"), "nothing is said about ordinary pages"
+
+
+def test_a_document_indexed_before_is_taken_up_by_the_next_scan_and_read_once(lib, cfg, monkeypatch):
+    cfg.chunking.ocr = False
+    engine, _ = lib()
+    old = _scan_of(engine)
+    assert not old.n_chunks and engine.store.quality()[old.path]["status"] == "partial", "an empty document must not look fine"
+    cfg.chunking.ocr = True
+    engine, rep = lib()
+    assert rep.updated == [old.path] and _scan_of(engine).n_chunks
+    monkeypatch.setattr(ocr, "_read", lambda page: pytest.fail("the page is in the cache"))
+    _, rep = lib()
+    assert not rep.updated and rep.to_dict()["unchanged"] == 2, "and only once"
+
+
+def test_not_found_names_the_documents_that_could_not_be_searched(lib, cfg, fake):
+    cfg.chunking.ocr = False
+    engine, _ = lib()
+    fake.answer = lambda msgs, tools: {"content": "Bu bilgi yüklenen dokümanlarda bulunamadı."}
+    out = engine.ask("MIL-STD-1553 tRFC1 değeri nedir?")
+    assert out["verification"]["not_found"] and "metni okunamadı" in out["notice"] and "1553" in out["notice"]
+    assert "okunamadı" not in engine.ask("DDR4 tRFC nedir?").get("notice", ""), "it is outside this question's scope"
+
+
+def test_closing_the_app_stops_between_two_pages(lib, monkeypatch):
+    from techrag.ingest.pipeline import IngestStopped, WriteGate
+
+    gate = WriteGate()
+    monkeypatch.setattr(ocr, "read_page", lambda *a: gate.stop.set() or {"words": [], "lines": []})
+    path_pages = []
+    monkeypatch.setattr(ocr, "is_scanned", lambda page: path_pages.append(1) or True)
+    with pytest.raises(IngestStopped):
+        lib(gate=gate)

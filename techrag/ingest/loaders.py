@@ -7,7 +7,7 @@ import re
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
 from pathlib import Path
-from typing import Optional
+from typing import Callable, Optional
 
 from techrag.geometry import PageGeom, TableGrid, row_key, superscript_lines
 
@@ -48,16 +48,26 @@ class LoadedDocument:
     warnings: list[str] = field(default_factory=list)
     page_stats: dict[int, PageStats] = field(default_factory=dict)
     pages: dict = field(default_factory=dict)  # page -> techrag.geometry.PageGeom (PDF text layer words)
+    ocr_pages: list[int] = field(default_factory=list)      # scanned pages whose text was read by OCR
+    unread_pages: list[int] = field(default_factory=list)   # scanned pages nothing could be read on
+
+
+@dataclass
+class OcrOptions:
+    """How scanned pages are read (techrag.ingest.ocr). None in its place: they stay without text."""
+    sha: str = ""
+    cache_dir: Optional[Path] = None
+    on_page: Callable[[int, int], None] = lambda n, total: None     # before each page: progress; may raise to stop
 
 
 def title_from_path(path: Path) -> str:
     return re.sub(r"[_]+", " ", path.stem).strip()
 
 
-def load_document(path: Path, extract_tables: bool = True) -> LoadedDocument:
+def load_document(path: Path, extract_tables: bool = True, ocr: Optional[OcrOptions] = None) -> LoadedDocument:
     suffix = path.suffix.lower()
     if suffix == ".pdf":
-        return load_pdf(path, extract_tables)
+        return load_pdf(path, extract_tables, ocr)
     if suffix in (".txt", ".md", ".markdown"):
         return load_text(path)
     if suffix in (".html", ".htm"):
@@ -159,6 +169,33 @@ def _turned(rect, matrix) -> Optional[tuple]:
     return min(xs), min(ys), max(xs), max(ys)
 
 
+def _several_values(at: list, rects: list, words, header: int) -> dict[tuple[int, int], dict[int, str]]:
+    """{cell: {row: text}} of the cells that reach over several rows and hold a value in more than one of them: the line
+    between them is missing or broken. Written into each row like a label, both values would stand in both rows."""
+    out: dict[tuple[int, int], dict[int, str]] = {}
+    spans: dict[tuple[int, int], list[int]] = {}
+    for i, row in enumerate(at):
+        for j, c in enumerate(row):
+            if c and c[1] == j and c[0] > header:
+                spans.setdefault(c, []).append(i)
+    for c, covered in spans.items():
+        if len(covered) < 2:
+            continue
+        # a row's own height: that of its lowest cell
+        bands = {}
+        for i in covered:
+            own = [rects[i][j] for j, x in enumerate(at[i]) if x == (i, j) and rects[i][j]]
+            own = [r for r in own if r is not None and len([k for k in covered if at[k][c[1]] == c]) > 1]
+            low = min(own, key=lambda r: r[3] - r[1], default=None)
+            if low is not None:
+                bands[i] = (low[1], low[3])
+        inside = [w for w in words if _inside(((w[0] + w[2]) / 2, (w[1] + w[3]) / 2), rects[c[0]][c[1]])]
+        texts = {i: " ".join(w[4] for w in inside if y0 <= (w[1] + w[3]) / 2 < y1) for i, (y0, y1) in bands.items() if i != c[0] or True}
+        if sum(bool(_VALUE.fullmatch(x)) for x in texts.values() if x) >= 2:
+            out[c] = {i: x for i, x in texts.items() if x}
+    return out
+
+
 def _as_printed(value: Optional[str], rect, words) -> Optional[str]:
     """A cell's text from the page's words. PyMuPDF sorts a cell's characters by their height, which takes symbols
     apart ("tWTR_L" becomes "tWTR L _", so nobody finds it); the words keep them whole. They are used when they are the
@@ -254,12 +291,15 @@ def _read_table(table, marks=(), page: int = 0, matrix=None, words=()) -> Option
         cells = [c for c in cells if c[0] >= top]
         header.append(" / ".join(dict.fromkeys(texts[a][b] for a, b in cells if texts[a][b])))
         head.append([tuple(rects[a][b]) for a, b in cells if texts[a][b]])
+    split = _several_values(at, rects, words, levels[-1])
     body, boxes = [], []
     for i in range(levels[-1] + 1, len(texts)):
         row, box = [], []
         for j, c in enumerate(at[i]):
             text = texts[i][j]
-            if not text and c and c[0] < i and c[1] == j and c[0] > levels[-1] and len(texts[c[0]][j]) <= _FILL_CHARS:
+            if c and c[1] == j and c[0] > levels[-1] and (own := split.get(c)) is not None:
+                text = own.get(i, "")       # a line is missing between the rows: each has its own value
+            elif not text and c and c[0] < i and c[1] == j and c[0] > levels[-1] and len(texts[c[0]][j]) <= _FILL_CHARS:
                 text = texts[c[0]][j]       # merged over several rows: it belongs to this one, too
             row.append(text)
             box.append(tuple(rects[c[0]][c[1]]) if text and c else None)
@@ -329,8 +369,23 @@ def _drawing_count(page) -> int:
         return 0
 
 
-def load_pdf(path: Path, extract_tables: bool = True) -> LoadedDocument:
+def _scanned_pages(doc) -> list[int]:
+    from techrag.ingest.ocr import is_scanned
+
+    out = []
+    for i, page in enumerate(doc):
+        try:
+            if is_scanned(page):
+                out.append(i + 1)
+        except Exception:       # a damaged page is reported when it is read
+            continue
+    return out
+
+
+def load_pdf(path: Path, extract_tables: bool = True, ocr: Optional[OcrOptions] = None) -> LoadedDocument:
     import pymupdf
+
+    from techrag.ingest import ocr as reader
 
     getattr(pymupdf, "no_recommend_layout", lambda: None)()  # silence a stdout advert in newer versions
     doc = pymupdf.open(str(path))
@@ -340,8 +395,21 @@ def load_pdf(path: Path, extract_tables: bool = True) -> LoadedDocument:
     page_stats: dict[int, PageStats] = {}
     geoms: dict[int, PageGeom] = {}
     before: Optional[PdfTable] = None       # the table the previous page ends with
-    for index, page in enumerate(doc):
+    scanned = _scanned_pages(doc)
+    read_by_ocr: list[int] = []
+    for index, original in enumerate(doc):
         page_no = index + 1
+        page, by_ocr = original, None
+        if ocr is not None and page_no in scanned and reader.available():
+            ocr.on_page(scanned.index(page_no) + 1, len(scanned))
+            try:
+                got = reader.read_page(original, page_no, ocr.sha, ocr.cache_dir)
+                if reader.is_text(got["words"]):
+                    # the page as read: its words and lines as an ordinary page, in the size and direction it is shown
+                    by_ocr, page = reader.text_page(got, original.rect.width, original.rect.height)
+                    read_by_ocr.append(page_no)
+            except Exception as exc:
+                warnings.append(f"p.{page_no}: OCR failed ({exc.__class__.__name__})")
         try:
             sup_lines = superscript_lines(page)
         except Exception:
@@ -349,6 +417,8 @@ def load_pdf(path: Path, extract_tables: bool = True) -> LoadedDocument:
         marks = [m for ln in sup_lines for m in ln.marks]
         try:
             geoms[page_no] = PageGeom.from_page(page, page_no, sup_lines)
+            if by_ocr is not None:
+                geoms[page_no].ocr, geoms[page_no].label = True, original.get_label() or ""
         except Exception as exc:  # geometry is for highlighting/grounding only; never fail the document
             warnings.append(f"p.{page_no}: word positions unavailable ({exc.__class__.__name__})")
         # A turned page (/Rotate, common for wide tables): words and text blocks are measured on the page as stored,
@@ -359,7 +429,7 @@ def load_pdf(path: Path, extract_tables: bool = True) -> LoadedDocument:
         carried, before = before, None
         stats = page_stats[page_no] = PageStats(drawings=_drawing_count(page))
         try:
-            stats.images = len(page.get_images())
+            stats.images = len(original.get_images())
         except Exception:
             pass
         # Table detection looks for ruling lines; pages without vector drawings cannot have such tables,
@@ -402,8 +472,15 @@ def load_pdf(path: Path, extract_tables: bool = True) -> LoadedDocument:
             if stats.images:
                 empty_pages += 1
         blocks.extend(b for _, b in items)
+        if by_ocr is not None:
+            by_ocr.close()
 
-    if empty_pages:
+    unread = [n for n in scanned if n not in read_by_ocr]
+    if read_by_ocr:
+        warnings.append(f"{len(read_by_ocr)} scanned page(s) read by OCR: a digit may be misread, check values on the page")
+    if unread and ocr is not None and reader.available():
+        warnings.append(f"{len(unread)} page(s) are pictures on which OCR found no text")
+    elif empty_pages:
         warnings.append(
             f"{empty_pages} page(s) contain images but no extractable text - the PDF may be scanned; "
             f"run OCR first (e.g. 'ocrmypdf in.pdf out.pdf')."
@@ -421,7 +498,8 @@ def load_pdf(path: Path, extract_tables: bool = True) -> LoadedDocument:
     meta = {k: v for k, v in (doc.metadata or {}).items() if v}
     n_pages = doc.page_count
     doc.close()
-    return LoadedDocument(path, title_from_path(path), blocks, n_pages, toc, meta, warnings, page_stats, geoms)
+    return LoadedDocument(path, title_from_path(path), blocks, n_pages, toc, meta, warnings, page_stats, geoms,
+                          ocr_pages=read_by_ocr, unread_pages=unread)
 
 
 # --------------------------------------------------------------------- text / md

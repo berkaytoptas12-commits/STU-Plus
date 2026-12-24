@@ -221,7 +221,7 @@ class PlanItem:
 
 
 def plan_changes(scan: ScanResult, docs: list, fingerprint: str, root_id: Optional[int],
-                 hash_fn=None, rebuild: bool = False) -> list[PlanItem]:
+                 hash_fn=None, rebuild: bool = False, ocr: bool = False) -> list[PlanItem]:
     """What a sync would do for one root. Without hash_fn (preview) only size/mtime are compared.
 
     docs: DocumentRow of this root. A changed size/mtime is confirmed by hashing (so a touched but identical
@@ -278,6 +278,8 @@ def plan_changes(scan: ScanResult, docs: list, fingerprint: str, root_id: Option
             continue
         if it.action in ("unchanged", "touched") and not _fp_ok(d, fingerprint):
             it.action, it.reason = "settings", "parsing / table-extraction settings changed"
+        elif it.action in ("unchanged", "touched") and ocr and _never_read(d):
+            it.action, it.reason = "settings", "scanned pages can be read now"
         elif it.action == "unchanged" and d.missing:
             it.action = "restored"
         items.append(it)
@@ -291,6 +293,11 @@ def plan_changes(scan: ScanResult, docs: list, fingerprint: str, root_id: Option
             items.append(PlanItem("missing", d.rel_path, d.bucket, d.bucket_id, doc_id=d.id,
                                   reason="file not found in the folder"))
     return items
+
+
+def _never_read(doc) -> bool:
+    """Indexed before scanned pages could be read (the reader's own warning of that time says so)."""
+    return any("no extractable text" in w or "scanned PDF?" in w for w in getattr(doc, "warnings", None) or [])
 
 
 def _fp_ok(doc, fingerprint: str) -> bool:

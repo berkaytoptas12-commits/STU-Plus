@@ -256,6 +256,7 @@ class PageGeom:
     rotation: int = 0
     words: list[Word] = field(default_factory=list)
     tables: list[TableGrid] = field(default_factory=list)      # ruled tables of the page, cell by cell
+    ocr: bool = False           # a scanned page: its words were read by OCR (techrag.ingest.ocr)
     _tokens: Optional[tuple[list[str], list[int]]] = field(default=None, repr=False, compare=False)
     _streams: Optional[list] = field(default=None, repr=False, compare=False)
     _matches: dict = field(default_factory=dict, repr=False, compare=False)
@@ -282,6 +283,8 @@ class PageGeom:
     def encode(self) -> tuple[str, bytes]:
         meta = {"w": round(self.width, 2), "h": round(self.height, 2), "m": [round(v, 4) for v in self.matrix],
                 "cb": [round(v, 2) for v in self.cropbox], "mbh": round(self.mediabox_h, 2), "rot": self.rotation}
+        if self.ocr:
+            meta["ocr"] = 1
         if self.tables:     # packed: a page full of numbers has hundreds of cells
             raw = json.dumps([t.pack() for t in self.tables], separators=(",", ":")).encode()
             meta["tables"] = base64.b64encode(zlib.compress(raw, 6)).decode()
@@ -297,7 +300,7 @@ class PageGeom:
         return cls(page, label or "", meta.get("w", 0.0), meta.get("h", 0.0), tuple(meta.get("m", (1, 0, 0, 1, 0, 0))),
                    tuple(meta.get("cb", (0, 0, 0, 0))), meta.get("mbh", 0.0), meta.get("rot", 0),
                    [Word(r[0], r[1], r[2], r[3], r[4], bool(r[5]) if len(r) > 5 else False) for r in rows],
-                   [TableGrid.unpack(t) for t in tables])
+                   [TableGrid.unpack(t) for t in tables], ocr=bool(meta.get("ocr")))
 
     # ------------------------------------------------------------ transforms
     @property

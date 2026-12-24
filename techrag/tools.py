@@ -81,6 +81,8 @@ class Source:
         if self.section:
             bits.append(f"Section: {self.section}")
         bits.append(pages)
+        if self.extra.get("ocr"):
+            bits.append("(SCANNED PAGE read by OCR: a digit may be misread; [?] is a number that could not be read - never guess it)")
         if self.extra.get("referenced_as"):
             bits.append(f"({self.extra['referenced_as']}, referred to by another source)")
         if self.kind != "passage":
@@ -95,7 +97,9 @@ class Source:
 
 
 class SourceRegistry:
-    def __init__(self):
+    def __init__(self, scanned: Optional[Callable[[int, int, int], bool]] = None):
+        """scanned(document, first page, last page): whether the text of these pages was read by OCR."""
+        self.scanned = scanned or (lambda *_: False)
         self.items: list[Source] = []
         self._keys: dict[str, Source] = {}
 
@@ -109,6 +113,8 @@ class SourceRegistry:
         if key in self._keys:
             return self._keys[key], False
         src = Source(n=len(self.items) + 1, key=key, **kw)
+        if src.doc_id is not None and self.scanned(src.doc_id, src.page_start, src.page_end):
+            src.extra = {**src.extra, "ocr": True}
         self.items.append(src)
         self._keys[key] = src
         return src, True

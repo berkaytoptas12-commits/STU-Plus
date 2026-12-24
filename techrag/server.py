@@ -847,7 +847,7 @@ def create_app(cfg: Config, engine: Optional[RAGEngine] = None, warmup: bool = T
         return job
 
     def _plan(root_path: str, root_id: Optional[int]) -> dict:
-        from techrag.ingest.pipeline import ingest_fingerprint
+        from techrag.ingest.pipeline import ingest_fingerprint, ocr_ready
         from techrag.ingest.sources import plan_changes, plan_summary, scan_root
 
         e = eng()
@@ -860,7 +860,7 @@ def create_app(cfg: Config, engine: Optional[RAGEngine] = None, warmup: bool = T
             else []
         if root_id is None:
             docs = [d for d in docs if not Path(d.path).is_absolute()]
-        return {"scan": scan.summary(), "plan": plan_summary(plan_changes(scan, docs, fp, root_id))}
+        return {"scan": scan.summary(), "plan": plan_summary(plan_changes(scan, docs, fp, root_id, ocr=ocr_ready(state["cfg"])))}
 
     @app.post("/api/folders/preview", dependencies=admin_guard)
     def folder_preview(req: FolderRequest):
@@ -1304,7 +1304,7 @@ def create_app(cfg: Config, engine: Optional[RAGEngine] = None, warmup: bool = T
         partly indexed (some table pages could not be read), waiting (a new file, or one changed since it was
         indexed - "Yeniden indeksle" processes it), failed, or its file gone. Only reads: the folders are listed (size
         and modification time; nothing is opened or hashed) and compared with the index."""
-        from techrag.ingest.pipeline import ingest_fingerprint
+        from techrag.ingest.pipeline import ingest_fingerprint, ocr_ready
         from techrag.ingest.sources import plan_changes, scan_root
         from techrag.library import PERSONAL_OFFSET
 
@@ -1327,7 +1327,7 @@ def create_app(cfg: Config, engine: Optional[RAGEngine] = None, warmup: bool = T
                              skip_rels=own.excluded_rels(r["id"]))
             if not scan.reachable:
                 unreachable.append(r["label"] or Path(r["path"]).name)
-            for it in plan_changes(scan, own.root_documents(r["id"]), fp, r["id"]):
+            for it in plan_changes(scan, own.root_documents(r["id"]), fp, r["id"], ocr=ocr_ready(lib_cfg)):
                 plan[f"@{r['id']}/{it.rel}"] = it
 
         def quality_of(rec: Optional[dict]) -> Optional[dict]:

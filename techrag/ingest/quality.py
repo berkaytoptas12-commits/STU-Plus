@@ -21,7 +21,7 @@ FATAL_STAGES = ("read", "parse", "embedding", "index_write", "other")
 # issues that leave a document partially processed (a retry may fix them)
 PARTIAL_CODES = {"vlm_failed", "metadata_failed"}
 # issues that need something else than a retry (OCR, settings)
-NOTE_CODES = {"no_text", "vlm_disabled", "vlm_over_limit", "table_not_grounded", "rows_unverified",
+NOTE_CODES = {"no_text", "ocr_pages", "pages_unread", "vlm_disabled", "vlm_over_limit", "table_not_grounded", "rows_unverified",
               "table_match_uncertain"}
 
 _URL = re.compile(r"\b[a-z][a-z0-9+.-]*://[^\s'\"<>)\]]+", re.I)
@@ -90,7 +90,9 @@ class DocQuality:
 
     @property
     def status(self) -> str:
-        return "partial" if any(i["code"] in PARTIAL_CODES for i in self.issues) else "ok"
+        """partial: something of the document is not in the index - to be tried again (PARTIAL_CODES), or because it holds
+        no text at all: such a document must not look fine."""
+        return "partial" if any(i["code"] in PARTIAL_CODES or i["code"] == "no_text" for i in self.issues) else "ok"
 
     def record(self, source: dict, title: str, run_id: Optional[int], retry: Optional[dict] = None) -> dict:
         status = self.status
@@ -101,7 +103,7 @@ class DocQuality:
             data["retry"] = retry
         ts = now()
         return {"run_id": run_id, "status": status, "stage": "", "processed_at": ts, "last_ok_at": ts,
-                "index_kept": False, "needs_reprocess": status == "partial", "data": data}
+                "index_kept": False, "needs_reprocess": any(i["code"] in PARTIAL_CODES for i in self.issues), "data": data}
 
 
 def _source(source: Optional[dict]) -> dict:

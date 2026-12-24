@@ -364,6 +364,16 @@ class RAGEngine:
         askctx.check()
         return res
 
+    def _read_by_ocr(self, doc_id: int, first: int, last: int) -> bool:
+        d = self.catalog.docs().get(doc_id)
+        pages = (d.metadata.get("ocr_pages") or []) if d is not None else []
+        return any(first <= p <= last for p in pages)
+
+    def _unreadable(self, scope: Scope) -> list[str]:
+        """Documents the question may be about that hold no text (pictures nothing could be read on)."""
+        ids = set(scope.doc_ids) if scope.doc_ids is not None else None
+        return [d.title for d in self.catalog.docs().values() if not d.n_chunks and not d.missing and (ids is None or d.id in ids)]
+
     # --------------------------------------------------------------- relations
     def doc_meta(self, doc_id: int) -> dict:
         """Entities/type/revision + the precedence note shown in a source header."""
@@ -591,7 +601,7 @@ class RAGEngine:
             yield self._final_short(clar["text"], "clarify", timings, scope, clarify=clar)
             return
 
-        registry = SourceRegistry()
+        registry = SourceRegistry(self._read_by_ocr)
         for p in res.passages:
             registry.add_passage(p, self.doc_meta(p.doc_id))
         for r in res.parameters:
@@ -805,6 +815,11 @@ class RAGEngine:
         failed = {*res.warnings, *executor.retriever.warnings}
         notices += [message(lang, key) for what, key in (("planner", "no_plan"), ("reranker", "no_rerank"))
                     if what in failed]
+        scans = list(dict.fromkeys(s.doc_title for s in registry.items if s.n in cited and s.extra.get("ocr")))
+        if scans:
+            notices.append(message(lang, "read_by_ocr", docs="; ".join(scans[:3])))
+        if verification.not_found and (dark := self._unreadable(scope)):
+            notices.append(message(lang, "no_text_in", docs="; ".join(dark[:3]) + (" …" if len(dark) > 3 else "")))
         gaps = self._gaps(plan, registry, cited, verification.claims)
         if gaps:
             where = "; ".join(f"{g['name']} ([{g['n']}], {'s.' if lang == 'tr' else 'p.'} {g['page']})" for g in gaps)

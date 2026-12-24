@@ -230,6 +230,7 @@ class ChunkingConfig:
     overlap_tokens: int = 60
     min_tokens: int = 40
     extract_tables: bool = True     # PyMuPDF ruled-table detection (fallback when VLM is off)
+    ocr: bool = True                # read scanned pages (no text layer) with the built-in OCR
     strip_headers_footers: bool = True
     skip_toc_pages: bool = True
 

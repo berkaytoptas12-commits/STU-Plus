@@ -33,6 +33,23 @@ def _make_pdf(path: Path) -> None:
     doc.close()
 
 
+def _ocr(tmp: Path) -> str:
+    """The built-in OCR and its language data are in the package and read a picture of the test page."""
+    import pymupdf
+
+    from techrag.ingest import ocr
+
+    assert ocr.available(), "the OCR language data is not bundled"
+    _make_pdf(tmp / "page.pdf")
+    with pymupdf.open(str(tmp / "page.pdf")) as src, pymupdf.open() as scan:
+        page = scan.new_page(width=src[0].rect.width, height=src[0].rect.height)
+        page.insert_image(page.rect, stream=src[0].get_pixmap(dpi=200).tobytes("png"))
+        assert ocr.is_scanned(page)
+        words = [w[4] for w in ocr.read_page(page, 1)["words"]]
+    assert "tRFC" in words and "350" in words, words
+    return f"{len(words)} words"
+
+
 def run() -> dict:
     from fastapi.testclient import TestClient
 
@@ -78,6 +95,7 @@ def run() -> dict:
             assert png.status_code == 200 and png.content[:4] == b"\x89PNG"
             checks["eval_questions"] = client.get("/api/eval").json()["sets"]["bundled"]
             assert checks["eval_questions"] > 0, "the example question set is not bundled"
+        checks["ocr"] = _ocr(Path(tmp))
         store.publish(Path(tmp) / "published", cfg.sources_dir)
         checks["publish"] = (Path(tmp) / "published" / "index.sqlite").exists()
     from techrag.launcher import SIZE_DIP, render_icon

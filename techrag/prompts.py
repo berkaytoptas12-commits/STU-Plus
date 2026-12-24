@@ -137,6 +137,9 @@ MESSAGES = {
         "cut_off": "Cevap uzunluk sınırında ({limit} token) kesildi: sonu eksik olabilir. Tamamı için soruyu daha dar "
                    "sorun ya da Ayarlar'da düşünmeyi kapatın (düşünme de bu sınırdan kullanır).",
         "figure_mark": "*(şekilden okundu)*",
+        "read_by_ocr": "Cevap taranmış sayfalara dayanıyor ({docs}). Metin resimden okundu; bir rakam yanlış okunmuş olabilir. "
+                       "Değerleri atfa tıklayıp sayfanın görüntüsünden kontrol edin.",
+        "no_text_in": "Şu belgelerin metni okunamadı, bu yüzden aranamadı: {docs}. Bilgi orada olabilir.",
         "not_loaded": "Kaynaklar, kütüphanede olmayan bir standarda gönderme yapıyor: {names}. Cevabın o belgede yazan "
                       "kısmı eksik olabilir; belgeyi ekleyip yeniden sorabilirsiniz.",
         "not_loaded_nothing_found": "Bulunan kaynaklar, kütüphanede olmayan bir standarda gönderme yapıyor: {names}. "
@@ -163,6 +166,9 @@ MESSAGES = {
         "cut_off": "The answer was cut off at the length limit ({limit} tokens): its end may be missing. For all of it "
                    "ask a narrower question, or turn thinking off in the settings (thinking uses the same limit).",
         "figure_mark": "*(read from the figure)*",
+        "read_by_ocr": "The answer rests on scanned pages ({docs}). Their text was read from the picture; a digit may be misread. "
+                       "Click the citation and check the values on the page's picture.",
+        "no_text_in": "The text of these documents could not be read, so they were not searched: {docs}. The information may be there.",
         "not_loaded": "The sources refer to a standard that is not in the library: {names}. What that document states may "
                       "be missing from the answer; add it and ask again.",
         "not_loaded_nothing_found": "The sources found refer to a standard that is not in the library: {names}. The "

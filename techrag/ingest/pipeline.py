@@ -33,7 +33,7 @@ from techrag.embeddings import Embedder
 from techrag.geometry import norm_tokens
 from techrag.ingest.chunker import Chunk, chunk_blocks
 from techrag.ingest.cleaning import clean_blocks
-from techrag.ingest.loaders import READER_VERSION, TABLE_KIND, Block, LoadedDocument, load_document
+from techrag.ingest.loaders import READER_VERSION, TABLE_KIND, Block, LoadedDocument, OcrOptions, load_document
 from techrag.ingest.metadata import build_metadata, compute_supersedence, llm_metadata
 from techrag.ingest.quality import (FATAL_STAGES, DocQuality, IngestFailure, RetryNotBetter, add_document,
                                     empty_summary, failure_record, failure_stage, scrub)
@@ -126,6 +126,13 @@ class IngestReport:
                 "run_id": self.run_id}
 
 
+def ocr_ready(cfg: Config) -> bool:
+    """Scanned pages can be read here: documents that were indexed without their text are then taken up again."""
+    from techrag.ingest.ocr import available
+
+    return bool(cfg.chunking.ocr and available())
+
+
 def ingest_fingerprint(cfg: Config, vision_model: Optional[str]) -> str:
     """Settings that change what indexing produces. A document indexed with other settings is re-processed
     on the next sync (the embedding model is checked separately: changing it needs a full rebuild)."""
@@ -134,7 +141,8 @@ def ingest_fingerprint(cfg: Config, vision_model: Optional[str]) -> str:
     from techrag.store import INDEX_FORMAT
 
     v = cfg.vision
-    parts = {"format": INDEX_FORMAT, "reader": READER_VERSION, "chunking": asdict(cfg.chunking),
+    # ("ocr" concerns only documents with scanned pages: they are taken up by themselves, see plan_changes)
+    parts = {"format": INDEX_FORMAT, "reader": READER_VERSION, "chunking": {k: x for k, x in asdict(cfg.chunking).items() if k != "ocr"},
              "vision": {"model": vision_model, "dpi": v.dpi, "min_page_score": v.min_page_score,
                         "max_pages": v.max_pages_per_doc, "prompt": PROMPT_VERSION} if vision_model else None}
     return hashlib.sha1(json.dumps(parts, sort_keys=True).encode()).hexdigest()[:16]
@@ -304,7 +312,7 @@ class Ingestor:
                 prefix = "" if rel_target == "." else rel_target
                 scan.files = [f for f in scan.files if f.rel == prefix or f.rel.startswith(prefix + "/")]
                 docs = [d for d in docs if d.rel_path == prefix or d.rel_path.startswith(prefix + "/")]
-            items = plan_changes(scan, docs, self.fingerprint, None, sha256_file, rebuild)
+            items = plan_changes(scan, docs, self.fingerprint, None, sha256_file, rebuild, ocr=ocr_ready(self.cfg))
             if not prune:
                 items = [it for it in items if it.action not in ("missing", "unreachable")]
             self.progress(f"{len(scan.files)} file(s) found under {target}")
@@ -338,7 +346,7 @@ class Ingestor:
             for u in scan.unreadable[:10]:
                 self.progress(f"    cannot read: {u}")
         items = plan_changes(scan, self.store.root_documents(root_id), self.fingerprint, root_id, sha256_file,
-                             rebuild)
+                             rebuild, ocr=ocr_ready(self.cfg))
         self._apply(items, root_id, lambda it: f"@{root_id}/{it.rel}", report, r["path"])
         if scan.reachable:
             with self.gate.write():
@@ -524,6 +532,13 @@ class Ingestor:
                 self.progress(f"    FAILED {it.rel}: {report.failed[key]}")
         self.status({"phase": "index", "done": total, "total": total, "errors": len(report.failed)})
 
+    def _ocr_page(self, n: int, total: int) -> None:
+        """Before each scanned page (they take seconds): progress, and the chance to stop - what was read is kept."""
+        if self.gate is not None:
+            self.gate.check()
+        if n == 1 or n % 10 == 0 or n == total:
+            self.progress(f"    OCR: scanned page {n}/{total}")
+
     # ---------------------------------------------------------------- one file
     def ingest_file(self, path: Path, rel: str, digest: str, source: Optional[dict] = None,
                     rel_for_domain: Optional[str] = None, retry_of: Optional[dict] = None) -> tuple[dict, list[str]]:
@@ -534,7 +549,10 @@ class Ingestor:
         cfg = self.cfg
         q = DocQuality(pdf=path.suffix.lower() == ".pdf")
         try:
-            doc: LoadedDocument = load_document(path, extract_tables=cfg.chunking.extract_tables)
+            doc: LoadedDocument = load_document(path, extract_tables=cfg.chunking.extract_tables,
+                                                ocr=OcrOptions(digest, cfg.vlm_cache_dir, self._ocr_page) if cfg.chunking.ocr else None)
+        except IngestStopped:
+            raise
         except OSError as exc:
             raise IngestFailure("read", exc) from exc
         except Exception as exc:
@@ -616,8 +634,12 @@ class Ingestor:
         chunks = chunk_blocks(sectioned, cfg.chunking.target_tokens, cfg.chunking.max_tokens,
                               cfg.chunking.overlap_tokens, cfg.chunking.min_tokens)
         if not chunks:
-            warnings.append("no text could be extracted (scanned PDF? run OCR first)")
+            warnings.append("no text could be extracted")
             q.issue("no_text", "parse")
+        if doc.ocr_pages:
+            q.issue("ocr_pages", "parse", count=len(doc.ocr_pages), total=doc.n_pages)
+        if doc.unread_pages and chunks:
+            q.issue("pages_unread", "parse", count=len(doc.unread_pages), pages=doc.unread_pages[:30])
         q.chunks = len(chunks)
 
         table_sections: dict[int, str] = {}
@@ -643,7 +665,7 @@ class Ingestor:
                  "page_end": c.page_end, "kind": c.kind, "overlap": c.overlap, "text": c.text,
                  "evidence": c.evidence} for c in chunks]
         metadata = dict(doc.metadata)
-        metadata.update({"figure_pages": figure_pages, "llm": meta.llm, "doc_key": meta.doc_key,
+        metadata.update({"ocr_pages": doc.ocr_pages, "unread_pages": doc.unread_pages, "figure_pages": figure_pages, "llm": meta.llm, "doc_key": meta.doc_key,
                          "version": meta.version, "part": meta.part})
         retry_info = None
         if retry_of is not None:
