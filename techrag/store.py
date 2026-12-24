@@ -1133,6 +1133,15 @@ class Store:
                 (doc_id, pattern, limit)).fetchall()
         return [self._chunk(r) for r in rows]
 
+    def iter_texts(self) -> Iterator[tuple[int, str, int, str]]:
+        """(document id, title, page, text) of every piece that may be cited, documents in use only."""
+        evidence = " AND c.evidence=1" if "evidence" in self.columns.get("chunks", ()) else ""
+        missing = " AND d.missing=0" if "missing" in self.columns.get("documents", ()) else ""
+        with self.connect() as con:
+            for r in con.execute("SELECT c.doc_id, d.title, c.page_start, c.text FROM chunks c JOIN documents d ON d.id=c.doc_id"
+                                 f" WHERE d.superseded_by IS NULL{missing}{evidence} ORDER BY c.doc_id, c.ordinal"):
+                yield r[0], r[1], r[2], r[3]
+
     def doc_sections(self, doc_id: int) -> list[str]:
         """The section paths of one document, in reading order."""
         with self.connect() as con:

@@ -27,6 +27,7 @@ from techrag.config import Config, same_path, write_text_atomic
 from techrag.domains import DomainRegistry
 from techrag.embeddings import Embedder, create_embedder
 from techrag.evidence import QUOTE_REASONS, EvidenceLocator
+from techrag.gaps import answer_gaps
 from techrag.ingest.metadata import AMENDING_TYPES
 from techrag.ingest.quality import scrub
 from techrag.ingest.vlm import render_page as _render
@@ -54,6 +55,7 @@ PAGE_DESCRIBE_PROMPT = ("Transcribe this page of a technical standard for an eng
                         "a parameter is measured between, state transitions, pin numbering). Do not infer anything "
                         "that is not visible.")
 MAX_FIGURES = 2
+GAP_SOURCES = 6                      # without an answer: sources looked at for a standard that is not loaded
 JUDGE_SOURCE_CHARS = 6000
 JUDGE_MIN_SOURCE_CHARS = 700        # the shortest excerpt a source is cut to when a request must fit
 JUDGE_REPLY_BASE, JUDGE_REPLY_PER_CLAIM = 300, 160
@@ -797,11 +799,27 @@ class RAGEngine:
         failed = {*res.warnings, *executor.retriever.warnings}
         notices += [message(lang, key) for what, key in (("planner", "no_plan"), ("reranker", "no_rerank"))
                     if what in failed]
+        gaps = self._gaps(plan, registry, cited, verification.claims)
+        if gaps:
+            where = "; ".join(f"{g['name']} ([{g['n']}], {'s.' if lang == 'tr' else 'p.'} {g['page']})" for g in gaps)
+            notices.append(message(lang, "not_loaded" if cited else "not_loaded_nothing_found", names=where))
         yield {"type": "final", "answer": final, "verification": verification.summary(), "sources": sources,
                "timings": timings, "calls": calls, "thinking": thinking,
                "cite_claims": cite_claims(final, verification.claims), "scope": scope.to_dict(),
-               "user_input": user_src.n if user_src else None, "notice": "\n".join(notices),
+               "user_input": user_src.n if user_src else None, "notice": "\n".join(notices), "missing_standards": gaps,
                "merged_question": reply.question if reply else None, "model": self.model_info()}
+
+    def _gaps(self, plan: QueryPlan, registry: SourceRegistry, cited: set[int], claims: list[Claim]) -> list[dict]:
+        """Standards the answer's sources defer to that are not loaded (techrag.gaps); without an answer, those of the
+        sources that were found for the question. Never a reason for the answer itself to fail."""
+        sources = [s for s in registry.items if s.n in cited] or [s for s in registry.items if s.kind != "user"][:GAP_SOURCES]
+        try:
+            return answer_gaps(self.catalog.names(), sources,
+                               [plan.question, plan.standalone, plan.english, *plan.search_queries, *plan.keywords],
+                               [q for c in claims for rec in c.evidence for q in rec.get("quotes") or []])
+        except Exception as exc:
+            log.warning("the sources' references could not be checked: %s", exc.__class__.__name__)
+            return []
 
     # ------------------------------------------------------------ verification
     def _verify(self, answer: str, registry: SourceRegistry,
@@ -1158,7 +1176,7 @@ class RAGEngine:
             elif ev["type"] == "final":
                 out.update({k: ev[k] for k in ("answer", "verification", "sources", "timings", "cite_claims",
                                                "model")})
-                out.update({k: ev[k] for k in ("notice", "merged_question") if ev.get(k)})
+                out.update({k: ev[k] for k in ("notice", "merged_question", "missing_standards") if ev.get(k)})
         return out
 
 

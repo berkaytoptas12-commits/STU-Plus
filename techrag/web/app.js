@@ -50,6 +50,8 @@ const I18N = {
     vClarify: "Netleştirme gerekiyor: cevap, soruda belirtilmeyen bir koşula göre değişiyor. Bu bir “bulunamadı” sonucu değildir; koşulu belirtince cevap kaynaklardan verilir.",
     clarifySend: "Yanıtı gönder", dontKnow: "Bilmiyorum", pendingNote: "Sonraki mesajınız şu soruya yanıt olarak birleştirilecek: “{0}”",
     pendingCancel: "Vazgeç", mergedAs: "soru: “{0}”", carried: "sohbetten: {0}",
+    gapsTitle: "Eksik standartlar", gapsHint: "Belgelerin okuyucuyu gönderdiği (“… JESD22-A114'e göre test edilir”) ama kütüphanede olmayan standartlar; en çok belgede geçen önce. Hangi belgeyi eklemenin işe yarayacağını gösterir.",
+    gapsNone: "Yüklü olmayan bir standarda gönderme bulunmadı.", gapsLine: "{0} belgede, {1} yerde",
     qualityReport: "İndeksleme kalite raporu", qShowAll: "Sorunsuz belgeleri de göster",
     qualityHint: "Bu rapor indekslemenin ne yaptığını anlatır (işlenen/atlanan belgeler, VLM sayfaları, tablo ve satır doğrulaması). Bir cevap doğruluğu ölçüsü değildir; her oranın paydası yanında yazılıdır.",
     qNone: "Henüz kalite kaydı yok.", qUnavailable: "Bu kütüphanede kalite bilgisi mevcut değil (eski sürümle oluşturulmuş, salt okunur indeks).",
@@ -445,6 +447,8 @@ const I18N = {
     vClarify: "Clarification needed: the answer depends on a condition the question does not state. This is not a “not found” result; once you specify it, the answer comes from the sources.",
     clarifySend: "Send answer", dontKnow: "I don't know", pendingNote: "Your next message will be merged as a reply to: “{0}”",
     pendingCancel: "Cancel", mergedAs: "question: “{0}”", carried: "from the conversation: {0}",
+    gapsTitle: "Missing standards", gapsHint: "Standards the documents send the reader to (“… tested per JESD22-A114”) that are not in the library; those referred to by most documents first. A hint which document to add next.",
+    gapsNone: "No reference to a standard that is not loaded was found.", gapsLine: "in {0} document(s), {1} place(s)",
     qualityReport: "Indexing quality report", qShowAll: "Also show documents without problems",
     qualityHint: "This report describes what indexing did (processed/skipped documents, VLM pages, table and row verification). It is not a measure of answer accuracy; every ratio states its denominator.",
     qNone: "No quality records yet.", qUnavailable: "No quality information in this library (an index created by an older version, opened read-only).",
@@ -2385,6 +2389,20 @@ function renderQuality() {
     showDocument(+b.dataset.doc, +b.dataset.page);
   }));
 }
+async function loadGaps() {
+  const box = $("#q-gaps-list");
+  box.textContent = "…";
+  try {
+    const list = (await getJSON("/api/library/gaps")).standards;
+    const place = (d) => `<button type="button" class="ghost small goto" data-doc="${+d.doc_id}" data-page="${+d.page}">${esc(d.title)} · ${LANG === "tr" ? "s." : "p."} ${+d.page}</button>`;
+    box.innerHTML = list.length ? `<ul>${list.map((g) => `<li><b>${esc(g.name)}</b> <span class="muted small">${esc(t("gapsLine", g.n_documents, g.count))}</span><br>${g.documents.map(place).join(" ")}</li>`).join("")}</ul>`
+      : `<p>${esc(t("gapsNone"))}</p>`;
+    $$("#q-gaps-list .goto").forEach((b) => b.addEventListener("click", () => {
+      $("#dlg-quality").close();
+      showDocument(+b.dataset.doc, +b.dataset.page);
+    }));
+  } catch (e) { box.textContent = `${t("errorPrefix")}: ${e.message}`; }
+}
 async function openQuality() {
   const dlg = $("#dlg-quality");
   if (!dlg.open) dlg.showModal();
@@ -3783,6 +3801,7 @@ function bind() {
   $("#btn-add-folder").addEventListener("click", addFolder);
   $("#btn-rescan").addEventListener("click", () => rescan(false));
   $("#btn-quality").addEventListener("click", openQuality);
+  $("#q-gaps").addEventListener("toggle", () => { if ($("#q-gaps").open) loadGaps(); });
   $("#q-all").addEventListener("change", renderQuality);
   $("#btn-job-close").addEventListener("click", () => { $("#job-box").hidden = true; });
   $("#doc-filter").addEventListener("input", (e) => { state.filter = e.target.value; renderCollections(); });

@@ -429,6 +429,31 @@ def test_missing_pdf_page_says_so_and_offers_the_text(ui):
     assert ui.is_hidden("#tab-source .page-view")
 
 
+def test_missing_standards_in_the_quality_report(ui):
+    """Read on demand (the whole library's text), shown as text, and a document opens at the place."""
+    asked = []
+    title = "<img src=x onerror=alert(1)> JESD79-4C"
+    doc = ui.evaluate("async () => (await getJSON('/api/documents')).find((d) => d.path.endsWith('.pdf')).id")
+
+    def reply(route):
+        asked.append(1)
+        route.fulfill(json={"standards": [{"name": "JESD22-A114", "count": 7, "n_documents": 2,
+                                           "documents": [{"doc_id": doc, "title": title, "page": 6}]}]})
+    ui.route("**/api/library/gaps", reply)
+    _admin(ui, "adm-library")
+    ui.click("#btn-quality")
+    ui.wait_for_selector("#dlg-quality[open]")
+    assert not asked
+    ui.click("#q-gaps summary")
+    ui.wait_for_selector("#q-gaps-list li")
+    text = ui.inner_text("#q-gaps")
+    assert "Eksik standartlar" in text and "JESD22-A114" in text and "2 belgede, 7 yerde" in text and title in text
+    assert ui.locator("#q-gaps-list img").count() == 0
+    ui.click("#q-gaps-list .goto")
+    assert not ui.evaluate("() => document.querySelector('#dlg-quality').open")
+    ui.wait_for_function("() => /Sayfa 6/.test((document.querySelector('#tab-source .pv-label') || {}).textContent || '')")
+
+
 def test_quality_report_dialog(ui):
     _admin(ui, "adm-library")
     ui.click("#btn-quality")

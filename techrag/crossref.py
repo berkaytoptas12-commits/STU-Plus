@@ -11,7 +11,8 @@ from techrag.ingest.metadata import doc_series
 
 # identifiers of published standards, as standards cite each other
 _ID = re.compile(r"(?<![\w-])(?:(?:JESD|JEP|JEDEC|IEEE|IEC|ISO|ANSI|TIA|EIA|ARINC|MIL-?STD|MIL-?HDBK|RTCA|SFF|ETSI|ITU|"
-                 r"VESA|SAE|ECSS|INCITS|RFC)(?=[\s\-/\d])|(?:DO|ED)-(?=\d))[\w./\- ]{0,24}?\d[\w\-/]*(?:\.\d[\w\-/]*)*")
+                 r"VESA|SAE|ECSS|INCITS|RFC|IPC|CISPR|ASTM|STANAG|SMPTE|NASA-?STD)(?=[\s\-/\d])|AEC[\s-](?=Q\d)|"
+                 r"EN (?=\d{4})|UL (?=\d{2})|(?:DO|ED)-(?=\d))[\w./\- ]{0,24}?\d[\w\-/]*(?:\.\d[\w\-/]*)*")
 _JEDEC = re.compile(r"(?:JESD\s?|JEDEC\s+Standard\s+No\.?\s*)(\d+)(?:-(\d+))?([A-Z]{0,2})(?![A-Za-z])")
 # "Table 4-12 [and Table 4-13] of the ..." - what follows is the document's name
 _OF = re.compile(r"(?:\s*(?:,|and|or|to|through|ve|ile)\s*(?:(?:tables?|sections?|clauses?|tablo|bölüm)\s*)?[A-Z]?\d[\d.\-–]*[a-z]?)*"
@@ -21,6 +22,16 @@ _END = re.compile(r"[;()]|\.\s|\n\s*\n")
 _JOIN = re.compile(r"(?:\s*,?\s*(?:rev(?:ision)?\.?\s*)?[\dA-Z.]{0,4})?(?:['’´]\w{1,6})?"
                    r"(?:\s*(?:base\s+)?(?:standard|spec|specification|document|doküman|belge|şartname|standart|standard[ıi])\w*)?"
                    r"\s*[,:(]?\s*(?:see\s+|bkz\.?\s+)?", re.I)
+# Words that send the reader to another document ("shall be tested per JESD22-A114", "see the ..."); a standard that is
+# only mentioned (a comparison, a list of references) is not missing from an answer.
+_DEFERS = re.compile(r"\b(?:see|refer\w*|per|specified|defined|described|given|listed|shown|detailed|stated|provided|found|"
+                     r"documented|established|accord(?:ance|ing)|conform\w*|compl(?:y|ies|iant|iance)|requirements?|provisions?|"
+                     r"procedures?|methods?|limits?|tested|measured|meets?|satisf\w+|follow(?:s|ing)?|bkz|bakınız|"
+                     r"(?:tables?|sections?|clauses?|annex|tablo|bölüm)\s+[A-Z]?\d[\w.\-–]*)\b(?:(?!\.\s|\n\s*\n)[^;|]){0,60}$", re.I)
+_DEFERS_TR = re.compile(r"\s*(?:(?:standard|standart|şartname|belge|doküman)\w*)?['’´]?\w{0,5}\s+(?:göre|uygun|uyarınca|gereğince|"
+                        r"tanımla\w*|belirt\w*|veril\w*|bak\w*)", re.I)
+_YEAR = re.compile(r"[A-Z]+ (?:19|20)\d\d")          # "(c) ISO 2018": the footer of a standard, not its number
+_STOP = re.compile(r"[.;]\s+(?=[A-Z(\[])|\n\s*\n|\n(?=\|)")
 _LEAD = 32          # the name starts this soon after "of the" ("of the current JEDEC standard JESD79-5")
 
 
@@ -51,21 +62,24 @@ class DocumentNames:
         if len(parts) < 2:
             return []
         pat = re.compile(r"(?<![A-Za-z0-9])" + r"[\W_]*(?:std[\W_]*|standard[\W_]*)?".join(parts) + r"(?!\d)", re.I)
-        return [d for d in self.docs if pat.search(d.title) or pat.search(d.path.rsplit("/", 1)[-1])]
+        return [d for d in self.docs if any(pat.search(x) for x in (d.title, d.path.rsplit("/", 1)[-1], doc_series(d)))]
+
+    def _series_of(self, jedec: Optional[re.Match]) -> list:
+        if jedec is None:
+            return []
+        key = f"jesd{jedec.group(1)}" + (f"-{jedec.group(2)}" if jedec.group(2) else "")
+        return [d for d in self.docs if doc_series(d) == key]
 
     def mentions(self, text: str) -> list[tuple[int, int, list]]:
         """(start, end, documents meant); no document: a standard that is not loaded."""
         out: list[tuple[int, int, list]] = []
         for m in _ID.finditer(text):
             j = _JEDEC.match(m.group(0))
-            found: list = []
-            if j:
-                key = f"jesd{j.group(1)}" + (f"-{j.group(2)}" if j.group(2) else "")
-                found = [d for d in self.docs if doc_series(d) == key]
-                if found and j.group(3):    # "JESD79-4B": the tables of another revision may be numbered differently
-                    found = [d for d in found if (d.revision or "").upper() == j.group(3)]
-                    out.append((m.start(), m.start() + j.end(), found))
-                    continue
+            found = self._series_of(j)
+            if found and j.group(3):    # "JESD79-4B": the tables of another revision may be numbered differently
+                found = [d for d in found if (d.revision or "").upper() == j.group(3)]
+                out.append((m.start(), m.start() + j.end(), found))
+                continue
             out.append((m.start(), m.end(), found or self._titled(m.group(0)) or self._tagged(m.group(0))))
         taken = [(s, e) for s, e, _ in out]
 
@@ -111,6 +125,35 @@ class DocumentNames:
         if any(d.id == own.id for d in found) and own.doc_type == "base":
             return None
         return [d for d in found if d.id != own.id]
+
+
+    def _loaded(self, name: str) -> bool:
+        """Whether the standard is loaded in any revision: "JESD79-4B" is when JESD79-4C is."""
+        base = re.sub(r"(?<=\d)[A-Z]{1,2}$", "", name)
+        return bool(self._series_of(_JEDEC.match(name)) or self._titled(name) or self._tagged(name)
+                    or base != name and (self._titled(base) or self._tagged(base)))
+
+    def unloaded(self, text: str) -> list[tuple[str, str]]:
+        """The published standards this text sends the reader to that are not loaded: (its name as printed, the sentence
+        that does). A standard that is only mentioned is left out: nothing the text says depends on it."""
+        out: dict[str, tuple[str, str]] = {}
+        for m in _ID.finditer(text):
+            name = " ".join(m.group(0).split()).rstrip(" -/.")
+            if _YEAR.fullmatch(name) or not (_DEFERS.search(text[max(0, m.start() - 160):m.start()])
+                                             or _DEFERS_TR.match(text[m.end():m.end() + 60])) or self._loaded(name):
+                continue
+            start = max((x.end() for x in _STOP.finditer(text, max(0, m.start() - 400), m.start())), default=max(0, m.start() - 400))
+            stop = _STOP.search(text, m.end(), m.end() + 400)
+            out.setdefault(standard_key(name), (name, " ".join(text[start:stop.start() + 1 if stop else m.end() + 200].split())))
+        return list(out.values())
+
+
+def standard_key(name: str) -> str:
+    """The same standard written differently: "JESD 22-A114F" ~ "JESD22-A114", "IEEE Std 1149.1" ~ "IEEE 1149.1"."""
+    parts = re.findall(r"[a-z]+|\d+", re.sub(r"\b(?:std|standard|no)\b\.?", " ", name.lower()))
+    if len(parts) > 2 and parts[-1].isalpha() and len(parts[-1]) <= 2:
+        parts.pop()
+    return "-".join(parts).replace("jedec-", "jesd-")
 
 
 def choose(found: list, own, allowed: set[int]) -> Optional[int]:

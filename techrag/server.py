@@ -926,6 +926,21 @@ def create_app(cfg: Config, engine: Optional[RAGEngine] = None, warmup: bool = T
                 "vlm_enabled": bool(c.vision.enabled and c.vision_service().model),
                 "read_only": c.read_only}
 
+    @app.get("/api/library/gaps", dependencies=admin_guard)
+    def library_gaps():
+        """Standards the shared library's documents refer to that are not loaded, most often referred to first. Reads the
+        text of the whole library (a few seconds for a large one), so it is asked for on its own; kept until the
+        index changes."""
+        from techrag.crossref import DocumentNames
+        from techrag.gaps import library_gaps as find
+
+        e = eng()
+        store = e.shared
+        key = (str(store.db_path), store.get_meta("index_version"))
+        if state.get("gaps", (None, None))[0] != key:
+            state["gaps"] = (key, find(store, DocumentNames([d for d in store.documents() if not d.missing], e.domains)))
+        return {"standards": state["gaps"][1]}
+
     @app.post("/api/quality/retry", dependencies=admin_guard)
     def quality_retry(req: RetryRequest = RetryRequest()):
         """Retry what failed (only the failed VLM pages where possible; see Ingestor.retry_failed)."""

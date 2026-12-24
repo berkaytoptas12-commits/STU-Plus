@@ -130,6 +130,10 @@ MESSAGES = {
         "empty_library": "(Kütüphane boş: önce doküman ekleyip indeksleyin.)",
         "cut_off": "Cevap uzunluk sınırında ({limit} token) kesildi: sonu eksik olabilir. Tamamı için soruyu daha dar "
                    "sorun ya da Ayarlar'da düşünmeyi kapatın (düşünme de bu sınırdan kullanır).",
+        "not_loaded": "Kaynaklar, kütüphanede olmayan bir standarda gönderme yapıyor: {names}. Cevabın o belgede yazan "
+                      "kısmı eksik olabilir; belgeyi ekleyip yeniden sorabilirsiniz.",
+        "not_loaded_nothing_found": "Bulunan kaynaklar, kütüphanede olmayan bir standarda gönderme yapıyor: {names}. "
+                                    "Aradığınız bilgi o belgede olabilir.",
         "no_rerank": "Reranker sunucusuna ulaşılamadı: kaynaklar yeniden sıralanmadan kullanıldı, daha uygun bir kaynak "
                      "gözden kaçmış olabilir.",
         "no_plan": "Soru aramaya hazırlanamadı (model yanıt vermedi ya da yanıtı kullanılamadı): yalnızca yazdığınız "
@@ -151,6 +155,10 @@ MESSAGES = {
         "empty_library": "(The library is empty: add and index documents first.)",
         "cut_off": "The answer was cut off at the length limit ({limit} tokens): its end may be missing. For all of it "
                    "ask a narrower question, or turn thinking off in the settings (thinking uses the same limit).",
+        "not_loaded": "The sources refer to a standard that is not in the library: {names}. What that document states may "
+                      "be missing from the answer; add it and ask again.",
+        "not_loaded_nothing_found": "The sources found refer to a standard that is not in the library: {names}. The "
+                                    "information may be in that document.",
         "no_rerank": "The reranker server could not be reached: the sources were used without reranking, and a better "
                      "one may have been missed.",
         "no_plan": "The question could not be prepared for the search (the model did not reply, or not usably): only "
