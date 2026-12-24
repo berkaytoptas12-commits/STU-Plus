@@ -522,7 +522,7 @@ def test_an_answer_and_a_conversation_are_saved_as_files(ui):  # noqa: F811
         assert d.value.suggested_filename == f"DDR5 tRFC değeri nedir.{fmt}"
         head = Path(d.value.path()).read_bytes()[:4]
         assert head == (b"%PDF" if fmt == "pdf" else b"PK\x03\x04")
-        ui.wait_for_function("() => /Dosya kaydedildi/.test(document.querySelector('.msg.assistant .fb-state').textContent)")
+        ui.wait_for_function("() => /Dosya hazır/.test(document.querySelector('.msg.assistant .fb-state').textContent)")
     ui.click('.side-tab[data-side="side-chats"]')
     with ui.expect_download() as d:
         ui.click(".chat-export[data-format=pdf]")

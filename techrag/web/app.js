@@ -164,7 +164,7 @@ const I18N = {
     exQuestion: "Soru", exKeywords: "Doğru cevapta geçmesi gerekenler (; ile ayırın, | ile seçenek: 32 | otuz iki)", exNote: "Beklenen cevap", exPage: "Sayfa",
     exApprove: "Doğru, onayla", exSave: "Kaydet", exReject: "Sil", exApproved: "✓ onaylı", exDraft: "taslak", exNone: "Henüz soru yok. “Taslak üret” ile başlayın.",
     exportWord: "Cevabı kaynaklarıyla Word dosyası olarak kaydet", exportPdf: "Cevabı kaynaklarıyla PDF olarak kaydet", exportChat: "Kaydet:",
-    exportRunning: "Dosya hazırlanıyor…", exportDone: "Dosya kaydedildi (İndirilenler).", exportEmpty: "Bu sohbette kaydedilecek cevap yok.",
+    exportRunning: "Dosya hazırlanıyor…", exportDone: "Dosya hazır.", exportEmpty: "Bu sohbette kaydedilecek cevap yok.",
     exMaking: "Taslak yazılıyor: {0}/{1}", exMade: "{0} taslak hazır ({1} parçaya bakıldı). Kullanılamayan taslaklar gösterilmez.", exNothing: "Yeni taslak çıkmadı: {0} parçaya bakıldı, hiçbirinden denetimden geçen bir soru yazılamadı.",
     evalNotBenchmark: "Doğrulanmış benchmark değil: maddelerin beklenen değerleri belgelerinize karşı bir uzman tarafından kontrol edilmedi; sayılar göstergedir.",
     evalBenchmark: "Tüm maddeler uzman tarafından belgelere karşı doğrulanmış.",
@@ -583,7 +583,7 @@ const I18N = {
     exQuestion: "Question", exKeywords: "What a right answer must contain (separate with ; alternatives with | : 32 | thirty-two)", exNote: "Expected answer", exPage: "Page",
     exApprove: "Right, approve", exSave: "Save", exReject: "Delete", exApproved: "✓ approved", exDraft: "draft", exNone: "No questions yet. Start with “Draft questions”.",
     exportWord: "Save the answer with its sources as a Word file", exportPdf: "Save the answer with its sources as a PDF", exportChat: "Save:",
-    exportRunning: "Preparing the file…", exportDone: "The file was saved (Downloads).", exportEmpty: "This conversation has no answer to save.",
+    exportRunning: "Preparing the file…", exportDone: "The file is ready.", exportEmpty: "This conversation has no answer to save.",
     exMaking: "Writing drafts: {0}/{1}", exMade: "{0} draft(s) ready ({1} passages looked at). Unusable drafts are not shown.", exNothing: "No new draft: {0} passages were looked at, none gave a question that passed the checks.",
     evalNotBenchmark: "Not a validated benchmark: the items' expected values were not checked against your documents by an expert; the numbers are indicative.",
     evalBenchmark: "All items are expert-verified against the documents.",
@@ -3120,7 +3120,7 @@ function saveBlob(blob, name) {
   a.download = name;
   document.body.append(a);
   a.click();
-  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 60000);   // (the desktop window asks where to save it first)
 }
 async function exportFeedback() {
   try {
