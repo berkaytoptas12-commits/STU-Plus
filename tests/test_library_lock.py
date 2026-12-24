@@ -115,6 +115,47 @@ def test_it_is_renewed_while_a_long_document_is_worked_on(engine, cfg, other, mo
             other.touch()
 
 
+def test_a_lock_taken_again_at_once_is_renewed_as_the_new_one(tmp_path, monkeypatch):
+    """The thread that renews it outlives a short hold by up to a second: it went on with the first one's start time."""
+    from datetime import datetime, timezone
+
+    clock = [datetime(2026, 1, 1, 8, tzinfo=timezone.utc)]
+    monkeypatch.setattr(liblock, "datetime", type("Clock", (), {"now": staticmethod(lambda tz: clock[0])}))
+    monkeypatch.setattr(liblock, "BEAT", 0.1)
+    lock = LibraryLock(tmp_path / "index.sqlite")
+    since = lambda: json.loads(lock.path.read_text(encoding="utf-8"))["since"]  # noqa: E731
+    with lock.hold():
+        first = lock._beat
+        assert since().startswith("2026-01-01T08")
+    clock[0] = datetime(2026, 1, 1, 9, tzinfo=timezone.utc)
+    with lock.hold():
+        assert lock._beat is first, "the same thread goes on"
+        os.utime(lock.path, (1, 1))
+        end = time.time() + 6
+        while time.time() < end and lock.path.stat().st_mtime < 10:
+            time.sleep(0.1)
+        assert lock.path.stat().st_mtime > 10 and since().startswith("2026-01-01T09")
+    first.join(5)
+    assert lock._beat is None, "the next one starts its own"
+    with lock.hold():
+        assert lock._beat is not None and lock._beat is not first and lock._beat.is_alive()
+
+
+def test_giving_it_back_while_somebody_reads_it(tmp_path, monkeypatch):
+    lock, tries, real = LibraryLock(tmp_path / "index.sqlite"), [], Path.unlink
+
+    def unlink(self, missing_ok=False):
+        if self.name == FILE:
+            tries.append(1)
+            if len(tries) < 3:
+                raise PermissionError("in use")
+        real(self, missing_ok=missing_ok)
+    monkeypatch.setattr(Path, "unlink", unlink)
+    with lock.hold():
+        pass
+    assert len(tries) == 3 and not lock.path.exists()
+
+
 def test_opening_the_library_does_not_disturb_the_run_of_another(engine, cfg, other):
     run = engine.shared.start_ingest_run("sync")
     engine.shared.lock._release()

@@ -75,11 +75,12 @@ class LibraryLock:
         self._held = False
         self._holds = 0
         self._last = 0.0
+        self._since = ""                # when it was taken; renewing it does not change that
         self._beat: Optional[threading.Thread] = None
 
     # ------------------------------------------------------------------------------------- the file
-    def _write(self, fd_or_path, **extra) -> None:
-        data = json.dumps({"token": self.token, **_me(), "since": datetime.now(timezone.utc).isoformat(timespec="seconds"), **extra})
+    def _write(self, fd_or_path) -> None:
+        data = json.dumps({"token": self.token, **_me(), "since": self._since})
         if isinstance(fd_or_path, int):
             with os.fdopen(fd_or_path, "w", encoding="utf-8") as fh:
                 fh.write(data)
@@ -127,6 +128,7 @@ class LibraryLock:
             if now is not None and now.get("token") == self.token:
                 return
             self._held = False      # taken over while this computer slept, or removed: ask for it like anybody else
+        self._since = datetime.now(timezone.utc).isoformat(timespec="seconds")
         for _ in range(3):
             try:
                 self._write(os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
@@ -159,36 +161,37 @@ class LibraryLock:
             self._beat.start()
 
     def _renew(self) -> None:
-        since = (self._read() or {}).get("since")
         renewed = time.monotonic()
         while True:
             time.sleep(1.0)
             with self._lock:
-                if not self._held:
-                    return
-                if not self._holds and time.monotonic() - self._last > IDLE:
+                if self._held and not self._holds and time.monotonic() - self._last > IDLE:
                     self._release()
-                    return
+                if not self._held:
+                    self._beat = None       # said under the lock: whoever takes it next starts a new one (this thread is
+                    return                  # still "alive" for a moment, and the lock would not be renewed any more)
                 if time.monotonic() - renewed < BEAT:
                     continue
                 now = self._read()
                 if now is not None and "token" not in now:
                     continue        # not readable this moment: looked at again in a second
                 if now is None or now["token"] != self.token:
-                    self._held = False
+                    self._held, self._beat = False, None
                     return
                 try:        # written again, not only touched: the server sets the time then, not this computer
-                    self._write(self.path, **({"since": since} if since else {}))
+                    self._write(self.path)
                     renewed = time.monotonic()
                 except OSError as exc:
                     log.warning("the library lock could not be renewed: %s", exc.__class__.__name__)
 
     def _release(self) -> None:
         if self._held and (self._read() or {}).get("token") == self.token:
-            try:
-                self.path.unlink(missing_ok=True)
-            except OSError:
-                pass
+            for wait in (0.05, 0.15, 0.3, 0):
+                try:
+                    self.path.unlink(missing_ok=True)
+                    break
+                except OSError:         # Windows deletes no file that somebody is reading this moment
+                    time.sleep(wait)
         self._held = False
 
     def touch(self) -> None:
