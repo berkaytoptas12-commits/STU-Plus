@@ -612,11 +612,14 @@ def create_app(cfg: Config, engine: Optional[RAGEngine] = None, warmup: bool = T
                 "geometry": g is not None, "legacy": d.legacy, "sha256": d.sha256}
 
     @app.get("/api/documents/{doc_id}/page/{page}.png", dependencies=guard)
-    def page_image(request: Request, doc_id: int, page: int, dpi: int = 110):
+    def page_image(request: Request, doc_id: int, page: int, dpi: int = 110, sha: str = ""):
+        """``sha``: the content the page is asked for - another document may have got this number since."""
         e = eng()
         d = e.store.document(doc_id)
         if not d or not (1 <= page <= max(d.n_pages, 1)):
             raise HTTPException(404, "page not found")
+        if sha and sha != d.sha256:
+            raise HTTPException(409, "another document has this number now")
         dpi = max(60, min(dpi, 220))
         # Document ids can be reused (a deleted document's id goes to the next one), so the cache key is the
         # content: a cached image is only reused after the browser revalidated it against the document's hash.

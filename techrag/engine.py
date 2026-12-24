@@ -790,9 +790,12 @@ class RAGEngine:
         cited = {n for c in verification.claims if c.outcome in ("kept", "flagged") for n in c.citations}
         cited.update(int(n) for n in re.findall(r"\[(\d+)\]", final))
         sources = []
+        docs = self.catalog.docs()
         for s in registry.items:
             d = dict(s.to_dict(), cited=s.n in cited)
             if s.doc_id is not None:
+                # a saved answer finds its document again by its content: numbers change with every indexing
+                d["doc_sha"] = docs[s.doc_id].sha256 if s.doc_id in docs else ""
                 g = self.store.page_geom(s.doc_id, s.page_start)
                 d["page_label"] = g.label if g else ""
             sources.append(d)
@@ -854,7 +857,7 @@ class RAGEngine:
                         figs += index.referred(s.doc_id, "\n".join(rec.get("quotes") or []))
             docs = self.catalog.docs()
             return [{"doc_id": f.doc_id, "page": page_of(f, self.store), "label": f.label, "title": f.title,
-                     "doc_title": docs[f.doc_id].title} for f in dict.fromkeys(figs)
+                     "doc_title": docs[f.doc_id].title, "doc_sha": docs[f.doc_id].sha256} for f in dict.fromkeys(figs)
                     if f.doc_id in docs and not docs[f.doc_id].missing][:MAX_RELATED_FIGURES]
         except Exception as exc:
             log.warning("the related figures could not be looked up: %s", exc.__class__.__name__)

@@ -408,8 +408,8 @@ def test_source_panel_shows_the_pdf_page_without_a_text_dump(ui):
 
 
 def test_non_pdf_source_keeps_its_info_and_an_inspect_option(ui):
-    md = ui.evaluate("() => state.docs.find((d) => /\\.md$/.test(d.rel_path || d.path)).id")
-    ui.evaluate(f"""() => showSource({{n: 1, kind: 'passage', doc_id: {md}, doc_title: 'I2C Bus Notes',
+    md = ui.evaluate("() => { const d = state.docs.find((x) => /\\.md$/.test(x.rel_path || x.path)); return [d.id, d.sha256]; }")
+    ui.evaluate(f"""() => showSource({{n: 1, kind: 'passage', doc_id: {md[0]}, doc_sha: '{md[1]}', doc_title: 'I2C Bus Notes',
       section: '3.1 Bus Speeds', page_start: 1, page_end: 1, text: 'Fast-mode supports up to 400 kbit/s.'}}, null, null)""")
     assert "PDF değil" in ui.inner_text("#tab-source .no-page")
     assert ui.locator("#tab-source .page-view").count() == 0, "no empty page frame"
@@ -420,8 +420,8 @@ def test_non_pdf_source_keeps_its_info_and_an_inspect_option(ui):
 
 def test_missing_pdf_page_says_so_and_offers_the_text(ui):
     ui.route("**/page/**.png*", lambda route: route.fulfill(status=404, body="page cannot be rendered"))
-    pdf = ui.evaluate("() => state.docs.find((d) => /\\.pdf$/.test(d.rel_path || d.path)).id")
-    ui.evaluate(f"""() => showSource({{n: 2, kind: 'passage', doc_id: {pdf}, doc_title: 'DDR4', section: '3.2',
+    pdf = ui.evaluate("() => { const d = state.docs.find((x) => /\\.pdf$/.test(x.rel_path || x.path)); return [d.id, d.sha256]; }")
+    ui.evaluate(f"""() => showSource({{n: 2, kind: 'passage', doc_id: {pdf[0]}, doc_sha: '{pdf[1]}', doc_title: 'DDR4', section: '3.2',
       page_start: 6, page_end: 6, text: 'The refresh cycle time tRFC for an 8Gb device is 350 ns.'}}, null, null)""")
     ui.wait_for_selector("#tab-source .pv-fail:not([hidden])")
     assert "görüntülenemiyor" in ui.inner_text("#tab-source .pv-fail")

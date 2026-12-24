@@ -407,3 +407,70 @@ def test_drafting_says_what_it_did(ui):  # noqa: F811
     ui.click("#btn-ex-make")       # the test's model answers "OK": nothing usable
     ui.wait_for_function("() => /Yeni taslak çıkmadı|taslak hazır/.test(document.querySelector('#eval-status').textContent)")
     assert "Yeni taslak çıkmadı" in ui.inner_text("#eval-status") and ui.is_enabled("#btn-ex-make") and ui.is_enabled("#btn-eval-run")
+
+
+# ------------------------------------------------------------------------------------------ saved chats and changed libraries
+
+def _open_last_chat(ui):  # noqa: F811
+    ui.evaluate("async () => { document.querySelector('#tab-source').innerHTML = '';"
+                " const c = (await getJSON('/api/chats')).chats[0]; await openConv(c.id); }")
+    ui.click(".msg.assistant .body button.cite >> nth=0")
+
+
+def _shown(ui):  # noqa: F811
+    ui.wait_for_function("() => { const i = document.querySelector('#tab-source .page-view:not([hidden]) img'); return i && i.naturalWidth > 0; }")
+    return ui.evaluate("async () => { const m = /documents\\/(\\d+)\\/page\\/(\\d+)/.exec(document.querySelector('#tab-source img').src);"
+                       " const d = await getJSON(`/api/documents/${m[1]}`); return [d.rel_path || d.path, +m[2]]; }")
+
+
+@pytest.fixture
+def asked(ui):  # noqa: F811
+    _ask(ui, Q)
+    ui.wait_for_selector(".msg.assistant .msg-actions:not([hidden])")
+    ui.click(".msg.assistant .body button.cite >> nth=0")
+    return _shown(ui)
+
+
+def test_an_old_chat_finds_its_document_after_everything_was_indexed_again(ui, asked, cfg, clients, registry):  # noqa: F811
+    """Every document gets another number then: the citations of all saved chats led nowhere."""
+    from techrag.ingest.pipeline import Ingestor
+    from techrag.store import Store
+    before = {d.path: d.id for d in Store(cfg.db_path).documents()}
+    st = Store(cfg.db_path)
+    Ingestor(cfg, st, clients["embedder"], registry, llm=clients["llm"], vision=clients["vision"]).run(rebuild=True)
+    assert not set(before.values()) & {d.id for d in st.documents()}
+    _open_last_chat(ui)
+    assert _shown(ui) == asked and "DDR5" in asked[0]
+    ui.wait_for_selector("#tab-source .hl", state="attached")
+
+
+def test_an_old_chat_never_shows_another_librarys_page(ui, asked, cfg, clients, registry, tmp_path):  # noqa: F811
+    """The same number is another document there: its page stood under the old title, marked as the evidence."""
+    import copy
+
+    from conftest import make_standard_pdf
+
+    from techrag.ingest.pipeline import Ingestor
+    from techrag.store import Store
+    other = tmp_path / "lib2"
+    for n, trfc in ((1, "111"), (2, "222"), (3, "333")):
+        make_standard_pdf(_dir(other / "sources" / "x") / f"{n}_LPDDR3.pdf", "DDR3", trfc, "9.9", "Z")
+    c2 = copy.deepcopy(cfg)
+    c2.paths.library_dir = str(other)
+    Ingestor(c2, Store(c2.db_path), clients["embedder"], registry, llm=clients["llm"], vision=clients["vision"]).run()
+    ui.evaluate("async (p) => { await postJSON('/api/library/open', { path: p, read_only: false }); await loadInfo(); await loadDocs(); }", str(other))
+    _open_last_chat(ui)
+    ui.wait_for_selector("#tab-source .doc-gone")
+    assert "başka bir belgenin sayfası gösterilmez" in ui.inner_text("#tab-source .doc-gone")
+    assert ui.locator("#tab-source img").count() == 0 and "295" in ui.inner_text("#tab-source .source-excerpt")
+    # an answer saved by an older version has no fingerprint: file and title must fit
+    old = ui.evaluate("() => { const s = document.querySelector('.msg.assistant')._sources.find((x) => x.cited); return knownDoc(Object.assign({}, s, { doc_sha: '' })); }")
+    assert old is None
+    # and the server refuses a page asked for by a number that changed hands
+    st = ui.evaluate("async () => (await fetch('/api/documents/2/page/6.png?sha=abc')).status")
+    assert st == 409
+
+
+def _dir(p):
+    p.mkdir(parents=True, exist_ok=True)
+    return p

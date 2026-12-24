@@ -210,6 +210,7 @@ const I18N = {
     st_supported: "destekleniyor", st_unsupported: "desteklenmiyor", st_unverified: "doğrulanamadı", st_not_checked: "uygulanmadı", st_figure: "şekilden okundu",
     prev: "‹ Önceki", next: "Sonraki ›", zoom: "Yakınlaştır", zoomIn: "Yakınlaştır", zoomOut: "Uzaklaştır", openOriginal: "Orijinal dosyayı aç",
     inspectText: "Kaynak metnini incele", noPageImage: "Bu kaynak PDF değil, bu yüzden sayfa görüntüsü yok.",
+    docGone: "Bu cevabın dayandığı belge kütüphanede artık yok ya da dosyası değişmiş; başka bir belgenin sayfası gösterilmez. Cevabın dayandığı metin aşağıdadır.",
     pageUnavailable: "Sayfa görüntülenemiyor: kaynak dosya bulunamadı, taşınmış veya okunamıyor.",
     highlight: "Vurgu", openShort: "Orijinali aç", prevEv: "‹ Önceki kanıt", nextEv: "Sonraki kanıt ›", printed: "basılı", verifStatus: "Doğrulama", locStatus: "Konum",
     loc_located: "kanıt sayfada işaretlendi", loc_partial: "kanıtın bir kısmı işaretlendi",
@@ -621,6 +622,7 @@ const I18N = {
     st_supported: "supported", st_unsupported: "unsupported", st_unverified: "unverified", st_not_checked: "not applied", st_figure: "read from the figure",
     prev: "‹ Prev", next: "Next ›", zoom: "Zoom", zoomIn: "Zoom in", zoomOut: "Zoom out", openOriginal: "Open original file",
     inspectText: "Inspect source text", noPageImage: "This source is not a PDF, so there is no page image.",
+    docGone: "The document this answer rests on is no longer in the library, or its file was replaced; another document's page is not shown instead. The text the answer rests on is below.",
     pageUnavailable: "The page cannot be shown: the source file is missing, moved or unreadable.",
     highlight: "Highlight", openShort: "Open original", prevEv: "‹ Previous evidence", nextEv: "Next evidence ›", printed: "printed", verifStatus: "Verification", locStatus: "Location",
     loc_located: "evidence marked on the page", loc_partial: "part of the evidence marked",
@@ -954,7 +956,10 @@ const getJSON = async (p) => (await api(p)).json();
 const postJSON = async (p, body, method = "POST") =>
   (await api(p, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })).json();
 const tokenQ = () => (state.token ? `?token=${encodeURIComponent(state.token)}` : "");
-const pageUrl = (docId, page, dpi) => `/api/documents/${docId}/page/${page}.png${tokenQ()}${dpi ? (tokenQ() ? "&" : "?") + "dpi=" + dpi : ""}`;
+const pageUrl = (docId, page, dpi, sha) => {
+  const q = [tokenQ().slice(1), dpi ? `dpi=${dpi}` : "", sha ? `sha=${encodeURIComponent(sha)}` : ""].filter(Boolean).join("&");
+  return `/api/documents/${docId}/page/${page}.png${q ? "?" + q : ""}`;
+};
 
 // ------------------------------------------------------------------ markdown
 function esc(s) {
@@ -1334,6 +1339,27 @@ async function docInfo(id) {
   return docCache[id];
 }
 
+// The loaded document a saved reference means. Numbers change when documents are indexed again and mean other documents in
+// another library: the content decides (doc_sha); answers saved by older versions name only file and title. null: that
+// document is not here any more, or its file was replaced - never another document's page in its place.
+const docPath = (d) => d.path || "";
+function knownDoc(ref) {
+  if (ref.doc_sha) {
+    const same = state.docs.filter((d) => d.sha256 === ref.doc_sha);
+    return same.find((d) => d.id === ref.doc_id) || same.find((d) => docPath(d) === ref.doc_path) || same[0] || null;
+  }
+  const fits = (d) => d.title === ref.doc_title && (!ref.doc_path || docPath(d) === ref.doc_path);
+  return state.docs.find((d) => d.id === ref.doc_id && fits(d)) || (ref.doc_path ? state.docs.find(fits) : null) || null;
+}
+async function findDoc(ref) {
+  const d = knownDoc(ref);
+  // The list here may be older than the index (the shared library was indexed again meanwhile): ask what the number means now.
+  const now = d ? await getJSON(`/api/documents/${d.id}/page/1/info`).catch(() => null) : null;
+  if (now && now.sha256 === d.sha256) return d;
+  await loadDocs();
+  return knownDoc(ref);
+}
+
 // Page image + highlight overlay. Region rects are fractions (0..1) of the rendered page (rotation and
 // CropBox already applied server-side), so the overlay stays aligned at any zoom level, DPI or screen scaling.
 function pageViewer(container, docId, page, nPages, opts = {}) {
@@ -1385,7 +1411,7 @@ function pageViewer(container, docId, page, nPages, opts = {}) {
   const show = () => {
     const z = ZOOMS[st.zoom];
     wrap.style.width = `${z * 100}%`;
-    img.src = pageUrl(docId, st.p, Math.min(220, Math.round(110 * z)));
+    img.src = pageUrl(docId, st.p, Math.min(220, Math.round(110 * z)), opts.sha);
     const lab = st.labels[st.p] || (regions.find((r) => r.page === st.p && r.page_label) || {}).page_label || "";
     $(".pv-label", box).textContent = `${t("page")} ${st.p}${nPages ? " / " + nPages : ""}${lab && lab !== String(st.p) ? ` (${t("printed")}: ${lab})` : ""}`;
     $(".pv-zl", box).textContent = `${Math.round(z * 100)}%`;
@@ -1564,14 +1590,22 @@ function markQuotes(html, quotes) {
   return out;
 }
 
-function showSource(s, msg, claimId, override) {
-  state.viewSeq++;
+async function showSource(s, msg, claimId, override) {
+  const seq = ++state.viewSeq;
   showRight();
   const pane = $("#tab-source");
+  $$(".cite-chip.active").forEach((c) => c.classList.remove("active"));
+  const evSha = s.doc_id && !s.doc_sha ? (evidenceOf(msg, s, null).flatMap((x) => x.rec.regions || []).find((g) => g.doc_id === s.doc_id) || {}).doc_sha256 : "";
+  const doc = s.doc_id ? await findDoc(evSha ? Object.assign({}, s, { doc_sha: evSha }) : s) : null;
+  if (seq !== state.viewSeq) return;  // the user opened something else meanwhile
   const ev = override ? [] : evidenceOf(msg, s, claimId);
   const recs = override ? [override] : ev.map((x) => x.rec);
   const regions = [];
-  for (const r of recs) for (const g of r.regions || []) if (!regions.some((x) => x.page === g.page && JSON.stringify(x.rects) === JSON.stringify(g.rects))) regions.push(g);
+  for (const r of recs) for (const g of r.regions || []) {
+    if (!regions.some((x) => x.page === g.page && JSON.stringify(x.rects) === JSON.stringify(g.rects))) {
+      regions.push(doc && g.doc_id === s.doc_id ? Object.assign({}, g, { doc_id: doc.id }) : g);
+    }
+  }
   const quotes = recs.flatMap((r) => r.quotes || []);
   const label = s.page_label && s.page_label !== String(s.page_start) ? ` (${t("printed")}: ${s.page_label})` : "";
   const pages = s.page_start === s.page_end ? `${t("page")} ${s.page_start}${label}` : `${t("page")} ${s.page_start}–${s.page_end}`;
@@ -1588,12 +1622,12 @@ function showSource(s, msg, claimId, override) {
   // A PDF source shows its page (with the highlights) and nothing else: the extracted text stays in the index for
   // search, verification and evidence matching, it is just not repeated under the page. A source without a page
   // image (Markdown, DOCX, text) keeps its document info and the passage behind an "inspect" toggle.
-  const doc = s.doc_id ? state.docs.find((d) => d.id === s.doc_id) : null;
-  const isPdf = !!s.doc_id && (!doc || /\.pdf$/i.test(doc.rel_path || doc.path || ""));
+  const isPdf = !!doc && /\.pdf$/i.test(doc.rel_path || doc.path || "");
   const inspect = (open) => `<details class="source-excerpt"${open ? " open" : ""}><summary>${t("inspectText")}</summary>
     <div class="source-text markdown">${markQuotes(renderMarkdown(s.text, false), quotes)}</div></details>`;
   let body = "";
   if (isPdf) body = `<div class="pv"></div>`;
+  else if (s.doc_id && !doc) body = `<div class="verify warning doc-gone">${esc(t("docGone"))}</div>${inspect(true)}`;
   else if (s.doc_id) {
     body = `<div class="small muted no-page">${esc(t("noPageImage"))}</div>${state.info && state.info.desktop
       ? `<button type="button" class="ghost small src-open">${t("openOriginal")}</button>` : ""}${inspect(false)}`;
@@ -1604,7 +1638,7 @@ function showSource(s, msg, claimId, override) {
   pane.innerHTML = `<div class="source-card${isPdf ? " pdf" : ""}"><h3 class="source-title" title="${esc(tip)}">[${s.n}] ${esc(title)}</h3>
     ${isPdf ? "" : `<div class="source-meta">${meta}</div>`}${inputs}${body}</div>`;
   const srcOpen = $(".src-open", pane);
-  if (srcOpen) srcOpen.addEventListener("click", () => postJSON(`/api/documents/${s.doc_id}/open`, {}).catch((e) => alert(e.message)));
+  if (srcOpen) srcOpen.addEventListener("click", () => postJSON(`/api/documents/${doc.id}/open`, {}).catch((e) => alert(e.message)));
   if (s.kind === "calc") {
     $$(".calc-inputs .cite", pane).forEach((b) => b.addEventListener("click", () => {
       const src = (msg._sources || []).find((x) => x.n === +b.dataset.n);
@@ -1614,10 +1648,9 @@ function showSource(s, msg, claimId, override) {
     }));
   }
   if (isPdf) {
-    pageViewer($(".pv", pane), s.doc_id, s.page_start || 1, doc ? doc.n_pages : 0,
-      { regions, note: regions.length ? quoteNote(recs) : locNote(recs), fallback: () => inspect(true), toc: "src" });
+    pageViewer($(".pv", pane), doc.id, s.page_start || 1, doc.n_pages,
+      { sha: doc.sha256, regions, note: regions.length ? quoteNote(recs) : locNote(recs), fallback: () => inspect(true), toc: "src" });
   }
-  $$(".cite-chip.active").forEach((c) => c.classList.remove("active"));
 }
 
 async function showDocument(id, page) {
@@ -1641,7 +1674,7 @@ async function showDocument(id, page) {
     if (o) o.addEventListener("click", () => postJSON(`/api/documents/${d.id}/open`, {}).catch((e) => alert(e.message)));
     return;
   }
-  pageViewer(pv, d.id, page || 1, d.n_pages, { toc: "doc" });
+  pageViewer(pv, d.id, page || 1, d.n_pages, { sha: d.sha256, toc: "doc" });
 }
 
 // ------------------------------------------------------------------ chat
@@ -1918,7 +1951,10 @@ function renderFinal(el, ev, opts = {}) {
       b.className = "ghost small";
       b.textContent = `${t("figName", f.label)}${f.title ? " — " + f.title : ""} · ${LANG === "tr" ? "s." : "p."} ${f.page}`;
       b.title = f.doc_title;
-      b.addEventListener("click", () => showDocument(f.doc_id, f.page));
+      b.addEventListener("click", async () => {
+        const d = await findDoc(f);
+        if (d) showDocument(d.id, f.page); else { b.disabled = true; b.title = t("docGone"); }
+      });
       box.append(b);
     }
     body.append(box);
