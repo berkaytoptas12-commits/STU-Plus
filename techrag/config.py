@@ -127,6 +127,9 @@ class LLMConfig(ServiceConfig):
     # Thinking while answering: on (default) | auto (the planner decides: multi-part / comparison questions) | off.
     # The judge, the planner and corrections never think.
     thinking: str = "on"
+    # Thinking and answer share the reply's limit (max_tokens): a long thought left no room for the answer, which was then
+    # written without thinking. So many tokens more are allowed while the model thinks, as far as its context has room.
+    thinking_tokens: int = 4096
     # How thinking is switched: chat_template (Qwen: chat_template_kwargs.enable_thinking)
     # | reasoning_effort (sends reasoning_effort) | none
     thinking_control: str = "chat_template"

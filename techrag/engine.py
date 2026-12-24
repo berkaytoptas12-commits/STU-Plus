@@ -57,6 +57,7 @@ PAGE_DESCRIBE_PROMPT = ("Transcribe this page of a technical standard for an eng
                         "a parameter is measured between, state transitions, pin numbering). Do not infer anything "
                         "that is not visible.")
 MAX_FIGURES = 2
+IMAGE_TOKENS = 2500                 # of a page image in a request, at most
 MAX_RELATED_FIGURES = 4             # named beside an answer, to be opened
 GAP_SOURCES = 6                      # without an answer: sources looked at for a standard that is not loaded
 JUDGE_SOURCE_CHARS = 6000
@@ -169,7 +170,7 @@ class RAGEngine:
         self._lock = threading.Lock()
         self.activity = _Activity()   # shared with the views of for_mode (a shallow copy)
         self._set_view()
-        self.planner = QueryPlanner(self.domains, self.llm, cfg.retrieval.query_rewrite, cfg.answer.history_turns)
+        self.planner = QueryPlanner(self.domains, self.llm, cfg.retrieval.query_rewrite, cfg.answer.history_turns, language=self.base_cfg.ui.language)
 
     # ------------------------------------------------------------------ libraries
     def _open_personal(self) -> Optional[Store]:
@@ -261,7 +262,7 @@ class RAGEngine:
         view.mode = "fast"
         view.llm = client
         view.planner = QueryPlanner(self.domains, client, self.cfg.retrieval.query_rewrite,
-                                    self.cfg.answer.history_turns)
+                                    self.cfg.answer.history_turns, language=self.base_cfg.ui.language)
         return view
 
     def model_info(self) -> dict:
@@ -666,7 +667,7 @@ class RAGEngine:
         round_no = 0
         model_calls, tool_calls, tool_time = 0, 0, 0.0
         nudged = not self.cfg.answer.search_before_not_found
-        think_now, asked_again = thinking, False
+        think_now, asked_again, thought_away = thinking, False, False
         while True:
             askctx.check()
             use_tools = tools if round_no < max_rounds else None
@@ -674,7 +675,8 @@ class RAGEngine:
             result = None
             try:
                 with askctx.stage("answer"):
-                    for kind, value in self.llm.stream(messages, tools=use_tools, thinking=think_now):
+                    for kind, value in self.llm.stream(messages, tools=use_tools, thinking=think_now,
+                                                       max_tokens=self._reply_limit(messages, use_tools, think_now)):
                         if kind == "content":
                             yield {"type": "draft", "text": value}
                         elif kind == "reasoning":
@@ -733,6 +735,7 @@ class RAGEngine:
                         raise LLMError(f"no answer within the reply's limit of {self.cfg.llm.max_tokens} tokens",
                                        "answer_cut_off")
                     raise LLMError("the model's reply was empty", "answer_empty")
+                thought_away = thought_away or cut and think_now
                 asked_again, think_now = True, False
                 if not cut:
                     messages.append({"role": "user", "content": ANSWER_NOW})
@@ -812,6 +815,8 @@ class RAGEngine:
         notices = [clarify.text(lang, "conditional", conditions=clarify.kind_labels(lang, unknown))] if unknown else []
         if cut_off:
             notices.append(message(lang, "cut_off", limit=self.cfg.llm.max_tokens))
+        if thought_away:
+            notices.append(message(lang, "thought_away"))
         failed = {*res.warnings, *executor.retriever.warnings}
         notices += [message(lang, key) for what, key in (("planner", "no_plan"), ("reranker", "no_rerank"))
                     if what in failed]
@@ -825,7 +830,7 @@ class RAGEngine:
             where = "; ".join(f"{g['name']} ([{g['n']}], {'s.' if lang == 'tr' else 'p.'} {g['page']})" for g in gaps)
             notices.append(message(lang, "not_loaded" if cited else "not_loaded_nothing_found", names=where))
         yield {"type": "final", "answer": final, "verification": verification.summary(), "sources": sources,
-               "timings": timings, "calls": calls, "thinking": thinking,
+               "timings": timings, "calls": calls, "thinking": thinking and not thought_away,
                "cite_claims": cite_claims(final, verification.claims), "scope": scope.to_dict(),
                "user_input": user_src.n if user_src else None, "notice": "\n".join(notices), "missing_standards": gaps,
                "figures": self._related_figures(plan, scope, registry, cited, verification.claims),
@@ -936,6 +941,26 @@ class RAGEngine:
             server = None
         own = max(2000, int(self.cfg.llm.context_tokens or 16000))
         return min(own, server) if server else own
+
+    def _reply_limit(self, messages: Sequence[dict], tools: Optional[list], thinking: bool) -> Optional[int]:
+        """The reply's token limit for this request, None = the setting. While the model thinks it is larger, as far as
+        the context the server reports has room beside the request (unknown: the setting, a request that does not fit
+        would be refused)."""
+        cfg = self.cfg.llm
+        if not thinking or cfg.thinking_tokens <= 0:
+            return None
+        try:
+            window = self.llm.context_window()
+        except Exception:
+            window = None
+        if not window:
+            return None
+        used = 300 + self._tokens(json.dumps(tools, ensure_ascii=False)) if tools else 300
+        for m in messages:
+            parts = m.get("content") if isinstance(m.get("content"), list) else [{"type": "text", "text": str(m.get("content") or "")}]
+            used += sum(self._tokens(p.get("text") or "") if p.get("type") == "text" else IMAGE_TOKENS for p in parts)
+            used += self._tokens(json.dumps(m["tool_calls"], ensure_ascii=False)) if m.get("tool_calls") else 0
+        return max(cfg.max_tokens, min(cfg.max_tokens + cfg.thinking_tokens, window - used))
 
     @staticmethod
     def _tokens(text: str) -> int:

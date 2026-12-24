@@ -58,7 +58,8 @@ def thinking(body):
 def test_an_answer_lost_to_thinking_is_asked_again_without_it(engine, fake):
     seen = answers(fake, _sse(THINK, LENGTH), None)
     f = final(engine, Q)
-    assert f["verification"]["status"] == "supported" and "295" in f["answer"] and not f["notice"]
+    assert f["verification"]["status"] == "supported" and "295" in f["answer"]
+    assert "düşünmeden yazıldı" in f["notice"] and f["thinking"] is False, "said, not passed over"
     assert thinking(seen[0]) and not any(thinking(b) for b in seen[1:])
 
 

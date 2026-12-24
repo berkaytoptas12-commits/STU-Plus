@@ -26,6 +26,7 @@ llm:                                 # answering model (tool calling + vision ca
   thinking_control: chat_template    # chat_template (Qwen enable_thinking) | reasoning_effort | none
   reasoning_effort: medium
   tools: auto                        # vLLM: --enable-auto-tool-choice --tool-call-parser hermes
+  thinking_tokens: 4096            # allowed on top of max_tokens while the model thinks (as far as its context has room)
   max_tool_rounds: 4
   context_tokens: 16000              # curated source context; keep far below the model maximum
 

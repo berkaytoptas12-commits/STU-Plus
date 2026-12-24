@@ -131,6 +131,8 @@ const I18N = {
     evaluation: "Değerlendirme", advanced: "Gelişmiş", general: "Genel", admSettings: "Ayarlar",
     adminSettingsHint: "Cevaplama, gelişmiş ayarlar, bağlantı güvenliği, görsel model, embedding ve reranker: Admin › Ayarlar.",
     adminSettingsIntro: "Admin ayarları: görsel model, embedding ve reranker sunucuları, cevaplama, gelişmiş ayarlar ve bağlantı güvenliği. Ortak API anahtarı ve sohbet modeli Ayarlar penceresindedir.",
+    advMaxTokens: "Cevap uzunluğu sınırı (token)", advThinkTokens: "Düşünme için ek yer (token; düşünme açıkken sınıra eklenir)",
+    rebuildNote: "“Tamamen yeniden oluştur” işaretli: değişmemiş olanlar da dahil bütün belgeler ({0}) baştan işlenir. Bu uzun sürebilir.",
     advContext: "Model bağlam uzunluğu (token)", ctxInfo: "sunucunun bildirdiği: {0} · kullanılan: {1}",
     ctxUnknown: "sunucu bağlam uzunluğunu bildirmiyor; bu değer kullanılır",
     advJudgeBatch: "Denetleyici: bir istekte en fazla ifade", advRepair: "Yanlış atıfı düzelt (değer, verilen başka bir kaynakta geçiyorsa)",
@@ -545,6 +547,8 @@ const I18N = {
     evaluation: "Evaluation", advanced: "Advanced", general: "General", admSettings: "Settings",
     adminSettingsHint: "Answering, advanced settings, connection security, vision model, embedding and reranker: Admin › Settings.",
     adminSettingsIntro: "Admin settings: the vision, embedding and reranker servers, answering, advanced settings and connection security. The shared API key and the chat model are in the Settings window.",
+    advMaxTokens: "Length limit of an answer (tokens)", advThinkTokens: "Extra room for thinking (tokens; added to the limit while the model thinks)",
+    rebuildNote: "“Full rebuild” is ticked: all documents ({0}), unchanged ones included, are processed from scratch. This can take long.",
     advContext: "Model context length (tokens)", ctxInfo: "server reports: {0} · used: {1}",
     ctxUnknown: "the server does not report its context length; this value is used",
     advJudgeBatch: "Checker: statements per request (max)", advRepair: "Repair wrong citations (value found in another given source)",
@@ -992,8 +996,48 @@ function inline(s, cites) {
   return s.replace(/\u0000(\d+)\u0000/g, (m, i) => `<code>${codes[+i]}</code>`);
 }
 const LIST_RE = /^\s*([-*•]|\d+[.)])\s+/;
+const RULE_RE = /^\s*([-*_])(?:\s*\1){2,}\s*$/;
+const indentOf = (line) => line.match(/^\s*/)[0].replace(/\t/g, "    ").length;
+// A list from line i on: items may stand apart by blank lines (the numbering goes on), an item further in is a list of its
+// own inside the one before it. Returns [html, next line].
+function renderList(lines, i, inl) {
+  const indent = indentOf(lines[i]);
+  const ordered = /^\s*\d+[.)]/.test(lines[i]);
+  const start = ordered ? parseInt(lines[i], 10) : 1;
+  const items = [];
+  while (i < lines.length) {
+    if (!lines[i].trim()) {     // the list goes on after a blank line only with another item or text inside this one
+      let j = i;
+      while (j < lines.length && !lines[j].trim()) j++;
+      if (j >= lines.length || !(LIST_RE.test(lines[j]) || indentOf(lines[j]) > indent + 1) || indentOf(lines[j]) < indent) break;
+      if (LIST_RE.test(lines[j]) && indentOf(lines[j]) <= indent + 1 && ordered !== /^\s*\d+[.)]/.test(lines[j])) break;
+      i = j;
+      continue;
+    }
+    if (LIST_RE.test(lines[i]) && !RULE_RE.test(lines[i])) {
+      const d = indentOf(lines[i]);
+      if (d < indent) break;
+      if (d > indent + 1 && items.length) {
+        const [html, next] = renderList(lines, i, inl);
+        items[items.length - 1] += html;
+        i = next;
+        continue;
+      }
+      if (ordered !== /^\s*\d+[.)]/.test(lines[i])) break;
+      items.push(inl(lines[i].replace(LIST_RE, "")));
+      i++;
+    } else if (indentOf(lines[i]) >= indent + 2 && items.length) {
+      items[items.length - 1] += " " + inl(lines[i].trim());
+      i++;
+    } else break;
+  }
+  const tag = ordered ? "ol" : "ul";
+  return [`<${tag}${ordered && start !== 1 ? ` start="${start}"` : ""}>${items.map((x) => `<li>${x}</li>`).join("")}</${tag}>`, i];
+}
 function renderTable(rows, cites) {
-  const cells = (r) => r.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim());
+  // a | inside `code` divides no cells
+  const cells = (r) => r.trim().replace(/^\|/, "").replace(/\|$/, "").replace(/`[^`]*`/g, (c) => c.replace(/\|/g, "\u0001")).split("|")
+    .map((c) => c.trim().replace(/\u0001/g, "|"));
   const body = rows.filter((r) => !/^\s*\|?\s*:?-{2,}/.test(r));
   if (!body.length) return "";
   let h = "<table><thead><tr>" + cells(body[0]).map((c) => `<th>${inline(c, cites)}</th>`).join("") + "</tr></thead><tbody>";
@@ -1023,16 +1067,11 @@ function renderMarkdown(md, cites = true) {
     }
     const h = line.match(/^(#{1,6})\s+(.*)$/);
     if (h) { const lvl = Math.min(h[1].length + 1, 4); html += `<h${lvl}>${inl(h[2])}</h${lvl}>`; i++; continue; }
+    if (RULE_RE.test(line)) { html += "<hr>"; i++; continue; }
     if (LIST_RE.test(line)) {
-      const ordered = /^\s*\d+[.)]/.test(line);
-      const items = [];
-      while (i < lines.length && LIST_RE.test(lines[i])) {
-        items.push(lines[i].replace(LIST_RE, ""));
-        i++;
-        while (i < lines.length && /^\s{2,}\S/.test(lines[i]) && !LIST_RE.test(lines[i])) { items[items.length - 1] += " " + lines[i].trim(); i++; }
-      }
-      const tag = ordered ? "ol" : "ul";
-      html += `<${tag}>${items.map((x) => `<li>${inl(x)}</li>`).join("")}</${tag}>`;
+      const [list, next] = renderList(lines, i, inl);
+      html += list;
+      i = next;
       continue;
     }
     if (!line.trim()) { i++; continue; }
@@ -2361,8 +2400,11 @@ async function rescan(rebuild) {
   try {
     const pv = await postJSON("/api/rescan/preview", {});
     const roots = pv.roots.filter((r) => !r.library || r.scan.documents || r.plan.counts.missing);
-    const body = roots.map((r) => `<div class="rescan-root"><div class="small"><b>${esc(r.root)}</b></div>${r.scan.reachable ? planHtml(r.plan) : scanHtml(r.scan)}</div>`).join("");
-    const ok = await confirmDialog(t("rescanTitle"), body || `<p>${t("nothingFound")}</p>`, true);
+    const body = roots.map((r) => `<div class="rescan-root"><div class="small"><b>${esc(r.root)}</b></div>${r.scan.reachable && !rebuild ? planHtml(r.plan) : scanHtml(r.scan)}</div>`).join("");
+    const total = roots.reduce((n, r) => n + (r.scan.documents || 0), 0);
+    const note = rebuild ? `<div class="verify warning rebuild-note">${esc(t("rebuildNote", total))}</div>` : "";
+    const ok = await confirmDialog(t(rebuild ? "rebuild" : "rescanTitle"), note + (body || `<p>${t("nothingFound")}</p>`), true);
+    $("#lib-rebuild").checked = false;     // for this time only: left ticked, the next small rescan took hours
     if (!ok) return;
     const r = await postJSON("/api/rescan", { rebuild: !!rebuild });
     await pollJob(r.job, t("rescan"));
@@ -3165,6 +3207,8 @@ async function loadAdminSettings() {
   $("#set-vision-enabled").checked = SETTINGS.vision.enabled;
   $("#set-tool-rounds").value = SETTINGS.llm.max_tool_rounds ?? 4;
   $("#set-context").value = SETTINGS.llm.context_tokens;
+  $("#set-max-tokens").value = SETTINGS.llm.max_tokens;
+  $("#set-think-tokens").value = SETTINGS.llm.thinking_tokens ?? 4096;
   $("#set-judge-batch").value = SETTINGS.answer.judge_batch;
   $("#set-top-k").value = SETTINGS.retrieval.final_top_k;
   $("#set-rerank-cand").value = SETTINGS.reranker.candidates;
@@ -3308,7 +3352,7 @@ async function saveAdminSettings() {
   patch.llm_fast = { thinking: $("#set-fast-thinking").value, thinking_control: $("#set-fast-thinking-control").value };
   patch.vision = Object.assign(patch.vision || {}, { enabled: $("#set-vision-enabled").checked });
   const num = (id, int) => { const v = int ? parseInt($(id).value, 10) : parseFloat($(id).value); return Number.isFinite(v) ? v : undefined; };
-  const adv = { llm: { context_tokens: num("#set-context", true), max_tool_rounds: num("#set-tool-rounds", true) }, answer: { judge_batch: num("#set-judge-batch", true),
+  const adv = { llm: { context_tokens: num("#set-context", true), max_tokens: num("#set-max-tokens", true), thinking_tokens: num("#set-think-tokens", true), max_tool_rounds: num("#set-tool-rounds", true) }, answer: { judge_batch: num("#set-judge-batch", true),
     repair_citations: $("#set-repair-cites").checked, source_quotes: $("#set-quotes").checked, figure_statements: $("#set-figures").checked, search_before_not_found: $("#set-search-more").checked },
     retrieval: { follow_references: num("#set-follow-refs", true), final_top_k: num("#set-top-k", true),
       bm25_top_k: num("#set-bm25-k", true), dense_top_k: num("#set-dense-k", true) },

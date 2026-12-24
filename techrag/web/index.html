@@ -304,6 +304,10 @@
       </fieldset>
       <fieldset id="adv-box">
         <legend data-i18n="advanced"></legend>
+        <label><span data-i18n="advMaxTokens"></span>
+          <input type="number" id="set-max-tokens" min="512" max="65536" step="512"></label>
+        <label><span data-i18n="advThinkTokens"></span>
+          <input type="number" id="set-think-tokens" min="0" max="65536" step="512"></label>
         <label><span data-i18n="advContext"></span>
           <input type="number" id="set-context" min="2048" max="1048576" step="1024">
           <span class="small muted" id="ctx-info"></span></label>

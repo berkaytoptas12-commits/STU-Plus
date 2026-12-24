@@ -48,11 +48,27 @@ Question: Peki DDR5'te 16Gb yoğunluk için değeri ne?"""
 PLANNER_EXAMPLE_ASSISTANT = """{"standalone_question": "DDR5'te 16Gb yoğunluklu bir cihaz için tRFC (Refresh Cycle Time) değeri nedir?", "english_question": "What is the tRFC (refresh cycle time) value for a 16Gb DDR5 SDRAM device?", "search_queries": ["DDR5 tRFC1 refresh cycle time 16Gb", "DDR5 refresh timing parameters by density table", "tRFC1 tRFC2 tRFCsb 16 Gb"], "keywords": ["tRFC", "tRFC1", "tRFC2", "tRFCsb", "Refresh Cycle Time", "16Gb", "REFab"], "parameters": ["tRFC1", "tRFC2", "tRFCsb"], "spec_phrasing": "The refresh cycle time tRFC1 of an X Gb DDR5 SDRAM device shall be at least X ns.", "question_type": "numeric", "needs_reasoning": false, "compatibility": false, "missing_conditions": []}"""
 
 
-def detect_language(text: str) -> str:
+_EN_WORDS = {"what", "which", "how", "why", "when", "where", "is", "are", "does", "the", "of", "for", "should", "must", "between", "and",
+             "with", "explain", "list", "describe", "compare", "difference", "allowed", "required", "supported"}
+
+
+def detect_language(text: str, default: str = "en") -> str:
+    """tr | en by the words of the text; ``default`` when it has none of either ("DDR5 tRFC 16Gb")."""
     if any(c in _TR_CHARS for c in text):
         return "tr"
     words = set(re.findall(r"\w+", text.lower()))
-    return "tr" if words & _TR_WORDS else "en"
+    return "tr" if words & _TR_WORDS else "en" if words & _EN_WORDS else default
+
+
+def question_language(question: str, history: Sequence[dict], default: str) -> str:
+    """The language to answer in: the question's, else the last one the user wrote in, else the interface's."""
+    lang = detect_language(question, "")
+    for m in reversed(history):
+        if lang:
+            break
+        if m.get("role") == "user":
+            lang = detect_language(str(m.get("content") or ""), "")
+    return lang or (default if default in ("tr", "en") else "en")
 
 
 @dataclass
@@ -138,7 +154,8 @@ _COMPARE_HINT = re.compile(r"\b(fark|karşılaştır|karsilastir|vs\.?|versus|co
 
 class QueryPlanner:
     def __init__(self, domains: DomainRegistry, llm: Optional[LLMClient] = None, use_llm: bool = True,
-                 history_turns: int = 3):
+                 history_turns: int = 3, language: str = "en"):
+        self.language = language        # of the interface: a question of symbols only is answered in it
         self.domains = domains
         self.llm = llm
         self.use_llm = use_llm and llm is not None
@@ -148,7 +165,7 @@ class QueryPlanner:
         question = question.strip()
         history = list(history or [])
         plan = QueryPlan(question=question, standalone=question, english=question,
-                         language=detect_language(question))
+                         language=question_language(question, history, self.language))
         if self.use_llm:
             try:
                 self._llm_rewrite(plan, history)

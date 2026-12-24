@@ -474,3 +474,40 @@ def test_an_old_chat_never_shows_another_librarys_page(ui, asked, cfg, clients, 
 def _dir(p):
     p.mkdir(parents=True, exist_ok=True)
     return p
+
+
+# ------------------------------------------------------------------------------------------ how an answer is laid out
+
+def test_lists_keep_their_numbers_and_levels(ui):  # noqa: F811
+    md = lambda s: ui.evaluate("(s) => renderMarkdown(s, false)", s)  # noqa: E731
+    assert md("1. a\n\n2. b\n\n3. c") == "<ol><li>a</li><li>b</li><li>c</li></ol>", "each item was a list of its own: 1, 1, 1"
+    assert md("- a\n  - b\n  - c\n- d") == "<ul><li>a<ul><li>b</li><li>c</li></ul></li><li>d</li></ul>"
+    assert md("1. a\n   - b\n\n   more\n2. c") == "<ol><li>a<ul><li>b</li></ul> more</li><li>c</li></ol>"
+    assert md("3. c\n4. d") == '<ol start="3"><li>c</li><li>d</li></ol>'
+    assert md("- a\n- b\n\nText\n\n- c") == "<ul><li>a</li><li>b</li></ul><p>Text</p><ul><li>c</li></ul>"
+    assert md("1. a\n- b") == "<ol><li>a</li></ol><ul><li>b</li></ul>" and md("a\n\n---\n\nb") == "<p>a</p><hr><p>b</p>"
+    assert "<code>a|b</code>" in md("| A | B |\n|---|---|\n| `a|b` | 2 |")
+
+
+def test_a_full_rebuild_says_so_and_is_for_once(ui):  # noqa: F811
+    _admin(ui, "adm-library")
+    ui.evaluate("() => document.querySelectorAll('#adm-library details').forEach((d) => { d.open = true; })")
+    ui.check("#lib-rebuild")
+    ui.click("#btn-reindex-all")
+    ui.wait_for_selector("#dlg-folder[open] .rebuild-note")
+    text = ui.inner_text("#dlg-folder")
+    assert "bütün belgeler (3)" in text and "Yalnızca yeni/değişmiş" not in text
+    ui.evaluate("() => document.querySelector('#dlg-folder').close('cancel')")
+    assert not ui.is_checked("#lib-rebuild"), "left ticked, the next small rescan would take hours"
+
+
+def test_the_reply_limits_are_saved(ui):  # noqa: F811
+    _admin(ui, "adm-settings")
+    ui.evaluate("() => document.querySelectorAll('#adm-settings details').forEach((d) => { d.open = true; })")
+    ui.wait_for_function("() => document.querySelector('#ctx-info').textContent.length > 0")
+    assert (ui.input_value("#set-max-tokens"), ui.input_value("#set-think-tokens")) == ("4096", "4096")
+    ui.fill("#set-think-tokens", "12288")
+    ui.click("#btn-save-admin-settings")
+    ui.wait_for_function("() => document.querySelector('#adm-settings-status').textContent.length > 0")
+    s = ui.evaluate("async () => (await (await fetch('/api/settings')).json())")
+    assert (s["llm"]["max_tokens"], s["llm"]["thinking_tokens"]) == (4096, 12288)
