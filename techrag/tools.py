@@ -14,6 +14,7 @@ from dataclasses import asdict, dataclass, field
 from typing import Callable, Optional
 
 from techrag.askctx import Cancelled
+from techrag.figures import page_of
 from techrag.ingest.chunker import estimate_tokens
 from techrag.query import QueryPlan
 from techrag.retrieval import Passage, Retriever, Scope
@@ -21,6 +22,7 @@ from techrag.store import ParameterRow, Store, TableRow
 from techrag.units import find_quantities, parse_number
 
 TOOL_RESULT_TOKENS = 2500
+PAGE_TEXT_BELOW = "\n\nPage text (text layer):\n"     # in a page source: the image's transcription above, evidence below
 READING_AID = ("[READING AID - the vision model's reconstruction of a table on this page. It did NOT match the PDF "
                "text cell by cell: use it only to see which value belongs to which row and column, then take each "
                "value from the text above (it is there, perhaps in another order). Never cite a value that appears "
@@ -332,6 +334,13 @@ TOOL_SCHEMAS = [
             "document_id": {"type": "integer"},
             "page": {"type": "integer"}}}}},
     {"type": "function", "function": {
+        "name": "find_figure",
+        "description": "Find figures (timing diagrams, state diagrams, pinouts, block diagrams) by their captions. Returns where they are; look at one with get_page_image.",
+        "parameters": {"type": "object", "properties": {
+            "query": {"type": "string", "description": "English words of the caption, e.g. 'read burst operation', or 'Figure 27'"},
+            "standard": {"type": "string", "description": "Optional standard/version"}},
+            "required": ["query"]}}},
+    {"type": "function", "function": {
         "name": "calculate",
         "description": "Evaluate an arithmetic expression (+ - * / ** sqrt log10 ln exp min max ...). Use SI numbers, e.g. '1/(400e3)' or '295e-9*1.6e9'. Every input number must come from a source (or the user's input); list them in 'inputs'. Returns a citable result whose inputs are traced to sources.",
         "parameters": {"type": "object", "properties": {
@@ -523,6 +532,20 @@ class ToolExecutor:
             self._format(shown, f"No extracted table matches '{query}'. Try search_docs.")
         return ToolOutput(text, new, summary=f"{len(shown)} table(s) for '{query}'")
 
+    def tool_find_figure(self, query: str, standard: str = "") -> ToolOutput:
+        ids, note = self._scope_ids(standard)
+        if ids is not None and not ids:
+            return ToolOutput(note or "No documents in scope.", summary=f"0 figures for '{query}' (out of scope)")
+        catalog = self.retriever.catalog
+        allowed = set(ids) if ids is not None else catalog.allowed(self.scope)
+        figs = catalog.figures().search([query], allowed, 6)
+        docs = catalog.docs()
+        lines = [f"- {f.name}{': ' + f.title if f.title else ''} | document_id {f.doc_id} ({docs[f.doc_id].title}), page "
+                 f"{page_of(f, self.store)}" for f in figs if f.doc_id in docs]
+        text = note + ("Figures (their captions only, not evidence; look at one with get_page_image):\n" + "\n".join(lines)
+                       if lines else f"No figure caption matches '{query}'. Try other words of the standard, or search_docs.")
+        return ToolOutput(text, summary=f"{len(lines)} figure(s) for '{query}'")
+
     def tool_get_page_image(self, source: int = 0, document_id: int = 0, page: int = 0) -> ToolOutput:
         if source:
             s = self.registry.get(int(source))
@@ -542,11 +565,11 @@ class ToolExecutor:
         if not png and self.describe_page:
             desc = self.describe_page(doc.id, int(page))
             if desc:
-                text = f"{desc}\n\nPage text (text layer):\n{page_text}"
+                text = f"{desc}{PAGE_TEXT_BELOW}{page_text}"
         src, is_new = self.registry.add_page(doc.id, int(page), doc.title, text, self._doc_meta(doc.id),
                                              evidence_text=page_text, image=bool(png))
         note = (f"Page image of '{doc.title}' p. {page} is attached in the next message; cite it as [{src.n}]. "
-                f"Only what is also in the page's text layer can be verified."
+                f"Numbers must also be in the page's text layer to be stated."
                 if png else f"Page {page} of '{doc.title}' (no image input for this model), cite as [{src.n}]:\n{text}")
         return ToolOutput(note, [src] if is_new else [], png, summary=f"page {page} of {doc.title}")
 

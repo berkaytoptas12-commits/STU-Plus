@@ -48,6 +48,7 @@ class FakeOpenAI:
         self.judge: Optional[Callable[[list], object]] = None
         self.quote: Optional[Callable[[list], str]] = None  # names the source's sentence for a statement (JSON)
         self.vlm: Optional[Callable[[str], dict]] = None  # override VLM table extraction (page text -> JSON)
+        self.describe: Optional[Callable[[list], str]] = None  # transcription of a page image
         self.plan_extra: dict = {}
         self.corrections: list = []   # the failed statements each correction request listed  # fields merged into every retrieval plan (e.g. spec_phrasing)
         self.reasoning = ""
@@ -106,6 +107,8 @@ class FakeOpenAI:
             out = {"content": self.quote(msgs) if self.quote else '{"quotes": []}'}
         elif "ANSWER CONTRACT" in system:
             out = (self.answer or self._answer)(msgs, tools)
+        elif self.describe is not None and "Transcribe this page" in _text(msgs[-1]["content"]):
+            out = {"content": self.describe(msgs)}
         else:
             out = {"content": "OK"}
         return self._sse(out)

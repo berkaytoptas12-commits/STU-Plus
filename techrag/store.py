@@ -1142,6 +1142,14 @@ class Store:
                                  f" WHERE d.superseded_by IS NULL{missing}{evidence} ORDER BY c.doc_id, c.ordinal"):
                 yield r[0], r[1], r[2], r[3]
 
+    def figure_texts(self) -> list[tuple[int, int, int, str]]:
+        """(document id, first page, last page, text) of the pieces that name a figure (techrag.figures)."""
+        evidence = " AND c.evidence=1" if "evidence" in self.columns.get("chunks", ()) else ""
+        with self.connect() as con:
+            rows = con.execute("SELECT c.doc_id, c.page_start, c.page_end, c.text FROM chunks_fts JOIN chunks c ON c.id=chunks_fts.rowid"
+                               f" WHERE chunks_fts MATCH 'text : (figure OR fig OR şekil)'{evidence}").fetchall()
+        return sorted((r[0], r[1] or 1, r[2] or r[1] or 1, r[3]) for r in rows)
+
     def doc_sections(self, doc_id: int) -> list[str]:
         """The section paths of one document, in reading order."""
         with self.connect() as con:

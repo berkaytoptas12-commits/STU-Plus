@@ -20,32 +20,33 @@ from contextlib import contextmanager
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Iterator, Optional, Sequence
+from typing import Callable, Iterator, Optional, Sequence
 
 from techrag import askctx, clarify
 from techrag.config import Config, same_path, write_text_atomic
 from techrag.domains import DomainRegistry
 from techrag.embeddings import Embedder, create_embedder
 from techrag.evidence import QUOTE_REASONS, EvidenceLocator
+from techrag.figures import WANTED, page_of
 from techrag.gaps import answer_gaps
 from techrag.ingest.metadata import AMENDING_TYPES
 from techrag.ingest.quality import scrub
 from techrag.ingest.vlm import render_page as _render
 from techrag.library import LibraryView
 from techrag.llm import LLMClient, LLMError, ToolsUnsupported, image_part, parse_json_object
-from techrag.prompts import (ANSWER_NOW, JUDGE_SYSTEM, NOT_FOUND, QUOTE_SYSTEM, answer_system_prompt, correct_prompt,
+from techrag.prompts import (ANSWER_NOW, FIGURE_NOTE, JUDGE_SYSTEM, NOT_FOUND, QUOTE_SYSTEM, answer_system_prompt, correct_prompt,
                              answer_user_prompt, judge_user_prompt, message, quote_user_prompt,
                              search_before_not_found)
 from techrag.query import QueryPlan, QueryPlanner
 from techrag.reranker import Reranker, create_reranker
 from techrag.retrieval import DocCatalog, RetrievalResult, Retriever, Scope
 from techrag.store import Store
-from techrag.tools import TOOL_SCHEMAS, SourceRegistry, ToolExecutor, parameter_conflicts
-from techrag.verify import (CITATION, NOT_CHECKED, SUPPORTED, UNSUPPORTED, UNVERIFIED, Claim, ParsedAnswer,
+from techrag.tools import PAGE_TEXT_BELOW, TOOL_SCHEMAS, SourceRegistry, ToolExecutor, parameter_conflicts
+from techrag.verify import (CITATION, FIGURE, NOT_CHECKED, SUPPORTED, UNSUPPORTED, UNVERIFIED, Claim, ParsedAnswer,
                             JUDGE_FAILURE_CODES, Verification, apply_verdict, deterministic_check, is_not_found,
                             judge_failed,
                             parse_answer, parse_citations, parse_verdicts, render, repair_citations, verdict_schema,
-                            correction_schema, parse_quotes, quote_schema)
+                            correction_schema, parse_quotes, quote_schema, read_from_figure)
 
 log = logging.getLogger("techrag.engine")
 _UNSET = object()
@@ -55,6 +56,7 @@ PAGE_DESCRIBE_PROMPT = ("Transcribe this page of a technical standard for an eng
                         "a parameter is measured between, state transitions, pin numbering). Do not infer anything "
                         "that is not visible.")
 MAX_FIGURES = 2
+MAX_RELATED_FIGURES = 4             # named beside an answer, to be opened
 GAP_SOURCES = 6                      # without an answer: sources looked at for a standard that is not loaded
 JUDGE_SOURCE_CHARS = 6000
 JUDGE_MIN_SOURCE_CHARS = 700        # the shortest excerpt a source is cut to when a request must fit
@@ -599,25 +601,25 @@ class RAGEngine:
         images = []
         if self.cfg.vision.enabled:
             t = time.time()
-            figures = [p for p in res.passages if p.figure_page][:MAX_FIGURES]
+            figures = self._figure_pages(plan, res)
             descs: list = [None] * len(figures)
             if figures and not self.chat_sees_images:
                 with askctx.stage("figure"), ThreadPoolExecutor(max_workers=len(figures)) as pool:
-                    futs = [askctx.submit(pool, self.describe_page, p.doc_id, p.figure_page) for p in figures]
+                    futs = [askctx.submit(pool, self.describe_page, doc_id, page) for doc_id, page in figures]
                     descs = [f.result() for f in futs]
-            for p, desc in zip(figures, descs):
-                page_text = "\n".join(c.text for c in self.store.page_chunks(p.doc_id, p.figure_page))[:4000]
+            docs = self.catalog.docs()
+            for (doc_id, page), desc in zip(figures, descs):
+                title = docs[doc_id].title if doc_id in docs else ""
+                page_text = "\n".join(c.text for c in self.store.page_chunks(doc_id, page))[:4000]
                 if self.chat_sees_images:
-                    png = self.render_page(p.doc_id, p.figure_page)
+                    png = self.render_page(doc_id, page)
                     if png:
-                        src, _ = registry.add_page(p.doc_id, p.figure_page, p.doc_title,
-                                                   "(page image attached)\n" + page_text, self.doc_meta(p.doc_id),
-                                                   evidence_text=page_text, image=True)
+                        src, _ = registry.add_page(doc_id, page, title, "(page image attached)\n" + page_text,
+                                                   self.doc_meta(doc_id), evidence_text=page_text, image=True)
                         images.append((src.n, png))
                 elif desc:
-                    registry.add_page(p.doc_id, p.figure_page, p.doc_title,
-                                      f"{desc}\n\nPage text (text layer):\n{page_text}",
-                                      self.doc_meta(p.doc_id), evidence_text=page_text)
+                    registry.add_page(doc_id, page, title, f"{desc}{PAGE_TEXT_BELOW}{page_text}",
+                                      self.doc_meta(doc_id), evidence_text=page_text)
             if figures:
                 timings["figures"] = round(time.time() - t, 3)
         images = [(n, png) for n, png in images if png]
@@ -758,8 +760,8 @@ class RAGEngine:
             regen_time = time.time() - tr
             timings["regenerate"] = round(regen_time, 3)
             if revised:
-                known = {(c.text, tuple(c.citations)): (c.judge["verdict"], c.judge["reason"])
-                         for c in verification.claims if c.status == SUPPORTED}
+                known = {(c.text, tuple(c.citations)): (FIGURE if c.status == FIGURE else c.judge["verdict"], c.judge["reason"])
+                         for c in verification.claims if c.status in (SUPPORTED, FIGURE)}
                 yield {"type": "status", "stage": "verifying"}
                 v2, parsed2 = self._verify(revised, registry, known)
                 v2.regenerated = True
@@ -807,15 +809,62 @@ class RAGEngine:
                "timings": timings, "calls": calls, "thinking": thinking,
                "cite_claims": cite_claims(final, verification.claims), "scope": scope.to_dict(),
                "user_input": user_src.n if user_src else None, "notice": "\n".join(notices), "missing_standards": gaps,
+               "figures": self._related_figures(plan, scope, registry, cited, verification.claims),
                "merged_question": reply.question if reply else None, "model": self.model_info()}
+
+    @staticmethod
+    def _asked(plan: QueryPlan) -> list[str]:
+        """The question in all its wordings, the standard's English terms included."""
+        return [plan.question, plan.standalone, plan.english, *plan.search_queries, *plan.keywords]
+
+    def _figure_pages(self, plan: QueryPlan, res: RetrievalResult) -> list[tuple[int, int]]:
+        """(document, page) of the figures to look at for this question: when it asks for a figure, those whose captions
+        it is about and those the passages refer to, wherever they are printed; else the ones next to the passages."""
+        out: list[tuple[int, int]] = []
+        try:
+            index = self.catalog.figures()
+            wanted = any(WANTED.search(t) for t in (plan.question, plan.standalone, plan.english) if t)
+            if wanted:
+                out += [(f.doc_id, page_of(f, self.store)) for f in
+                        index.search(self._asked(plan), self.catalog.allowed(res.scope), MAX_FIGURES)]
+            for p in res.passages:
+                if p.figure_page:
+                    out.append((p.doc_id, p.figure_page))
+                elif wanted:
+                    out += [(f.doc_id, page_of(f, self.store)) for f in index.referred(p.doc_id, p.text)[:1]]
+        except Exception as exc:        # the answer goes on with the passages' own pages
+            log.warning("the figures could not be looked up: %s", exc.__class__.__name__)
+            out = [(p.doc_id, p.figure_page) for p in res.passages if p.figure_page]
+        return list(dict.fromkeys(out))[:MAX_FIGURES]
+
+    def _related_figures(self, plan: QueryPlan, scope: Scope, registry: SourceRegistry, cited: set[int],
+                         claims: list[Claim]) -> list[dict]:
+        """Figures to open beside the answer: those on the cited pages of figures, those the question's words name in
+        their captions, and those the cited sentences refer to. Only where they are - nothing is stated about them."""
+        try:
+            index = self.catalog.figures()
+            figs = [f for s in registry.items if s.n in cited and s.kind == "page"
+                    for f in index.on_page(s.doc_id, s.page_start, self.store)[:1]]
+            figs += index.search(self._asked(plan), self.catalog.allowed(scope), MAX_RELATED_FIGURES)
+            for c in claims:
+                for rec in c.evidence:
+                    s = registry.get(rec.get("n") or 0)
+                    if s is not None and s.doc_id is not None:
+                        figs += index.referred(s.doc_id, "\n".join(rec.get("quotes") or []))
+            docs = self.catalog.docs()
+            return [{"doc_id": f.doc_id, "page": page_of(f, self.store), "label": f.label, "title": f.title,
+                     "doc_title": docs[f.doc_id].title} for f in dict.fromkeys(figs)
+                    if f.doc_id in docs and not docs[f.doc_id].missing][:MAX_RELATED_FIGURES]
+        except Exception as exc:
+            log.warning("the related figures could not be looked up: %s", exc.__class__.__name__)
+            return []
 
     def _gaps(self, plan: QueryPlan, registry: SourceRegistry, cited: set[int], claims: list[Claim]) -> list[dict]:
         """Standards the answer's sources defer to that are not loaded (techrag.gaps); without an answer, those of the
         sources that were found for the question. Never a reason for the answer itself to fail."""
         sources = [s for s in registry.items if s.n in cited] or [s for s in registry.items if s.kind != "user"][:GAP_SOURCES]
         try:
-            return answer_gaps(self.catalog.names(), sources,
-                               [plan.question, plan.standalone, plan.english, *plan.search_queries, *plan.keywords],
+            return answer_gaps(self.catalog.names(), sources, self._asked(plan),
                                [q for c in claims for rec in c.evidence for q in rec.get("quotes") or []])
         except Exception as exc:
             log.warning("the sources' references could not be checked: %s", exc.__class__.__name__)
@@ -843,13 +892,18 @@ class RAGEngine:
         for c in pending:
             c.judge["required"] = True
             key = (c.text, tuple(c.citations))
-            if known and key in known:
+            if known and key in known and known[key][0] == FIGURE:
+                c.judge.update(called=True, completed=True, verdict="unsupported", reason=known[key][1])
+                read_from_figure(c)
+            elif known and key in known:
                 apply_verdict(c, *known[key])
             else:
                 todo.append(c)
         if todo:
             v.judge_called = True
             self._judge(todo, registry, v)
+            if self.cfg.answer.figure_statements:
+                self._judge_figures(todo, registry)
         v.judge_completed = bool(pending) and all(c.judge["completed"] for c in pending)
         return v, parsed
 
@@ -880,11 +934,57 @@ class RAGEngine:
     def _judge_reply(n: int, reply_min: int = 0) -> int:
         return max(reply_min, JUDGE_REPLY_BASE + JUDGE_REPLY_PER_CLAIM * n)
 
+    def _figure_item(self, c: Claim, registry: SourceRegistry, limit: int) -> dict:
+        """What the judge sees for a statement the text does not support: the transcription of the cited page's image in
+        place of the page's text, the other cited sources as they are."""
+        srcs = []
+        for n in dict.fromkeys(c.citations):
+            s = registry.get(n)
+            if s is None:
+                continue
+            seen = self._page_transcription(s) if s.kind == "page" else ""
+            text = f"{FIGURE_NOTE}\n{judge_excerpt(seen, c.text, limit)}" if seen else judge_excerpt(s.evidence(), c.text, limit)
+            srcs.append((n, f"{s.header()}\n{text}"))
+        return {"id": c.id, "type": c.kind, "claim": c.text, "sources": srcs}
+
+    def _page_transcription(self, s) -> str:
+        """The vision model's transcription of a page source; asked for when the chat model got the image itself."""
+        if s.extra.get("image"):
+            return self.describe_page(s.doc_id, s.page_start) or ""
+        return s.text.split(PAGE_TEXT_BELOW, 1)[0] if PAGE_TEXT_BELOW in s.text else ""
+
+    def _judge_figures(self, claims: list[Claim], registry: SourceRegistry) -> None:
+        """Statements the text of their sources does not support but that cite a figure's page: judged once more against
+        what the vision model reads on the page. Confirmed there they are kept and marked (status ``figure``), never
+        "supported". Their numbers passed the check against the page's text before, or they do not get here. A failure
+        leaves them as they are."""
+        todo = [c for c in claims if c.status == UNSUPPORTED and c.deterministic == "pass" and c.kind == "fact"
+                and c.judge.get("completed") and any((s := registry.get(n)) is not None and s.kind == "page" for n in c.citations)]
+        if not todo:
+            return
+        try:
+            with askctx.stage("judge"):
+                items = {c.id: self._figure_item(c, registry, JUDGE_SOURCE_CHARS) for c in todo}
+                todo = [c for c in todo if any(FIGURE_NOTE in text for _, text in items[c.id]["sources"])]
+                for batch, parts in self._judge_batches(todo, registry, max(1, self.cfg.answer.judge_batch), JUDGE_SOURCE_CHARS,
+                                                        item=self._figure_item):
+                    askctx.check()
+                    verdicts = self._judge_batch(batch, registry, parts)
+                    for c in batch:
+                        if verdicts[c.id][0] == "supported":
+                            read_from_figure(c)
+        except askctx.Cancelled:
+            raise
+        except Exception as exc:
+            log.warning("statements about a figure could not be judged: %s", scrub(exc, 200))
+
     def _judge_batches(self, claims: list[Claim], registry: SourceRegistry, size: int,
-                       limit: int, reply_min: int = 0) -> list[tuple[list[Claim], list[dict]]]:
+                       limit: int, reply_min: int = 0, item: Optional[Callable] = None) -> list[tuple[list[Claim], list[dict]]]:
         """Claims packed into requests that fit the model's context together with the reply: at most `size`
         claims each; a claim whose sources alone are too long gets shorter (claim-focused) excerpts.
-        ``reply_min``: room kept for the reply at least (a verdict that was cut off before)."""
+        ``reply_min``: room kept for the reply at least (a verdict that was cut off before). ``item``: how a claim and
+        its sources are written (_judge_item)."""
+        make = item or self._judge_item
         ctx = self.context_tokens()
         fixed = self._tokens(JUDGE_SYSTEM) + 50
         batches: list[tuple[list[Claim], list[dict]]] = []
@@ -892,12 +992,12 @@ class RAGEngine:
         cur_items: list[dict] = []
         used = 0
         for c in claims:
-            item = self._judge_item(c, registry, limit)
+            item = make(c, registry, limit)
             cost = self._tokens(judge_user_prompt([item]))
             room = ctx - fixed - self._judge_reply(1, reply_min)
             if cost > room:  # alone it does not fit: cut each source to its share of the room
                 share = max(JUDGE_MIN_SOURCE_CHARS, int(limit * room / cost))
-                item = self._judge_item(c, registry, share)
+                item = make(c, registry, share)
                 cost = self._tokens(judge_user_prompt([item]))
             need = fixed + used + cost + self._judge_reply(len(cur) + 1, reply_min)
             if cur and (len(cur) >= size or need > ctx):
@@ -1031,12 +1131,14 @@ class RAGEngine:
         def decide(c: Claim) -> str:
             if c.status in (SUPPORTED, NOT_CHECKED):
                 return "keep"
+            if c.status == FIGURE:
+                return "figure"
             return "flag" if flag else "drop"
 
-        text = render(parsed, decide) if draft else ""
+        text = render(parsed, decide, figure_mark=message(lang, "figure_mark")) if draft else ""
         for c in v.claims:
             d = decide(c)
-            c.outcome = {"keep": "kept", "flag": "flagged", "drop": "removed"}[d]
+            c.outcome = {"keep": "kept", "figure": "kept", "flag": "flagged", "drop": "removed"}[d]
         v.removed = [c.text for c in v.claims if c.outcome == "removed"]
         v.flagged = [c.text for c in v.claims if c.outcome == "flagged"]
         kept = [c for c in v.claims if c.outcome in ("kept", "flagged")]
@@ -1059,6 +1161,8 @@ class RAGEngine:
             v.status = "corrected" if v.removed else "supported"
         elif any(c.outcome == "flagged" for c in kept):
             v.status = "warning"
+        elif any(c.status == FIGURE for c in kept):
+            v.status = "figure"
         else:
             v.status = "not_checked"
         return text
@@ -1075,6 +1179,9 @@ class RAGEngine:
                 if s is None:
                     continue
                 try:
+                    if c.status == FIGURE and s.kind == "page":
+                        c.evidence.append(locator.locate_figure(s, self._figure_on(s)))
+                        continue
                     rec = locator.locate(c.text, s)
                     if s.kind == "calc":
                         rec["inputs"] = []
@@ -1097,6 +1204,11 @@ class RAGEngine:
                     log.info("evidence not located: claim %s cites [%s] %r p. %s-%s: %s %s %s", c.id, n,
                              (s.doc_title or "")[:60], s.page_start, s.page_end, rec.get("status"), rec["reason"],
                              json.dumps(rec.get("diag") or {}, ensure_ascii=False, sort_keys=True))
+
+    def _figure_on(self, s):
+        """The captioned figure a page source shows, if the page has one."""
+        figs = self.catalog.figures().on_page(s.doc_id, s.page_start, self.store)
+        return figs[0] if figs else None
 
     @staticmethod
     def _unquoted(claims: list[Claim], registry: SourceRegistry) -> list[tuple[Claim, int]]:
@@ -1176,7 +1288,7 @@ class RAGEngine:
             elif ev["type"] == "final":
                 out.update({k: ev[k] for k in ("answer", "verification", "sources", "timings", "cite_claims",
                                                "model")})
-                out.update({k: ev[k] for k in ("notice", "merged_question", "missing_standards") if ev.get(k)})
+                out.update({k: ev[k] for k in ("notice", "merged_question", "missing_standards", "figures") if ev.get(k)})
         return out
 
 

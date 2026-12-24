@@ -25,6 +25,7 @@ import numpy as np
 from techrag.askctx import Cancelled
 from techrag.config import Config
 from techrag.crossref import DocumentNames, choose
+from techrag.figures import FigureIndex, Lazy
 from techrag.embeddings import Embedder
 from techrag.ingest.chunker import estimate_tokens
 from techrag.ingest.quality import scrub
@@ -157,6 +158,7 @@ class DocCatalog:
         self._docs: dict[int, DocumentRow] = {}
         self._amends: dict[int, list[int]] = {}
         self._lock = threading.Lock()
+        self._figures = Lazy()
 
     def docs(self) -> dict[int, DocumentRow]:
         version = self.store.get_meta("index_version")
@@ -175,6 +177,10 @@ class DocCatalog:
             if self._names is None:
                 self._names = DocumentNames(docs.values(), self.registry)
             return self._names
+
+    def figures(self) -> FigureIndex:
+        """The figure captions of all documents (techrag.figures)."""
+        return self._figures.get(self.store)
 
     def allowed(self, scope: Optional[Scope]) -> set[int]:
         """Documents a reference to another document may lead to: those of the question's scope when the user or a

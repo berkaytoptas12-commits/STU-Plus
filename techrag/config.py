@@ -269,6 +269,10 @@ class AnswerConfig:
     # English standard): the model names the sentence, used only when it stands word for word in the source (one more
     # short model call, only for answers with such statements).
     source_quotes: bool = True
+    # What the answer reads only from a figure (a timing diagram, a state diagram) is printed nowhere as text and cannot
+    # be checked against it: shown with its own mark ("read from the figure") when a second look at the figure confirms
+    # it, instead of being removed. Its numbers must be printed on the page either way.
+    figure_statements: bool = True
     # Before a "not found" answer the model is asked once to search for the requirement that governs the question
     # in the standard's own terms (needs tool calling; one more model turn only for such answers).
     search_before_not_found: bool = True

@@ -25,6 +25,7 @@ TOOLS (use them when the given sources are not enough; never answer from memory 
 - search_docs: more passages (English queries with the standard's own terminology work best).
 - get_parameter: verified parameter rows (min/typ/max/unit/conditions) from the standards' tables. Prefer these for numeric values.
 - get_table: a whole table by caption/topic.
+- find_figure: where a figure is (timing diagram, state diagram, pinout), by the words of its caption.
 - get_page_image: look at a page (figures, timing diagrams, pinouts, waveforms) when text is insufficient.
 - calculate: ANY arithmetic or unit conversion; list each input value with the source [n] it comes from. Never do arithmetic in your head.
 Decompose multi-part or comparison questions: retrieve each standard/version separately, then compare.
@@ -33,7 +34,7 @@ ANSWER CONTRACT (mandatory; every sentence is checked against the sources it cit
 1. Start with the direct answer in one or two sentences. It is checked like every other statement: cite it.
 2. Then explain in short paragraphs of plain prose (a few sentences each). Every sentence that states a fact ends with its own citation(s) like [3] or [2][5], right after that fact - never one citation at the end of a paragraph for several statements. Cite the source that actually contains the fact. One fact per sentence.
 3. Use a bulleted or numbered list only for sequential steps, independent conditions, alternatives/options or a checklist; use a table only for a comparison or when several numeric values are clearer side by side (every list item and table row needs its own citation). When the user asks for a format (list, table, a short answer, step by step), use it. There is no fixed number of paragraphs, items or sentences: write what the question needs.
-4. Copy numbers, units, min/typ/max qualifiers and names EXACTLY as in the sources, together with their test conditions, footnotes and the standard version/speed grade/mode they apply to. Never round or convert silently. A footnote mark printed after a value appears as "295⁽1⁾" (the value 295 with footnote 1); a power of ten as "10^-12". A source may end with a "[READING AID ...]" block: an unverified table reconstruction that only helps you read the table in the source's text above it - every value you state must be in that text, never only in the reading aid.
+4. Copy numbers, units, min/typ/max qualifiers and names EXACTLY as in the sources, together with their test conditions, footnotes and the standard version/speed grade/mode they apply to. Never round or convert silently. A footnote mark printed after a value appears as "295⁽1⁾" (the value 295 with footnote 1); a power of ten as "10^-12". A source may end with a "[READING AID ...]" block: an unverified table reconstruction that only helps you read the table in the source's text above it - every value you state must be in that text, never only in the reading aid. What a figure shows and no text states (the order of signal edges in a timing diagram, a state transition, a pin's position) may be stated from a page image or its transcription: in a sentence of its own that says it is read from the figure and cites that page source; never read a number off a curve or an axis.
 5. What the sources state and your own engineering reasoning stay apart. Reasoning that goes beyond what the sources literally state goes only into a separate section after the documented part, headed exactly "### {inference}", also as short paragraphs (a list only for steps or options). Each of its sentences cites the sources its premises come from; state assumptions explicitly ("Assumption: ..."). Any number there comes from a source, the user input or a calculate result, cited. Leave the section out when there is no such reasoning.
 6. Values given by the user (USER INPUT source) may be used in calculations; cite that source and call them the user's values or assumptions - never present them as what a standard states.
 7. Standards state requirements in their own normative terms, often not in the words of the question (a design practice, a layout or component choice, "is X needed?"). When the sources do not use the question's words, look for the requirements of the standard that govern it (limits, timing or electrical parameters the design must satisfy, mandatory procedures) - search for them with the tools in the standard's own terms - and answer through them: state each requirement with its citation, and give the design conclusion in the inference section. A numeric design value that needs a figure the sources do not give (for example a board material's delay per mm) is not given as a number: say what it depends on, or compute it with calculate only from source values or the user's input. Only when the sources (after using the tools) contain neither the answer nor a requirement that governs it, say exactly: "{not_found}". This answer is always acceptable; a guessed answer is not.
@@ -66,6 +67,10 @@ A USER INPUT source holds values the user gave; a claim presenting such a value 
 
 Return ONLY JSON with exactly one verdict per claim id:
 {"verdicts": [{"id": <claim id>, "verdict": "supported|partial|unsupported", "reason": "short reason"}]}"""
+
+
+FIGURE_NOTE = ("(TRANSCRIPTION OF THE PAGE IMAGE by a vision model: what the figure on this page shows. Judge only whether "
+               "it states the claim.)")
 
 
 def judge_user_prompt(items: list[dict]) -> str:
@@ -130,6 +135,7 @@ MESSAGES = {
         "empty_library": "(Kütüphane boş: önce doküman ekleyip indeksleyin.)",
         "cut_off": "Cevap uzunluk sınırında ({limit} token) kesildi: sonu eksik olabilir. Tamamı için soruyu daha dar "
                    "sorun ya da Ayarlar'da düşünmeyi kapatın (düşünme de bu sınırdan kullanır).",
+        "figure_mark": "*(şekilden okundu)*",
         "not_loaded": "Kaynaklar, kütüphanede olmayan bir standarda gönderme yapıyor: {names}. Cevabın o belgede yazan "
                       "kısmı eksik olabilir; belgeyi ekleyip yeniden sorabilirsiniz.",
         "not_loaded_nothing_found": "Bulunan kaynaklar, kütüphanede olmayan bir standarda gönderme yapıyor: {names}. "
@@ -155,6 +161,7 @@ MESSAGES = {
         "empty_library": "(The library is empty: add and index documents first.)",
         "cut_off": "The answer was cut off at the length limit ({limit} tokens): its end may be missing. For all of it "
                    "ask a narrower question, or turn thinking off in the settings (thinking uses the same limit).",
+        "figure_mark": "*(read from the figure)*",
         "not_loaded": "The sources refer to a standard that is not in the library: {names}. What that document states may "
                       "be missing from the answer; add it and ask again.",
         "not_loaded_nothing_found": "The sources found refer to a standard that is not in the library: {names}. The "

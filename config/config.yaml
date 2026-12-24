@@ -72,6 +72,7 @@ answer:
   judge: true                        # fresh-context entailment judge (off -> statements are "not checked")
   regenerate: true                   # one correction pass for failing claims
   source_quotes: true                # no highlight found: ask the model for the source's sentence (used only word for word)
+  figure_statements: true            # show what was read only from a figure, marked as such (false: removed)
   failed_claims: strip               # strip | flag
 
 tls:                                 # HTTPS model endpoints (SSL: CERTIFICATE_VERIFY_FAILED -> see README)

@@ -42,6 +42,9 @@ const I18N = {
     advToolRounds: "En fazla araç turu (her tur ayrı bir model çağrısı; az tur daha hızlı)",
     vSupported: "✓ Cevaptaki {0} ifadenin tamamı kaynaklarla doğrulandı (sayı/atıf kontrolü ve bağımsız denetçi).",
     vCorrected: "✓ Kalan {0} ifade doğrulandı; doğrulanamayan {1} ifade cevaptan çıkarıldı.",
+    vFigure: "◫ {0} ifade yalnızca sayfadaki şekilden okundu (“şekilden okundu” ile işaretli): metinde yazmaz, metinle doğrulanamaz. Atfa tıklayıp şekle kendiniz bakın.",
+    vFigureOthers: "Kalan {0} ifade metinle doğrulandı.", figRelated: "İlgili şekiller", figName: "Şekil {0}",
+    advFigures: "Yalnızca şekilden okunan ifadeleri işaretleyerek göster (kapalıysa cevaptan çıkarılır)",
     vWarning: "⚠ {0} ifade doğrulanamadı (⚠ ile işaretli) — kesin bilgi değildir, orijinal sayfadan kontrol edin.",
     vNotFound: "Yüklü dokümanlarda bu sorunun cevabı bulunamadı.",
     vUnverified: "⚠ Doğrulama tamamlanamadı; doğrulanamayan ifadeler cevap olarak gösterilmiyor.",
@@ -112,6 +115,7 @@ const I18N = {
     rc_number_not_found: "'{value}' sayısı atıf yapılan kaynaklarda bulunamadı.",
     rc_user_value_as_documented: "Soruda kullanıcının verdiği bir değer, belgede yazıyormuş gibi sunulmuş; kullanıcı girdisi / varsayım olduğu belirtilmeli.",
     rc_judge_unsupported: "Bağımsız denetleyici: atıf yapılan kaynaklar bu ifadeyi desteklemiyor.",
+    rc_read_from_figure: "Metinde yazmıyor; sayfadaki şekilden okundu.",
     rc_judge_partial: "Bağımsız denetleyici: kaynaklar ifadeyi yalnızca kısmen destekliyor.",
     rc_judge_no_verdict: "Denetleyici bu ifade için geçerli bir karar döndürmedi (teknik sorun; ifade yanlış bulunmadı, doğrulanamadı).",
     rc_judge_error: "Denetleyiciye ulaşılamadı ya da yanıtı tamamlanmadı (teknik sorun; ifade yanlış bulunmadı, doğrulanamadı).",
@@ -182,7 +186,7 @@ const I18N = {
     cmpSet_version: "Uygulama sürümü", cmpSet_model: "Sohbet modeli", cmpSet_mode: "Cevaplayan", cmpSet_llm_context_tokens: "Bağlam uzunluğu (token)",
     cmpSet_llm_thinking: "Düşünme", cmpSet_llm_tools: "Araç kullanımı", cmpSet_llm_max_tool_rounds: "En fazla araç turu", cmpSet_llm_temperature: "Sıcaklık",
     cmpSet_answer_verify: "Doğrulama", cmpSet_answer_judge: "Bağımsız denetçi", cmpSet_answer_judge_batch: "Denetçiye bir istekte giden ifade",
-    cmpSet_answer_regenerate: "Hatalı ifadeleri düzeltme", cmpSet_answer_repair_citations: "Atıf düzeltme", cmpSet_answer_source_quotes: "Alıntı yerini kaynağın cümlesiyle bulma", cmpSet_answer_search_before_not_found: "Bulunamadı demeden önce yeniden arama",
+    cmpSet_answer_regenerate: "Hatalı ifadeleri düzeltme", cmpSet_answer_repair_citations: "Atıf düzeltme", cmpSet_answer_source_quotes: "Alıntı yerini kaynağın cümlesiyle bulma", cmpSet_answer_figure_statements: "Şekilden okunan ifadeleri gösterme", cmpSet_answer_search_before_not_found: "Bulunamadı demeden önce yeniden arama",
     cmpSet_retrieval_final_top_k: "Modele verilen pasaj (top k)", cmpSet_retrieval_bm25_top_k: "Anahtar kelime arama adayı", cmpSet_retrieval_dense_top_k: "Vektör arama adayı",
     cmpSet_retrieval_follow_references: "Takip edilen başvuru", cmpSet_reranker_enabled: "Reranker", cmpSet_reranker_candidates: "Rerank adayı", cmpSet_vision_enabled: "Görsel model (VLM)",
     evResults: "Sorular ve cevaplar", evOnlyProblems: "Yalnızca sorunlu olanları göster", evAskChat: "Sohbette sor",
@@ -197,7 +201,7 @@ const I18N = {
     evDoc: "belge", evPages: "sayfa", evKeywords: "geçmesi gerekenler", evSeconds: "{0} sn",
     m_clarification_rate: "Netleştirme sordu (koşula bağlı sorularda)", m_unexpected_clarification_rate: "Gereksiz netleştirme (diğer sorularda)",
     removedList: "Çıkarılan / işaretlenen ifadeler", claimDetails: "İfade ayrıntıları", usesUser: "kullanıcı girdisi içerir", usesCalc: "hesap içerir",
-    st_supported: "destekleniyor", st_unsupported: "desteklenmiyor", st_unverified: "doğrulanamadı", st_not_checked: "uygulanmadı",
+    st_supported: "destekleniyor", st_unsupported: "desteklenmiyor", st_unverified: "doğrulanamadı", st_not_checked: "uygulanmadı", st_figure: "şekilden okundu",
     prev: "‹ Önceki", next: "Sonraki ›", zoom: "Yakınlaştır", zoomIn: "Yakınlaştır", zoomOut: "Uzaklaştır", openOriginal: "Orijinal dosyayı aç",
     inspectText: "Kaynak metnini incele", noPageImage: "Bu kaynak PDF değil, bu yüzden sayfa görüntüsü yok.",
     pageUnavailable: "Sayfa görüntülenemiyor: kaynak dosya bulunamadı, taşınmış veya okunamıyor.",
@@ -224,12 +228,13 @@ const I18N = {
     locWhy_cell_ambiguous: "'{0}' değeri satırı ve sütunuyla birden fazla hücreye uyuyor.",
     locWhy_value_repeated: "'{0}' sayfada birden fazla yerde geçiyor.",
     locWhy_param_no_position: "bu parametre satırının hücre konumları indekste yok (tablosu hücre hücre doğrulanamamış olabilir).",
+    locWhy_figure_only: "ifade sayfadaki şekilden okundu; işaretlenecek bir metin yok. Şekle kendiniz bakın.",
     locWhy_no_page: "atıf yapılan sayfanın kelime konumları indekste yok.",
     locWhy_no_document: "belge artık kütüphanede değil.",
     locWhy_error: "konum aranırken bir hata oluştu ({0}).",
     loc_calc: "Hesap sonucu PDF'de yer almaz; girdileri ve kaynakları:", loc_user: "Kullanıcı girdisi — sorudan alınan değerler, bir doküman değildir.",
     locNote: "Vurgu kanıtın sayfadaki yerini gösterir; ifadenin doğru olup olmadığını 'Doğrulama' durumu belirtir.",
-    role_value: "değer", role_label: "parametre", role_header: "sütun başlığı", role_unit: "birim", role_condition: "koşul", role_footnote: "dipnot", role_text: "metin", role_row: "tablo satırı",
+    role_value: "değer", role_label: "parametre", role_header: "sütun başlığı", role_unit: "birim", role_condition: "koşul", role_footnote: "dipnot", role_text: "metin", role_row: "tablo satırı", role_figure: "şekil",
     inputs: "Girdiler", noSource: "kaynak yok", draftProgress: "Taslak yazılıyor — henüz doğrulanmadı", showDraft: "Taslağı göster (doğrulanmamış)",
     legacyNotice: "{0} doküman eski indeks biçiminde: PDF vurgulama ve hücre düzeyi tablo doğrulaması için geçiş gerekir.",
     migrate: "Konum verisini oluştur (hızlı geçiş)", legacyTag: "eski indeks", userKind: "kullanıcı girdisi",
@@ -439,6 +444,9 @@ const I18N = {
     advToolRounds: "Maximum tool rounds (each round is a separate model call; fewer rounds are faster)",
     vSupported: "✓ All {0} statements of the answer were verified against the sources (number/citation check and independent judge).",
     vCorrected: "✓ The remaining {0} statements were verified; {1} unverifiable statement(s) were removed.",
+    vFigure: "◫ {0} statement(s) were only read from a figure on the page (marked “read from the figure”): no text states them, so they cannot be verified. Click the citation and look at the figure yourself.",
+    vFigureOthers: "The other {0} statement(s) were verified against the text.", figRelated: "Related figures", figName: "Figure {0}",
+    advFigures: "Show statements read only from a figure, marked as such (off: they are removed from the answer)",
     vWarning: "⚠ {0} statement(s) could not be verified (marked ⚠) — not established facts; check the original page.",
     vNotFound: "The loaded documents do not answer this question.",
     vUnverified: "⚠ Verification could not be completed; unverified statements are not shown as the answer.",
@@ -509,6 +517,7 @@ const I18N = {
     rc_number_not_found: "Number '{value}' was not found in the cited sources.",
     rc_user_value_as_documented: "A value given by the user in the question is presented as documented; say it is the user's input / an assumption.",
     rc_judge_unsupported: "Independent checker: the cited sources do not support this statement.",
+    rc_read_from_figure: "Not stated by the text; read from the figure on the page.",
     rc_judge_partial: "Independent checker: the sources support the statement only partly.",
     rc_judge_no_verdict: "The checker returned no valid verdict for this statement (technical problem; the statement was not found wrong, it could not be verified).",
     rc_judge_error: "The checker could not be reached or its reply was incomplete (technical problem; the statement was not found wrong, it could not be verified).",
@@ -579,7 +588,7 @@ const I18N = {
     cmpSet_version: "Application version", cmpSet_model: "Chat model", cmpSet_mode: "Answered by", cmpSet_llm_context_tokens: "Context length (tokens)",
     cmpSet_llm_thinking: "Thinking", cmpSet_llm_tools: "Tool use", cmpSet_llm_max_tool_rounds: "Tool rounds at most", cmpSet_llm_temperature: "Temperature",
     cmpSet_answer_verify: "Verification", cmpSet_answer_judge: "Independent judge", cmpSet_answer_judge_batch: "Statements per judge request",
-    cmpSet_answer_regenerate: "Correcting failed statements", cmpSet_answer_repair_citations: "Citation repair", cmpSet_answer_source_quotes: "Finding quotations by the source's sentence", cmpSet_answer_search_before_not_found: "Another search before 'not found'",
+    cmpSet_answer_regenerate: "Correcting failed statements", cmpSet_answer_repair_citations: "Citation repair", cmpSet_answer_source_quotes: "Finding quotations by the source's sentence", cmpSet_answer_figure_statements: "Showing what was read from a figure", cmpSet_answer_search_before_not_found: "Another search before 'not found'",
     cmpSet_retrieval_final_top_k: "Passages given to the model (top k)", cmpSet_retrieval_bm25_top_k: "Keyword search candidates", cmpSet_retrieval_dense_top_k: "Vector search candidates",
     cmpSet_retrieval_follow_references: "References followed", cmpSet_reranker_enabled: "Reranker", cmpSet_reranker_candidates: "Rerank candidates", cmpSet_vision_enabled: "Vision model (VLM)",
     evResults: "Questions and answers", evOnlyProblems: "Show only the problems", evAskChat: "Ask in the chat",
@@ -594,7 +603,7 @@ const I18N = {
     evDoc: "document", evPages: "page", evKeywords: "must contain", evSeconds: "{0} s",
     m_clarification_rate: "Asked to clarify (condition questions)", m_unexpected_clarification_rate: "Unneeded clarification (other questions)",
     removedList: "Removed / flagged statements", claimDetails: "Statement details", usesUser: "uses user input", usesCalc: "uses a calculation",
-    st_supported: "supported", st_unsupported: "unsupported", st_unverified: "unverified", st_not_checked: "not applied",
+    st_supported: "supported", st_unsupported: "unsupported", st_unverified: "unverified", st_not_checked: "not applied", st_figure: "read from the figure",
     prev: "‹ Prev", next: "Next ›", zoom: "Zoom", zoomIn: "Zoom in", zoomOut: "Zoom out", openOriginal: "Open original file",
     inspectText: "Inspect source text", noPageImage: "This source is not a PDF, so there is no page image.",
     pageUnavailable: "The page cannot be shown: the source file is missing, moved or unreadable.",
@@ -621,12 +630,13 @@ const I18N = {
     locWhy_cell_ambiguous: "the value '{0}' fits more than one cell by its row and column.",
     locWhy_value_repeated: "'{0}' is printed in more than one place on the page.",
     locWhy_param_no_position: "the index has no cell positions for this parameter row (its table may not have been verified cell by cell).",
+    locWhy_figure_only: "the statement was read from the figure on the page; there is no text to mark. Look at the figure.",
     locWhy_no_page: "the index has no word positions for the cited page.",
     locWhy_no_document: "the document is no longer in the library.",
     locWhy_error: "locating failed ({0}).",
     loc_calc: "A calculated result is not in any PDF; its inputs and their sources:", loc_user: "User input — values taken from the question, not a document.",
     locNote: "The highlight shows where the evidence is on the page; whether the statement is right is given by its 'Verification' status.",
-    role_value: "value", role_label: "parameter", role_header: "column header", role_unit: "unit", role_condition: "condition", role_footnote: "footnote", role_text: "text", role_row: "table row",
+    role_value: "value", role_label: "parameter", role_header: "column header", role_unit: "unit", role_condition: "condition", role_footnote: "footnote", role_text: "text", role_row: "table row", role_figure: "figure",
     inputs: "Inputs", noSource: "no source", draftProgress: "Writing a draft — not verified yet", showDraft: "Show draft (unverified)",
     legacyNotice: "{0} document(s) use an older index format: PDF highlights and cell-level table checks need a migration.",
     migrate: "Build location data (quick migration)", legacyTag: "legacy index", userKind: "user input",
@@ -1678,6 +1688,7 @@ function renderVerification(el, v, confidence) {
   else if (v.status === "clarify") html = t("vClarify");
   else if (v.status === "unverified") html = t("vUnverified");
   else if (v.status === "not_checked") html = (v.deterministic || {}).enabled === false ? t("vNotChecked") : t("vNotCheckedJudge");
+  else if (v.status === "figure") html = t("vFigure", v.figure) + (v.supported ? " " + t("vFigureOthers", v.supported) : "");
   else html = t("vWarning", (v.flagged || []).length);
   const notes = [];
   if (v.status !== "clarify") {
@@ -1878,6 +1889,21 @@ function renderFinal(el, ev, opts = {}) {
     n.className = "notice";
     n.textContent = ev.notice;
     body.prepend(n);
+  }
+  if ((ev.figures || []).length) {      // where to look, not what they say
+    const box = document.createElement("div");
+    box.className = "rel-figs small";
+    box.append(`${t("figRelated")}: `);
+    for (const f of ev.figures) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "ghost small";
+      b.textContent = `${t("figName", f.label)}${f.title ? " — " + f.title : ""} · ${LANG === "tr" ? "s." : "p."} ${f.page}`;
+      b.title = f.doc_title;
+      b.addEventListener("click", () => showDocument(f.doc_id, f.page));
+      box.append(b);
+    }
+    body.append(box);
   }
   const acts = $(".msg-actions", el);
   acts.hidden = false;
@@ -3012,6 +3038,7 @@ async function loadAdminSettings() {
   $("#set-dense-k").value = SETTINGS.retrieval.dense_top_k;
   $("#set-repair-cites").checked = SETTINGS.answer.repair_citations !== false;
   $("#set-quotes").checked = SETTINGS.answer.source_quotes !== false;
+  $("#set-figures").checked = SETTINGS.answer.figure_statements !== false;
   $("#set-search-more").checked = SETTINGS.answer.search_before_not_found !== false;
   $("#set-follow-refs").value = SETTINGS.retrieval.follow_references ?? 3;
   $("#set-page-score").value = SETTINGS.vision.min_page_score;
@@ -3132,7 +3159,7 @@ async function saveAdminSettings() {
   patch.vision = Object.assign(patch.vision || {}, { enabled: $("#set-vision-enabled").checked });
   const num = (id, int) => { const v = int ? parseInt($(id).value, 10) : parseFloat($(id).value); return Number.isFinite(v) ? v : undefined; };
   const adv = { llm: { context_tokens: num("#set-context", true), max_tool_rounds: num("#set-tool-rounds", true) }, answer: { judge_batch: num("#set-judge-batch", true),
-    repair_citations: $("#set-repair-cites").checked, source_quotes: $("#set-quotes").checked, search_before_not_found: $("#set-search-more").checked },
+    repair_citations: $("#set-repair-cites").checked, source_quotes: $("#set-quotes").checked, figure_statements: $("#set-figures").checked, search_before_not_found: $("#set-search-more").checked },
     retrieval: { follow_references: num("#set-follow-refs", true), final_top_k: num("#set-top-k", true),
       bm25_top_k: num("#set-bm25-k", true), dense_top_k: num("#set-dense-k", true) },
     reranker: { candidates: num("#set-rerank-cand", true) },

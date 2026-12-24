@@ -14,7 +14,8 @@ appear - before or after a heading, cited or not, with or without numbers:
 3. The final answer is rebuilt from the parsed claims: only supported claims (plus framing) remain;
    unsupported and unverified claims are removed, or flagged when the user asks for that.
 
-Claim status: supported | unsupported | unverified | not_checked (verification or the judge switched off).
+Claim status: supported | unsupported | unverified | figure (read from a figure on the cited page: its text does not
+state it, a transcription of the page image does) | not_checked (verification or the judge switched off).
 """
 
 from __future__ import annotations
@@ -27,6 +28,7 @@ from techrag.prompts import HEADINGS, NOT_FOUND
 from techrag.units import _quantity, find_quantities, short_bit, table_quantities
 
 SUPPORTED, UNSUPPORTED, UNVERIFIED, NOT_CHECKED = "supported", "unsupported", "unverified", "not_checked"
+FIGURE = "figure"       # read from a figure on the cited page: not printed as text, so not verified like the rest
 VERDICTS = ("supported", "partial", "unsupported")
 FLAG = "⚠"
 
@@ -150,7 +152,7 @@ class Claim:
     section: str                    # lead | documented | inference (where it was written)
     citations: list[int] = field(default_factory=list)
     kind: str = "fact"              # fact | inference
-    status: str = "pending"         # supported | unsupported | unverified | not_checked
+    status: str = "pending"         # supported | unsupported | unverified | figure | not_checked
     reasons: list[str] = field(default_factory=list)
     codes: list[dict] = field(default_factory=list)    # the reasons as {code, ...} (the UI words them in TR/EN)
     deterministic: str = "not_run"  # pass | fail | not_run
@@ -637,6 +639,12 @@ def apply_verdict(c: Claim, verdict: str, reason: str) -> None:
         c.codes.append({"code": "judge_no_verdict", "detail": (reason or verdict)[:300]})
 
 
+def read_from_figure(c: Claim) -> None:
+    """The text of the cited page does not state it, the page's figure does (as the vision model reads it)."""
+    c.status = FIGURE
+    c.reasons, c.codes = [], [{"code": "read_from_figure"}]
+
+
 def _distinct(problems: list[dict]) -> list[dict]:
     out, seen = [], set()
     for k in problems:
@@ -689,7 +697,7 @@ class Verification:
         return {
             "status": self.status, "claims": len(self.claims),
             "supported": self.count(SUPPORTED), "unsupported": self.count(UNSUPPORTED),
-            "unverified": self.count(UNVERIFIED), "not_checked": self.count(NOT_CHECKED),
+            "unverified": self.count(UNVERIFIED), "not_checked": self.count(NOT_CHECKED), "figure": self.count(FIGURE),
             "kept": sum(1 for c in self.claims if c.outcome in ("kept", "flagged")),
             "removed": self.removed, "flagged": self.flagged, "regenerated": self.regenerated,
             "not_found": self.not_found, "parse_failed": self.parse_failed, "clarify": self.clarify,
@@ -720,11 +728,14 @@ def _replacement(kind: str, text: Optional[str]) -> Optional[str]:
     return text
 
 
-def render(parsed: ParsedAnswer, decide: Callable[[Claim], str], replace: Optional[dict] = None) -> str:
-    """Rebuild the answer from its parsed lines. decide(claim) -> 'keep' | 'flag' | 'drop'. Lines whose
+def render(parsed: ParsedAnswer, decide: Callable[[Claim], str], replace: Optional[dict] = None,
+           figure_mark: str = "") -> str:
+    """Rebuild the answer from its parsed lines. decide(claim) -> 'keep' | 'flag' | 'figure' | 'drop' (flag and figure
+    keep the statement with a mark: FLAG, or ``figure_mark`` for one read from a figure). Lines whose
     claims are all dropped disappear, then empty tables, lead-ins and headings. ``replace``: {claim id:
     corrected text ("" = remove)} - the targeted correction of failed statements; the rest stays as written."""
     replace = replace or {}
+    marks = {"flag": FLAG, "figure": figure_mark}
     out: list[tuple[str, str]] = []  # (kind, text)
     skip_table = False
     for ln in parsed.lines:
@@ -740,7 +751,7 @@ def render(parsed: ParsedAnswer, decide: Callable[[Claim], str], replace: Option
             if d == "drop":  # a header stating values that failed: the rows cannot stand without it
                 skip_table = True
                 continue
-            out.append(("table_head", ln.raw if d == "keep" else ln.raw.rstrip().rstrip("|") + f" {FLAG} |"))
+            out.append(("table_head", ln.raw if d == "keep" else ln.raw.rstrip().rstrip("|") + f" {marks.get(d, FLAG)} |"))
             continue
         if ln.kind in ("blank", "heading", "fence", "table_sep", "table_head"):
             out.append((ln.kind, ln.raw))
@@ -762,9 +773,9 @@ def render(parsed: ParsedAnswer, decide: Callable[[Claim], str], replace: Option
             elif d == "keep":
                 parts.append(seg.text)
                 kept = True
-            elif d == "flag":
-                parts.append(f"{seg.text} {FLAG}" if ln.kind != "table_row" else seg.text.rstrip().rstrip("|")
-                             + f" {FLAG} |")
+            elif d in marks:
+                parts.append(f"{seg.text} {marks[d]}" if ln.kind != "table_row" else seg.text.rstrip().rstrip("|")
+                             + f" {marks[d]} |")
                 kept = True
         if has_claim and not kept:
             continue

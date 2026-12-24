@@ -340,6 +340,10 @@ button.cite { background: var(--accent-soft); color: var(--accent); border: 0; p
 .badge.st-unsupported { color: var(--bad); }
 .badge.st-unverified { color: var(--warn); }
 .badge.st-not_checked { color: var(--muted); }
+.badge.st-figure { color: var(--warn); }
+.verify.figure { background: var(--warn-soft); color: var(--warn); }
+.rel-figs { margin-top: 10px; color: var(--muted); }
+.rel-figs button { margin: 2px 4px 2px 0; text-align: left; white-space: normal; }
 .verify .badge { font-weight: 600; }
 .verify.supported { background: var(--ok-soft); color: var(--ok); }
 .verify.unverified, .verify.not_checked { background: var(--warn-soft); color: var(--warn); }

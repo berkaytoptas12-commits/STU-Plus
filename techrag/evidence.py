@@ -26,6 +26,7 @@ from collections.abc import Iterable
 from typing import Optional
 
 from techrag.domains import fold_tr
+from techrag.figures import caption_box
 from techrag.geometry import PageGeom, TableGrid, ground_cell, norm_tokens, row_key
 from techrag.units import find_quantities, table_quantities
 from techrag.verify import CITATION, _bare_numbers, split_sentences
@@ -50,6 +51,7 @@ REASONS = (
     "cell_ambiguous",       # fits several cells
     "value_repeated",       # a value of a table's header row printed in several places
     "param_no_position",    # a parameter row without cell positions in the index (its table was not grounded)
+    "figure_only",          # read from a figure whose caption is not found on the page: there is no text to mark
     "no_page",              # the index has no word positions for the cited page(s)
     "no_document",          # the cited document is not in the library any more
     "error",                # locating failed (rec["error"])
@@ -348,6 +350,27 @@ class EvidenceLocator:
             rec["reason"] = why
             return rec
         return self._place(rec, units, geoms, doc)
+
+    def locate_figure(self, src, figure) -> dict:
+        """A statement read from a figure: nothing on the page states it, so the figure's caption is marked - where to
+        look, not a proof. figure: techrag.figures.Figure of the page, or None."""
+        rec = {"n": src.n, "kind": src.kind, "status": "not_located", "quotes": [], "regions": [], "reason": "figure_only"}
+        doc = self.catalog.docs().get(src.doc_id) if src.doc_id is not None else None
+        geoms, problem, reason = self._geoms(doc, src.page_start, src.page_end)
+        if problem:
+            rec["status"] = problem
+            if reason:
+                rec["reason"] = reason
+            return rec
+        if figure is not None:
+            for geom in geoms:
+                box = caption_box(geom, figure)
+                if box is not None:
+                    rec["regions"] = [self._region(geom, doc, geom.visual_row(box), "figure", f"{figure.name} {figure.title}".strip())]
+                    rec["status"] = "located"
+                    rec.pop("reason")
+                    break
+        return rec
 
     def locate_quote(self, claim_text: str, src, quote: str) -> tuple[Optional[dict], str]:
         """The location of a sentence the model named as the claim's evidence: (record, "") when the source has it word

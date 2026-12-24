@@ -287,3 +287,55 @@ def test_a_damaged_organization_file_is_worded_as_one(ui):  # noqa: F811
     assert "ulaşılamadı" in say({"loaded": True, "cached": True, "error": "not_found"})
     assert say({"loaded": True, "error": "", "ignored": ["answer.judge_batch"]}).endswith("atlandı: answer.judge_batch.")
 
+
+
+# ------------------------------------------------------------------------------------------ figures
+
+def test_what_was_read_from_a_figure_looks_different_and_figures_can_be_opened(ui, fake):  # noqa: F811
+    from fakeserver import sources_in
+
+    def answer(msgs, tools):
+        src = sources_in(msgs)
+        page = next(n for n, s in src.items() if "(page" in s.split("\n")[0])
+        text = next(n for n, s in src.items() if "350 ns" in s and n != page)
+        return {"content": f"The refresh cycle time tRFC for an 8Gb device is 350 ns [{text}]. "
+                           f"The REFRESH command comes before the first ACTIVATE edge [{page}]."}
+
+    def judge(msgs):
+        body = msgs[-1]["content"]
+        ids = [int(i) for i in re.findall(r"^CLAIM (\d+):", body, re.M)]
+        ok = {i: "350 ns" in c or "TRANSCRIPTION OF THE PAGE" in c for i, c in zip(ids, re.split(r"^CLAIM \d+:", body, flags=re.M)[1:])}
+        return json.dumps({"verdicts": [{"id": i, "verdict": "supported" if ok[i] else "unsupported", "reason": ""} for i in ids]})
+    fake.answer, fake.judge = answer, judge
+    fake.describe = lambda msgs: "Figure 3-2 Refresh timing: the REFRESH command comes before the first ACTIVATE edge."
+    _ask(ui, "DDR4 refresh timing diagram")
+    ui.wait_for_selector(".msg.assistant .verify.figure")
+    box = ui.inner_text(".msg.assistant .verify")
+    assert "yalnızca sayfadaki şekilden okundu" in box and "Kalan 1 ifade metinle doğrulandı" in box and "✓" not in box
+    assert ui.locator(".msg.assistant .body em", has_text="read from the figure").count() + \
+        ui.locator(".msg.assistant .body em", has_text="şekilden okundu").count() == 1
+    ui.locator(".msg.assistant .verify details summary").last.click()
+    assert "şekilden okundu" in ui.inner_text(".msg.assistant .verify .badge.st-figure")
+    ui.click(".msg.assistant .body button.cite >> nth=-1")
+    ui.wait_for_function("() => /Sayfa 7/.test((document.querySelector('#tab-source .pv-label') || {}).textContent || '')")
+    ui.wait_for_selector("#tab-source .hl", state="attached")
+    fig = ui.locator(".rel-figs button")
+    assert fig.count() >= 1 and "Şekil 3-2 — Refresh timing · s. 7" in ui.inner_text(".rel-figs")
+    if os.environ.get("SHOT"):
+        ui.screenshot(path=os.environ["SHOT"])
+    ui.evaluate("""() => { const el = document.querySelector('.msg.assistant'); window.pwned = 0;
+      const b = el.cloneNode(true); document.body.append(b);
+      renderFinal(b, { answer: 'x', figures: [{ doc_id: 1, page: 7, label: '<img src=x onerror=pwned=1>', title: '<b>t</b>', doc_title: '"><i>' }] }); }""")
+    assert ui.locator(".rel-figs img, .rel-figs b, .rel-figs i").count() == 0 and ui.evaluate("() => window.pwned") == 0
+
+
+def test_the_figure_setting_is_saved(ui):  # noqa: F811
+    _admin(ui, "adm-settings")
+    ui.evaluate("() => document.querySelectorAll('#adm-settings details').forEach((d) => { d.open = true; })")
+    ui.wait_for_function("() => document.querySelector('#ctx-info').textContent.length > 0")
+    assert ui.is_checked("#set-figures")
+    ui.uncheck("#set-figures")
+    ui.click("#btn-save-admin-settings")
+    ui.wait_for_function("() => document.querySelector('#adm-settings-status').textContent.length > 0")
+    s = ui.evaluate("async () => (await (await fetch('/api/settings')).json())")
+    assert s["answer"]["figure_statements"] is False and s["answer"]["source_quotes"] is True
