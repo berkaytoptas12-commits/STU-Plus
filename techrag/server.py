@@ -27,7 +27,7 @@ from pydantic import BaseModel, Field
 
 from techrag import __version__, admins, askctx, mirror, org, readers, tls
 from techrag.api import APIClient, check_service, configure_tls, current_tls, error_code, normalize_base_url
-from techrag.config import (PERSONAL_INDEX_DIR, Config, ServiceConfig, _apply_env, apply_dict, resource_path, same_path,
+from techrag.config import (APP_TITLE, PERSONAL_INDEX_DIR, Config, ServiceConfig, _apply_env, apply_dict, resource_path, same_path,
                             usable)
 from techrag.engine import RAGEngine
 from techrag.store import Store
@@ -135,6 +135,13 @@ class EvalRequest(BaseModel):
     limit: int = Field(default=100, ge=1, le=2000)                     # questions of the library's own set
     retrieval_only: bool = False
     mode: str = ""                    # which chat model answers: "fast" | "deep"/""
+
+
+class ExportRequest(BaseModel):
+    format: str = Field(pattern="^(docx|pdf)$")
+    title: str = Field(default="", max_length=400)
+    lang: str = "tr"
+    turns: list[dict] = Field(min_length=1, max_length=200)     # as the page holds them: {q, asked, final | cancelled | error}
 
 
 class DraftRequest(BaseModel):
@@ -1433,6 +1440,39 @@ def create_app(cfg: Config, engine: Optional[RAGEngine] = None, warmup: bool = T
 
         threading.Thread(target=run, daemon=True).start()
         return {"job": job["id"]}
+
+    # ---------------------------------------------------------------- export
+    @app.post("/api/export", dependencies=guard)
+    def export_answer(req: ExportRequest):
+        """Answers as a Word or PDF file (techrag.export). The marked piece of a page comes from the document with the
+        content the answer was made from; when it is not loaded any more the file goes without that picture."""
+        from urllib.parse import quote
+
+        from techrag import export
+
+        e = eng()
+        docs = [d for d in e.store.documents() if not d.missing]
+
+        def picture(src: dict, page: int, rects: list) -> Optional[bytes]:
+            sha = str(src.get("doc_sha") or "")
+            doc = next((d for d in docs if sha and d.sha256 == sha), None)
+            if doc is None:
+                return None
+            try:
+                png = e.render_page(doc.id, page, 130)
+                return export.piece(png, rects) if png else None
+            except Exception as exc:
+                log.warning("a page could not be drawn for the export: %s", exc.__class__.__name__)
+                return None
+        lang = "tr" if req.lang == "tr" else "en"
+        try:
+            data = export.make(req.format, req.title, req.turns, lang, APP_TITLE, picture)
+        except Exception as exc:
+            log.exception("export failed")
+            raise HTTPException(500, f"the file could not be made: {exc.__class__.__name__}")
+        name = export.file_name(req.title or str(req.turns[0].get("q") or ""), req.format)
+        media = {"pdf": "application/pdf", "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document"}[req.format]
+        return Response(data, media_type=media, headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}"})
 
     # -------------------------------------------------------------- feedback
     def feedback_store():

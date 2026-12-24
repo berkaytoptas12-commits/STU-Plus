@@ -69,6 +69,10 @@
           <button type="button" id="btn-chat-new" data-i18n="newChat"></button>
           <button type="button" class="ghost small" id="btn-chat-clear" data-i18n="chatsClear"></button>
         </div>
+        <div class="row chat-export-row small"><span class="muted" data-i18n="exportChat"></span>
+          <button type="button" class="ghost small chat-export" data-format="docx">Word</button>
+          <button type="button" class="ghost small chat-export" data-format="pdf">PDF</button>
+          <span class="muted" id="chat-export-status" role="status"></span></div>
         <p class="hint" data-i18n="chatsHint"></p>
         <div class="chat-list" id="chat-list"></div>
       </div>
@@ -452,6 +456,8 @@
       <div class="cites"></div>
       <div class="msg-actions" hidden>
         <button class="ghost small btn-copy" data-i18n="copy"></button>
+        <button type="button" class="ghost small btn-export" data-format="docx" data-i18n-title="exportWord">Word</button>
+        <button type="button" class="ghost small btn-export" data-format="pdf" data-i18n-title="exportPdf">PDF</button>
         <button class="ghost small icon btn-fb-up" data-i18n-title="fbUp">👍</button>
         <button class="ghost small icon btn-fb-down" data-i18n-title="fbDown">👎</button>
         <span class="small muted fb-state"></span>

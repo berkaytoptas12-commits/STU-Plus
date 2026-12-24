@@ -511,3 +511,22 @@ def test_the_reply_limits_are_saved(ui):  # noqa: F811
     ui.wait_for_function("() => document.querySelector('#adm-settings-status').textContent.length > 0")
     s = ui.evaluate("async () => (await (await fetch('/api/settings')).json())")
     assert (s["llm"]["max_tokens"], s["llm"]["thinking_tokens"]) == (4096, 12288)
+
+
+def test_an_answer_and_a_conversation_are_saved_as_files(ui):  # noqa: F811
+    _ask(ui, Q)
+    ui.wait_for_selector(".msg.assistant .msg-actions:not([hidden])")
+    for fmt in ("docx", "pdf"):
+        with ui.expect_download() as d:
+            ui.click(f".msg.assistant .btn-export[data-format={fmt}]")
+        assert d.value.suggested_filename == f"DDR5 tRFC değeri nedir.{fmt}"
+        head = Path(d.value.path()).read_bytes()[:4]
+        assert head == (b"%PDF" if fmt == "pdf" else b"PK\x03\x04")
+        ui.wait_for_function("() => /Dosya kaydedildi/.test(document.querySelector('.msg.assistant .fb-state').textContent)")
+    ui.click('.side-tab[data-side="side-chats"]')
+    with ui.expect_download() as d:
+        ui.click(".chat-export[data-format=pdf]")
+    assert d.value.suggested_filename.endswith(".pdf")
+    ui.click("#btn-chat-new")
+    ui.click(".chat-export[data-format=pdf]")
+    assert "kaydedilecek cevap yok" in ui.inner_text("#chat-export-status")

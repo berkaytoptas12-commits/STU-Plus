@@ -162,6 +162,8 @@ const I18N = {
     exHint: "Model belgelerdeki kurallardan soru taslağı yazar; siz sayfasına bakıp onaylar, düzeltir ya da silersiniz. Yalnızca onayladıklarınız ölçülür. Kişisel belgeler kullanılmaz.",
     exQuestion: "Soru", exKeywords: "Doğru cevapta geçmesi gerekenler (; ile ayırın, | ile seçenek: 32 | otuz iki)", exNote: "Beklenen cevap", exPage: "Sayfa",
     exApprove: "Doğru, onayla", exSave: "Kaydet", exReject: "Sil", exApproved: "✓ onaylı", exDraft: "taslak", exNone: "Henüz soru yok. “Taslak üret” ile başlayın.",
+    exportWord: "Cevabı kaynaklarıyla Word dosyası olarak kaydet", exportPdf: "Cevabı kaynaklarıyla PDF olarak kaydet", exportChat: "Bu sohbeti kaydet:",
+    exportRunning: "Dosya hazırlanıyor…", exportDone: "Dosya kaydedildi (İndirilenler).", exportEmpty: "Bu sohbette kaydedilecek cevap yok.",
     exMaking: "Taslak yazılıyor: {0}/{1}", exMade: "{0} taslak hazır ({1} parçaya bakıldı). Kullanılamayan taslaklar gösterilmez.", exNothing: "Yeni taslak çıkmadı: {0} parçaya bakıldı, hiçbirinden denetimden geçen bir soru yazılamadı.",
     evalNotBenchmark: "Doğrulanmış benchmark değil: maddelerin beklenen değerleri belgelerinize karşı bir uzman tarafından kontrol edilmedi; sayılar göstergedir.",
     evalBenchmark: "Tüm maddeler uzman tarafından belgelere karşı doğrulanmış.",
@@ -578,6 +580,8 @@ const I18N = {
     exHint: "The model drafts questions from the rules in the documents; you look at the page and approve, correct or delete them. Only what you approve is measured. Personal documents are not used.",
     exQuestion: "Question", exKeywords: "What a right answer must contain (separate with ; alternatives with | : 32 | thirty-two)", exNote: "Expected answer", exPage: "Page",
     exApprove: "Right, approve", exSave: "Save", exReject: "Delete", exApproved: "✓ approved", exDraft: "draft", exNone: "No questions yet. Start with “Draft questions”.",
+    exportWord: "Save the answer with its sources as a Word file", exportPdf: "Save the answer with its sources as a PDF", exportChat: "Save this conversation:",
+    exportRunning: "Preparing the file…", exportDone: "The file was saved (Downloads).", exportEmpty: "This conversation has no answer to save.",
     exMaking: "Writing drafts: {0}/{1}", exMade: "{0} draft(s) ready ({1} passages looked at). Unusable drafts are not shown.", exNothing: "No new draft: {0} passages were looked at, none gave a question that passed the checks.",
     evalNotBenchmark: "Not a validated benchmark: the items' expected values were not checked against your documents by an expert; the numbers are indicative.",
     evalBenchmark: "All items are expert-verified against the documents.",
@@ -2020,6 +2024,11 @@ function renderFinal(el, ev, opts = {}) {
     navigator.clipboard && navigator.clipboard.writeText(`${text}\n\n${refs}`);
     e.target.textContent = t("copied");
   });
+  const turn = { q: opts.asked || ev.merged_question || "", final: ev };
+  $$(".btn-export", acts).forEach((b) => {
+    b.hidden = !!ev.clarify;        // a question asked back is no answer to hand on
+    b.addEventListener("click", () => exportTurns(b, b.dataset.format, "", [turn], $(".fb-state", acts)));
+  });
   const fbCtx = { question: ev.merged_question || opts.asked || "", answer: text,
     verification_status: (ev.verification || {}).status || "", sources: (el._sources || []).filter((s) => s.cited) };
   $(".btn-fb-up", acts).addEventListener("click", () => sendFeedback(el, fbCtx, "up"));
@@ -3083,8 +3092,23 @@ async function pollEval(id) {
   $("#btn-eval-run").disabled = false;
   $("#btn-eval-stop").hidden = true;
 }
+// One answer or a whole conversation as a Word / PDF file: made by the app from what the page holds.
+async function exportTurns(btn, format, title, turns, status) {
+  btn.disabled = true;
+  status.textContent = t("exportRunning");
+  try {
+    const res = await api("/api/export", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ format, title, lang: LANG, turns }) });
+    const m = /filename\*=UTF-8''([^;]+)/.exec(res.headers.get("Content-Disposition") || "");
+    saveBlob(await res.blob(), m ? decodeURIComponent(m[1]) : `STU Plus.${format}`);
+    status.textContent = t("exportDone");
+  } catch (e) { status.textContent = `${t("errorPrefix")}: ${e.message}`; }
+  btn.disabled = false;
+}
 async function downloadText(path, name) {
-  const blob = await (await api(path)).blob();
+  saveBlob(await (await api(path)).blob(), name);
+}
+function saveBlob(blob, name) {
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
   a.download = name;
@@ -3094,13 +3118,7 @@ async function downloadText(path, name) {
 }
 async function exportFeedback() {
   try {
-    const blob = await (await api("/api/feedback/export")).blob();
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = "feedback_candidates.yaml";
-    document.body.append(a);
-    a.click();
-    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    await downloadText("/api/feedback/export", "feedback_candidates.yaml");
   } catch (e) { $("#eval-status").textContent = `${t("errorPrefix")}: ${e.message}`; }
 }
 
@@ -3909,6 +3927,11 @@ function bind() {
     newChat(t("newChatStarted"));
     renderChats();
   });
+  $$(".chat-export").forEach((b) => b.addEventListener("click", () => {
+    const turns = ((state.conv || {}).turns || []).filter((x) => x.final && !x.final.clarify);
+    if (!turns.length) { $("#chat-export-status").textContent = t("exportEmpty"); return; }
+    exportTurns(b, b.dataset.format, state.conv.title || "", turns, $("#chat-export-status"));
+  }));
   $$(".side-tab").forEach((b) => b.addEventListener("click", () => showSide(b.dataset.side)));
   $("#btn-pending-cancel").addEventListener("click", () => setPending(null));
   $$("dialog [data-close]").forEach((b) => b.addEventListener("click", () => b.closest("dialog").close("cancel")));

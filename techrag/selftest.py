@@ -96,6 +96,13 @@ def run() -> dict:
             checks["eval_questions"] = client.get("/api/eval").json()["sets"]["bundled"]
             assert checks["eval_questions"] > 0, "the example question set is not bundled"
         checks["ocr"] = _ocr(Path(tmp))
+        from techrag import export
+
+        turn = {"q": "DDR4 tRFC?", "final": {"answer": "tRFC **350 ns** [1].\n\n| a | b |\n|---|---|\n| 1 | ş |", "verification": {"status": "supported", "kept": 1},
+                                             "sources": [{"n": 1, "cited": True, "doc_title": "JESD79-4", "page_start": 1}]}}
+        made = {f: export.make(f, "Deneme", [turn], "tr", APP_TITLE) for f in ("docx", "pdf")}
+        assert made["docx"][:2] == b"PK" and made["pdf"][:4] == b"%PDF"
+        checks["export"] = {f: len(b) for f, b in made.items()}
         store.publish(Path(tmp) / "published", cfg.sources_dir)
         checks["publish"] = (Path(tmp) / "published" / "index.sqlite").exists()
     from techrag.launcher import SIZE_DIP, render_icon
