@@ -1,6 +1,30 @@
 
 ## STU Plus — Windows masaüstü uygulaması
 
+### 0.1.12 — taranmış belgeler, Word/PDF kaydı, tablo denetimi, tek yazan
+- **Taranmış belgeler okunur:** resimden ibaret PDF sayfaları artık program içindeki OCR ile okunur (internet ve model
+  gerekmez, yalnızca İngilizce metin). Önceden bu belgeler boş kalıyor, raporda "sorunsuz" görünüyordu. Güvenle okunamayan
+  sayı **[?]** olarak yazılır, tahmin edilmez. Böyle bir sayfaya dayanan cevapta bu yazar.
+- **Word / PDF:** cevabın altındaki düğmeler cevabı doğrulama durumu, kaynakları ve sayfanın işaretli parçasıyla dosyaya
+  yazar. Sohbetler sekmesinde bütün sohbet için de var.
+- **Önemli düzeltme, cevap tabloları:** cevaptaki tablonun sütun başlığı denetlenmiyordu; "Max" altına yazılmış bir min
+  değeri geçebiliyordu. Artık her satır başlığı ve birimiyle denetlenir.
+- **Önemli düzeltme, birimler:** kalın, LaTeX ya da Türkçe ekle yazılmış bir birim yanlış olsa da fark edilmiyordu.
+- **Önemli düzeltme, eski sohbetler:** belgeler yeniden indekslendikten sonra eski bir sohbetteki atıf başka bir belgenin
+  sayfasını açabiliyordu. Belge artık içeriğinden bulunur.
+- **Çizgisiz tablolar:** başka parametrenin satırındaki değer artık "doğrulandı" sayılmaz.
+- **Düşünme sınırı:** düşünme için ayrıca yer ayrılır (Admin › Ayarlar › Gelişmiş'te iki yeni ayar). Yine dolarsa cevabın
+  düşünmeden yazıldığı söylenir; önceden sessizce oluyordu.
+- **Ortak kütüphaneye aynı anda tek bilgisayar yazar.** İkinci yöneticiye kimin yazdığı söylenir.
+- "DDR5 tRFC 16Gb" gibi yalnızca sembolden oluşan sorular arayüz dilinde cevaplanır. Numaralı listeler 1, 1, 1 diye
+  görünmez. "Tamamen yeniden oluştur" kutusu tek seferliktir ve onay penceresi ne yapılacağını yazar.
+- **Yapmanız gereken:** bir kez Admin › Ortak kütüphane › **Yeniden tara** (kişisel belgeler için **Yeniden indeksle**).
+  Çizgisiz tablo düzeltmesi ve taranmış sayfalar için bütün belgeler bir kez yeniden okunur; görsel modelin cevapları
+  önbellekten gelir, o zamana kadar eski indeks çalışır. Birden çok yönetici varsa hepsi bu sürüme geçmeli: eski sürüm
+  yazma kilidini tanımaz.
+- Doğrulanan: testler (sahte model sunucusu, gerçek tarayıcı, yapay belgeler ve yapay taramalar). Gerçek model sunucusu,
+  gerçek taranmış standartlar ve gerçek ağ klasöründe iki bilgisayarla denenmedi.
+
 ### 0.1.11 — eksik standart uyarısı, şekiller, uzman soruları
 - **Eksik standart uyarısı:** cevabın kaynağı "… JESD22-A114'e göre test edilir" deyip kütüphanede olmayan bir standarda
   gönderiyorsa cevabın üstünde adı ve sayfasıyla yazar. "Bulunamadı" cevabında da yazar. Bütün kütüphanenin eksik

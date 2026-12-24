@@ -17,7 +17,8 @@ TABLE_KIND = "table"
 TEXT_KIND = "text"
 # Raised when documents are read better than before: the next scan then processes them again (chunks whose text did not
 # change keep their embedding). 2: table cells as printed, with their places; merged cells; turned pages.
-READER_VERSION = 2
+# 3: scanned pages; a value of an unruled table must stand in its own parameter's row.
+READER_VERSION = 3
 
 
 @dataclass
