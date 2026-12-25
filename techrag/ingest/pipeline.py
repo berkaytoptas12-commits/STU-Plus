@@ -34,6 +34,7 @@ from techrag.embeddings import Embedder
 from techrag.geometry import norm_tokens
 from techrag.ingest.chunker import Chunk, chunk_blocks
 from techrag.ingest.cleaning import clean_blocks
+from techrag.ingest import ocr as ocr_reader
 from techrag.ingest.loaders import READER_VERSION, TABLE_KIND, Block, LoadedDocument, OcrOptions, load_document
 from techrag.ingest.metadata import build_metadata, compute_supersedence, llm_metadata
 from techrag.ingest.quality import (FATAL_STAGES, DocQuality, IngestFailure, RetryNotBetter, add_document,
@@ -658,6 +659,9 @@ class Ingestor:
             q.issue("no_text", "parse")
         if doc.ocr_pages:
             q.issue("ocr_pages", "parse", count=len(doc.ocr_pages), total=doc.n_pages)
+            lost = {n: sum(w.text == ocr_reader.UNREADABLE for w in doc.pages[n].words) for n in doc.ocr_pages if n in doc.pages}
+            if any(lost.values()):
+                q.issue("ocr_doubtful", "parse", count=sum(lost.values()), pages=[n for n, x in lost.items() if x][:30])
         if doc.unread_pages and chunks:
             q.issue("pages_unread", "parse", count=len(doc.unread_pages), pages=doc.unread_pages[:30])
         q.chunks = len(chunks)
@@ -685,6 +689,8 @@ class Ingestor:
                  "page_end": c.page_end, "kind": c.kind, "overlap": c.overlap, "text": c.text,
                  "evidence": c.evidence} for c in chunks]
         metadata = dict(doc.metadata)
+        if doc.ocr_pages or doc.unread_pages:
+            metadata["ocr_version"] = ocr_reader.OCR_VERSION if ocr_ready(cfg) else 0
         metadata.update({"ocr_pages": doc.ocr_pages, "unread_pages": doc.unread_pages, "figure_pages": figure_pages, "llm": meta.llm, "doc_key": meta.doc_key,
                          "version": meta.version, "part": meta.part})
         retry_info = None

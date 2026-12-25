@@ -1,6 +1,23 @@
 
 ## STU Plus — Windows masaüstü uygulaması
 
+### 0.1.13 — eğik ve daktilo taramalar, cevap tablosu düzeltmeleri
+- **Taranmış belgeler çok daha iyi okunur:** eğik, yan yatmış ve ters taranmış sayfalar düzeltilerek okunur; işaret yine
+  sayfanın göründüğü yere konur. Eski MIL-STD'lerdeki daktilo yazısında yapay taramalarda okunan kelime oranı %83'ten %99'a
+  çıktı. Kaç sayının okunamadığı ve hangi sayfada olduğu kalite raporunda yazar.
+- **Önemli düzeltme, taranmış sayfalar:** 0.1.12 bir sayının son rakamını ("4-12" → "4-1") ya da madde numarasının noktasını
+  ("4.4.1.1" → "44.1.1") düşürebiliyordu; kalın yazılmış satırları çizgi sanıp silebiliyordu.
+- **Önemli düzeltme, cevap tabloları:** "#" ya da "No" sütunu olan bir tabloda doğru satır elenebiliyordu. Aralıklar
+  ("1.14–1.26") ve "tAA max" gibi satır adları artık denetlenir.
+- **Yazıyla yazılmış sayılar** ("üç yüz elli nanosaniye") artık denetlenir.
+- **PDF çıktısı:** çok sütunlu tablonun sağdaki sütunları sayfa dışında kalıp kayboluyordu; artık sayfa yatay çevrilir.
+- `V_{DD}`, `R\_ON` gibi yazımlar ekranda düzgün görünür (VDD, R_ON).
+- **Sürüm sayfası:** yayımlanan sürümler artık GitHub'daki **Releases** sayfasında durur ve silinmez.
+- **Yapmanız gereken:** Admin › Ortak kütüphane › **Yeniden tara** (kişisel belgeler için **Yeniden indeksle**). 0.1.12'de
+  taradıysanız yalnızca taranmış belgeler yeniden okunur; daha eski bir sürümden geçiyorsanız aşağıdaki 0.1.12 notu geçerlidir.
+- Doğrulanan: testler (sahte model sunucusu, gerçek tarayıcı, yapay belgeler ve yapay taramalar). Gerçek model sunucusu,
+  gerçek taranmış standartlar ve gerçek ağ klasöründe iki bilgisayarla denenmedi.
+
 ### 0.1.12 — taranmış belgeler, Word/PDF kaydı, tablo denetimi, tek yazan
 - **Taranmış belgeler okunur:** resimden ibaret PDF sayfaları artık program içindeki OCR ile okunur (internet ve model
   gerekmez, yalnızca İngilizce metin). Önceden bu belgeler boş kalıyor, raporda "sorunsuz" görünüyordu. Güvenle okunamayan

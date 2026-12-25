@@ -278,8 +278,8 @@ def plan_changes(scan: ScanResult, docs: list, fingerprint: str, root_id: Option
             continue
         if it.action in ("unchanged", "touched") and not _fp_ok(d, fingerprint):
             it.action, it.reason = "settings", "parsing / table-extraction settings changed"
-        elif it.action in ("unchanged", "touched") and ocr and _never_read(d):
-            it.action, it.reason = "settings", "scanned pages can be read now"
+        elif it.action in ("unchanged", "touched") and ocr and _read_worse(d):
+            it.action, it.reason = "settings", "scanned pages can be read now, or better than before"
         elif it.action == "unchanged" and d.missing:
             it.action = "restored"
         items.append(it)
@@ -295,8 +295,13 @@ def plan_changes(scan: ScanResult, docs: list, fingerprint: str, root_id: Option
     return items
 
 
-def _never_read(doc) -> bool:
-    """Indexed before scanned pages could be read (the reader's own warning of that time says so)."""
+def _read_worse(doc) -> bool:
+    """Indexed before scanned pages could be read (the reader's own warning of that time says so), or by an earlier OCR."""
+    from techrag.ingest.ocr import OCR_VERSION
+
+    meta = getattr(doc, "metadata", None) or {}
+    if meta.get("ocr_pages") or meta.get("unread_pages"):
+        return meta.get("ocr_version") != OCR_VERSION
     return any("no extractable text" in w or "scanned PDF?" in w for w in getattr(doc, "warnings", None) or [])
 
 

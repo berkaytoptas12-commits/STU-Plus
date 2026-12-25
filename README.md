@@ -55,14 +55,14 @@ flowchart TB
 | Tablo hücresinin yanlış okunması (min/max yer değişimi, yanlış birim, yanlış satır) | VLM yalnızca yapı önerir. Her değer, PDF metin katmanında **parametre satırı ile sütun başlığının (ve çok seviyeli başlıkta grup başlığının) kesiştiği tek hücrede** bulunmalı; birim satırda/başlıkta yazmalı; koşullar (8 Gb, DDR4-3200 …) sayfada ve gerekiyorsa aynı satırda olmalı. Sayfada başka yerde geçen aynı sayı kabul edilmez; iki eşit aday varsa belirsizdir. Aynı koşulu taşıyan başka bir parametrenin değeri de kabul edilmez ("8 Gb" hem tRFC1 hem tRFC2 satırında yazar). Doğrulanamayan satır **cevapta kullanılmaz** (araçla da geri alınamaz). `max(10 ns, 4 tCK)` gibi ifadeler tek sayıya indirgenmez; bilinmeyen birimler ve "1,200" gibi belirsiz sayı biçimleri SI değerine çevrilmez. |
 | Tablonun biçimi (birleşik hücre, iki katlı başlık, yan sayfa) | Çizgili her PDF tablosunun **hangi hücresinin sayfada nerede durduğu** indekse yazılır; değer aranmaz, kendi hücresinden bilinir. Birkaç satıra yayılan ad (tRFC1 → 4 Gb / 8 Gb / 16 Gb) her satıra, iki katlı başlık tek ada ("DDR4-3200 / Min") yazılır; tablonun içine basılmış ad üst satıra alınır. Sonraki sayfada başlıksız süren tablo önceki sayfanın başlığını alır: yalnızca tablo sayfanın sonunda bitip yenisinin başında sürüyorsa, sütunları aynıysa ve arada yeni bir tablo adı yoksa. Yan (`/Rotate`) sayfalarda tablo ile metin aynı yönde karşılaştırılır. Çizgisiz tablolarda ve eski indekslerde kelime konumlarıyla aranır. |
 | Çizgisiz tabloda başka parametrenin değeri | Hücre sınırı çizilmemiş tablolarda değerin yanındaki ad okunur: değer başka bir parametrenin satırındaysa kabul edilmez, hangisine ait olduğu belli değilse "doğrulanmadı" kalır. |
-| Taranmış (resim) sayfa | Metin katmanı olmayan sayfalar program içindeki OCR ile okunur (bilgisayarın kendisinde, internet ve model gerekmez). Tablo çizgileri resimden bulunur, her hücre ayrı okunur. İçinde rakam olan her kelime iki kez daha, farklı büyüklükte okunur; okumalar tutmuyorsa değer yerine **[?]** yazılır, **tahmin edilmez** ve hiçbir ifadeyi doğrulayamaz. Taranmış sayfaya dayanan cevapta bu ayrıca yazar. OCR yine de yanılabilir: değeri sayfadan kontrol edin. |
+| Taranmış (resim) sayfa | Metin katmanı olmayan sayfalar program içindeki OCR ile okunur (bilgisayarın kendisinde, internet ve model gerekmez). Tablo çizgileri resimden bulunur, her hücre ayrı okunur. İçinde rakam olan her kelime iki kez daha, farklı büyüklükte okunur; okumalar tutmuyorsa değer yerine **[?]** yazılır, **tahmin edilmez** ve hiçbir ifadeyi doğrulayamaz. Ondalık noktası görülüp okunmayan sayı da böyledir. Eğik (5 dereceye kadar), yan yatmış ya da ters taranmış sayfa önce düzeltilir; işaret yine sayfanın göründüğü yere konur. Taranmış sayfaya dayanan cevapta bu ayrıca yazar. OCR yine de yanılabilir: değeri sayfadan kontrol edin. |
 | VLM birleştirmesinde veri kaybı | Birleştirme **tablo bazındadır**: yalnızca doğrulanmış ve içerik + konum + başlıkla güvenilir eşleşen PDF tablosu değiştirilir. Doğrulanmayan VLM tablosu hiçbir şeyin yerine geçmez; orijinal PDF metni kanıt olarak kalır, VLM sürümü yalnızca aramada kullanılır. Arama böyle bir tabloyu bulursa model sayfanın PDF metnini alır, eşleşmeyen VLM tablosu da yanına **atıf yapılamaz bir okuma yardımı** olarak eklenir (hangi değerin hangi satır/sütuna ait olduğunu görmek için). Doğrulama, denetçi ve kanıt konumu yalnızca PDF metnine bakar; yalnızca okuma yardımında geçen bir değer "doğrulanamadı" sayılır. Gösterilen rerank puanı da modele verilen metnin puanıdır. |
 | Dizgi ayrıntıları (alt simge, iki satıra taşan ad, dipnot işareti) | Standartlarda "t" + alt simge "RFC" metin katmanında iki kelime çıkar; bitişik kelimeler tek etiket olarak da aranır. Hücresinde iki-üç satıra taşan parametre adı satır satır, her parça bir öncekinin hemen altında ve aynı hücrede aranır (ikinci satır hangi satır olduğunu belirler: 8Gb / 16Gb). Değerden sonra yükseltilmiş dipnot işareti ("295" + üst simge "1") metin katmanında "2951" diye birleşir; yazı boyutu ve taban çizgisinden ayırt edilir, ayrı tutulur ve hiçbir zaman değer sayılmaz ("2951" artık basılı değer kabul edilmez). Metinde ve tablolarda "295⁽1⁾" (295, dipnot 1) ve "10^-12" (on üzeri −12) olarak görünür. Kelime içindeki üst simge (I²C), sıra eki (1st), TM ve birim üssü (mm²) değişmez. Değer yine satır etiketi ile sütun başlığının kesişiminde olmalıdır. |
 | Model "biliyorum" diye uyduruyor | Cevap sözleşmesi: giriş cümlesi dahil her teknik ifade [n] atıflı; mühendislik yorumu dayandığı kaynakları ve varsayımlarını gösterir. Atıfsız teknik ifade (başlıktan önce veya sonra, sayılı veya sayısız) denetimden kaçamaz. |
 | Sorudaki değerin "standart değeri" gibi sunulması | Kullanıcının verdiği değerler ayrı bir **kullanıcı girdisi** kaynağıdır; belgeye dayanan ifadeler yalnızca atıf yapılan belge metniyle doğrulanır. Kullanıcı değeri hesapta kullanılabilir ama standart değeri gibi sunulamaz. |
 | Hesap hatası / kaynaksız girdi | Hesaplar `calculate` aracıyla yapılır; ifadedeki her sayı bir kaynağa veya kullanıcı girdisine **izlenir**. Kaynaksız girdi içeren hesap, aritmetiği doğru olsa da doğrulanmış ifadeyi desteklemez. |
 | Yine de hatalı ifade | **Deterministik kontrol** (atıf var mı, sayı+birim atıf yapılan kaynakta mı — 0,35 µs = 350 ns) → **bağımsız denetçi** (taze bağlam: yalnızca iddia + atıf yapılan kaynak). Denetçinin yalnızca o iddia kimliği için açık ve geçerli bir "supported" kararı onay sayılır; zaman aşımı, API hatası, bozuk/eksik/tekrarlı karar, token sınırında kesilmiş yanıt **onay değildir**. Denetçi istekleri modelin bağlam uzunluğuna (ayar veya sunucunun bildirdiği `max_model_len`, hangisi küçükse) yanıt payıyla birlikte sığacak şekilde gruplanır; başarısız bir istek ifade ifade, bağlam aşımı veya kesik yanıtta daha kısa alıntılarla yeniden denenir. Token sınırında kesilen bir kararın tekrarında yanıt için daha geniş yer (2048 token) ayrılır; kesilen yanıtın ne kadarının düşünme olduğu da bildirilir (sunucu düşünmeyi kapatmadıysa). Doğrulama kutusunda yalnızca sonuçsuz kalan denetçi hataları listelenir; tekrar denemede tamamlananlar "n ifade için denetçi tekrar denendi ve tamamlandı" diye ayrıca belirtilir. Teknik bir denetçi hatası "doğrulanamadı" olarak, denetçinin "desteklenmiyor" kararından ayrı gösterilir. Desteklenmeyen ifadeler bir kez düzelttirilir: model yalnızca o cümleleri yeniden yazar (veya kaldırır), diğer cümlelere dokunulmaz ve düzeltilen cümleler yeniden denetlenir; cevap yalnızca **doğrulanmış ifadelerden** yeniden kurulur. |
-| Cevabın içindeki tabloda yanlış sütun ya da birim ("Max" altında min değeri) | Cevap tablosunun her satırı sütun başlığıyla birlikte denetlenir: birim başlıkta yazıyorsa sayıya uygulanır ("Min (ns)" altında 350 = 350 ns), denetçi satırı "Parametre: tRFC, Min (ns): 350" diye görür, kaynağın tablosunda başka bir sütunda duran değer kabul edilmez. Birim, kalın yazılmış, LaTeX ile ya da Türkçe ekle yazılmış olsa da okunur ("**350** ns", "350 ns'dir", "350 (µs)"). |
+| Cevabın içindeki tabloda yanlış sütun ya da birim ("Max" altında min değeri) | Cevap tablosunun her satırı sütun başlığıyla birlikte denetlenir: birim başlıkta yazıyorsa sayıya uygulanır ("Min (ns)" altında 350 = 350 ns), denetçi satırı "Parametre: tRFC, Min (ns): 350" diye görür, kaynağın tablosunda başka bir sütunda duran değer kabul edilmez. Birim, kalın yazılmış, LaTeX ile ya da Türkçe ekle yazılmış olsa da okunur ("**350** ns", "350 ns'dir", "350 (µs)"); aralıklar ("1.14–1.26"), "tAA max" gibi satır adları ve yazıyla yazılmış sayılar ("üç yüz elli nanosaniye") da denetlenir. Satır numarası sütunu ("#", "No") değer sayılmaz. |
 | Yanlış atıf (değer doğru, köşeli parantezdeki kaynak yanlış) | Bir ifadenin **tek** sorunu değerlerinin atıf yaptığı kaynakta olmaması ise ve cevapla birlikte verilen başka bir doğrulanmış kaynak bu değerlerin **hepsini** yazıyorsa, o kaynağın atfı mevcut atfın yanına eklenir (önce aynı belgeden kaynak). İfade baştan yeniden kontrol edilir ve **denetçinin onayı yine gerekir**; metnin geri kalanı değişmez. Düzeltme ifade ayrıntılarında "atıf düzeltildi" olarak gösterilir. Başka bir sorun varsa (atıfsız ifade, var olmayan kaynak, kaynakta hiç olmayan değer) düzeltme yapılmaz. |
 | Soru tasarım dilinde, standart gereksinimi kendi terimleriyle yazıyor ("length matching gerekir mi?" ↔ intra/inter-pair skew sınırı) | Bunu bir eşleme tablosu değil LLM kurar, iki noktada: (1) planlayıcı, sorulan kavramı standartta hangi gereksinimin (sınır, zamanlama, elektriksel parametre, zorunlu prosedür) belirlediğini düşünüp onlar için de standardın terimleriyle arama sorgusu ve "standart bunu nasıl yazardı" diye değersiz (sayılar X) bir cümle üretir; bu cümle yalnızca anlamsal aramada kullanılır, kanıt olmaz ve gösterilmez. Ek model çağrısı yoktur. (2) Cevap modeli "bulunamadı" derse bir kez, ilgili gereksinimi araçlarla standardın terimleriyle araması istenir (araç çağırma açıksa; yalnızca bu cevaplarda bir model turu daha). Cevap kuralı: gereksinim atıfla verilir, tasarım sonucu "Mühendislik yorumu" bölümünde açıklanır; kaynakta olmayan bir değere dayanan sayısal dönüşüm (ör. ps → mm için kartın mm başına gecikmesi) sayı olarak verilmez — kullanıcı o değeri soruda verirse hesap onun varsayımı olarak yapılır. Doğrulama aynı. |
 | Kanıt başka tabloda / bölümde ("bkz. Tablo 4-12") | Bulunan bir pasaj "Table 4-12", "Section 3.2", "clause 5.4.1", "§ 4.5" diye başka bir tabloya/bölüme başvuruyorsa, o tablo (başlık satırından bulunur; düz metindeki bir anma değil) veya bölüm ayrı bir kaynak olarak eklenir — en fazla 3 başvuru, her biri ~1200 token; kaynak listesinde "↪ başvurulan Tablo 4-12" diye işaretlenir. Başvuru başka bir belgeyi adıyla gösteriyorsa ("Table 4-12 of JESD79-5") tablo **o belgeden** alınır: belge yüklüyse, güncelse, tek anlamlıysa ve sorunun kapsamına giriyorsa. Değilse hiçbir şey eklenmez; pasajın kendi belgesindeki aynı numaralı tablo onun yerine konmaz. |
@@ -127,12 +127,15 @@ ayarlarıdır; uygulamadan açılamaz.
 
 ### 2.1 Exe'yi almak
 
-GitHub Actions her push'ta Windows derlemesi yapar (**Actions → Build Windows exe → Artifacts → STUPlus-windows**):
+Yayımlanan sürümler **[Releases](https://github.com/berkaytoptas12-commits/STU-Plus/releases)** sayfasındadır; bu dosyalar
+silinmez. Ara derlemeler: GitHub Actions her push'ta Windows derlemesi yapar (**Actions → Build Windows exe → Artifacts →
+STUPlus-windows**), bunlar 30 gün sonra silinir. İkisinde de aynı iki dosya vardır:
 
 * `STUPlus-portable.exe` — tek dosya, kopyala-çalıştır.
 * `STUPlus-win64.zip` — klasör sürümü (daha hızlı açılır; `STUPlus.exe` içinde).
 
-`v*` etiketi atılırsa (ör. `git tag v1.0.0 && git push --tags`) dosyalar GitHub Release'e de eklenir.
+Yeni bir sürüm yayımlamak: **Actions → Build Windows exe → Run workflow**, `release_tag` alanına etiketi yazın (ör. `v0.1.13`).
+Derleme ve testler geçerse sürüm sayfası oluşur; geçmezse hiçbir şey yayımlanmaz. (`v*` etiketi göndermek de aynı işi yapar.)
 Derleme, dondurulmuş exe üzerinde `STUPlus.exe selftest` çalıştırarak PDF ayrıştırma, indeksleme, arama,
 gömülü arayüz ve pywebview'in pakete girdiğini doğrular. Exe'yi kapalı ağa normal dosya olarak taşıyın.
 Derleme, kütüphanelerin `packaging/constraints.txt` dosyasında sabitlenmiş sürümleriyle yapılır (STU v0.14.2'nin
@@ -428,7 +431,8 @@ değildir.
   işe yarayacağını gösterir. Model kullanılmaz; yalnızca yayın numarasıyla yazılmış standartlar bulunur (JESD, IEC, IEEE,
   MIL-STD, IPC, ISO …), "USB şartnamesi" gibi adlar bulunmaz.
   Başarısız bir belgenin önceki indeksi varsa "önceki indeks korunuyor ve cevaplarda kullanılıyor" yazar.
-* **Taranmış sayfalar:** kaç sayfanın OCR ile okunduğu ve okunamayanlar belge ayrıntılarında yazar. Hiç metni çıkarılamayan
+* **Taranmış sayfalar:** kaç sayfanın OCR ile okunduğu, okunamayan sayfalar ve güvenle okunamayan sayıların kaç tane ve hangi
+  sayfalarda olduğu belge ayrıntılarında yazar. Hiç metni çıkarılamayan
   belge "kısmen işlendi" görünür; önceden "sorunsuz" görünüyordu.
 * Doğrulanmamış tablo satırları raporda görünse de **cevaplarda kullanılmaz** (kurallar değişmedi).
 * Bu sürümden önce indekslenmiş belgeler için "kalite bilgisi mevcut değil" yazar; tahmin yapılmaz. Bilgi, belge
@@ -480,7 +484,7 @@ işlenmez (mevcut tablolar korunur), yeni/değişen belgelere ve yeniden indeksl
 * **Taranmış PDF'ler** program içindeki OCR ile okunur: kelimeler ve tablo hücreleri sayfadaki yerleriyle indekse girer, atıflar
   işaretlenir. Sayfa başına birkaç saniye sürer (yoğun tabloda yarım dakikaya kadar); okunan sayfa önbelleğe yazılır, ikinci
   kez okunmaz. Yalnızca İngilizce metin tanınır. Okunamayan sayfalar kalite raporunda ve ilgili cevapta yazar.
-  Daha önce boş kalmış belgeleri bir sonraki **Yeniden tara** kendisi bulur. İstemezseniz: `chunking.ocr: false`.
+  Daha önce boş kalmış ya da eski bir OCR sürümüyle okunmuş belgeleri bir sonraki **Yeniden tara** kendisi bulur. İstemezseniz: `chunking.ocr: false`.
 * Orijinal PDF'ler değiştirilmez: vurgular yalnızca arayüz katmanında çizilir, PDF'e annotation yazılmaz.
 
 **0.5 ve öncesiyle oluşturulmuş kütüphane:** açılışta indeks şeması 5'e yükseltilir — yalnızca iki yeni tablo
@@ -714,6 +718,7 @@ Sekmeler:
   doğrulama sonucunu, uyarıları ve atıf yapılan kaynakları bir dosyaya yazar: belge, revizyon, bölüm, sayfa, dayanılan cümle ve
   sayfanın işaretli parçası (en fazla 10 resim). **Sohbetler** sekmesindeki aynı düğmeler açık sohbetin tamamını kaydeder. Ekrandaki
   işaretler (*(şekilden okundu)*, ⚠, taranmış sayfa) dosyada da durur. Belge artık yüklü değilse sayfa resmi konmaz, metin kalır.
+  PDF'e sığmayan geniş tabloda sayfa yatay çevrilir, gerekirse yazı küçülür; hiçbir sütun dışarıda kalmaz.
   Dosya bu bilgisayarda hazırlanır, modele yeniden sorulmaz. Lisanslı standartlardan alıntı içerir: paylaşırken buna dikkat edin.
 * **Geri bildirim:** her cevabın altında 👍 (doğru/faydalı, hemen kaydedilir) ve 👎 (yanlış/eksik). 👎 kısa bir
   form açar: doğru değer, birim, parametre, belge, sayfa, not ve "belgeler bu soruyu cevaplamıyor". Kayıtlar
@@ -959,15 +964,17 @@ girerek açıyorsa model sunucuları için **"Sistem proxy ayarlarını kullan"*
   test edildi; gerçek JEDEC/PCI-SIG tablolarında (dönük sütun başlıkları, iç içe birleşik hücreler, sayfa
   kenarına taşan tablolar) bazı doğru satırlar "doğrulanmadı" kalabilir. Bu bilinçli bir tercihtir: emin
   olunamayan satır onaylanmaz, orijinal PDF metni kanıt olarak kalır.
-* OCR, bilgisayarda çizilip bozulmuş (200–300 dpi, eğik, gürültülü) yapay taramalarla ölçüldü. Ayarlamada kullanılmayan 8
-  taramadaki 445 sayının 419'u (%94) aynen okundu; kalanı `[?]` oldu ya da bir adın parçasıydı ("DDR4-2400" yerine
-  "DDR¢ -2400"; böyle bir sütunun değeri doğrulanmaz). Yanlış okunmuş bir ölçü değeri çıkmadı, ama bu gerçek belgelerde hiç
-  çıkmayacağı anlamına gelmez. Gerçek, kötü taranmış bir standartla denenmedi: soluk baskı, el yazısı, damga ve çok
-  küçük yazıda daha çok `[?]` ve yanlış harf beklenir. İki okuma aynı biçimde yanılırsa yanlış bir değer geçebilir. Türkçe
-  harfler tanınmaz. Metin katmanı zaten olan (başka programın OCR'ından geçmiş) sayfalar yeniden okunmaz.
+* OCR, bilgisayarda çizilip bozulmuş (200–300 dpi, gürültülü, 2,5 dereceye kadar eğik) yapay taramalarla ölçüldü; ayarlamada
+  kullanılmayan 16 sayfada: MIL-STD biçimindeki düz metinde 448 sayının 443'ü (%99), sık dizilmiş tablolarda 445 sayının 422'si
+  (%95) aynen okundu. Kalanı `[?]` oldu, bitişik yazıldı ("2Gb") ya da bir adın parçasıydı ("DDR4-2400" yerine "DDR¢ -2400";
+  böyle bir sütunun değeri doğrulanmaz). Yanlış okunmuş bir ölçü değeri çıkmadı; ayarlama sırasında 600 sayıda bir görüldü
+  (85 → 35), gerçek belgelerde de görülebilir. Gerçek, kötü taranmış bir standartla denenmedi: soluk baskı, el yazısı, damga ve
+  çok küçük yazıda daha çok `[?]` ve yanlış harf beklenir. Çizgileri taramada kaybolmuş bir tablo, tablo olarak değil düz metin
+  olarak alınır. Türkçe harfler tanınmaz. Metin katmanı zaten olan (başka programın OCR'ından geçmiş) sayfalar yeniden okunmaz.
 * Yazma kilidi, bir bilgisayardaki ayrı programlarla ve bir ağ klasörü taklidiyle test edildi; gerçek bir ağ paylaşımında iki
   bilgisayarla denenmedi.
-* Sayıların yazıyla yazıldığı ifadelerde ("üç yüz elli nanosaniye") sayı denetimi yapılamaz; yalnızca denetçi bakar.
+* Yazıyla yazılmış sayılar yalnızca bir birimden önce geldiklerinde sayı sayılır ("iki aygıt", "bir saniye" kelime kalır);
+  bunlara yalnızca denetçi bakar.
 * Şekil/zamanlama diyagramlarındaki ve yalnızca görüntüde bulunan bilgiler metin katmanında yoksa
   doğrulanamaz; bu tür ifadeler "şekilden okundu" diye ayrı işaretlenir (ayarla kapatılabilir). İşaret, görsel modelin aynı
   sayfada aynı şeyi okuduğunu gösterir; görsel modelin **doğru** okuduğunu göstermez. Gerçek modelle ne sıklıkta yanıldığı

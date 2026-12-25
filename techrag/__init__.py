@@ -1,3 +1,3 @@
 """techrag - offline, source-grounded RAG for hardware and avionics interface standards."""
 
-__version__ = "0.1.12"
+__version__ = "0.1.13"

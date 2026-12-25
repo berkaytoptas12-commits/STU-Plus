@@ -21,7 +21,7 @@ FATAL_STAGES = ("read", "parse", "embedding", "index_write", "other")
 # issues that leave a document partially processed (a retry may fix them)
 PARTIAL_CODES = {"vlm_failed", "metadata_failed"}
 # issues that need something else than a retry (OCR, settings)
-NOTE_CODES = {"no_text", "ocr_pages", "pages_unread", "vlm_disabled", "vlm_over_limit", "table_not_grounded", "rows_unverified",
+NOTE_CODES = {"no_text", "ocr_pages", "ocr_doubtful", "pages_unread", "vlm_disabled", "vlm_over_limit", "table_not_grounded", "rows_unverified",
               "table_match_uncertain"}
 
 _URL = re.compile(r"\b[a-z][a-z0-9+.-]*://[^\s'\"<>)\]]+", re.I)

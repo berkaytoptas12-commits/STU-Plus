@@ -17,6 +17,9 @@ from techrag.verify import parse_answer
 LINE = "MIL-STD-1553 terminals: the refresh cycle time is given in this standard for all densities."
 
 
+EMPTY = {"words": [], "lines": [], "size": [595, 842], "back": [1, 0, 0, 1, 0, 0]}
+
+
 def scan(path, pages, dpi=200, noise=8.0, turn=0.0, extra=()):
     """The drawn pages as pictures: grey paper, noise, slightly turned."""
     rng = np.random.default_rng(2)
@@ -180,6 +183,17 @@ def test_a_document_indexed_before_is_taken_up_by_the_next_scan_and_read_once(li
     monkeypatch.setattr(ocr, "_read", lambda page: pytest.fail("the page is in the cache"))
     _, rep = lib()
     assert not rep.updated and rep.to_dict()["unchanged"] == 2, "and only once"
+    # a later version reads scanned pages better: they, and only they, are read again
+    monkeypatch.undo()
+    monkeypatch.setattr(ocr, "OCR_VERSION", ocr.OCR_VERSION + 1)
+    monkeypatch.setattr(ocr, "_read", lambda page: {**ocr.json.loads(ocr.json.dumps(EMPTY)), "words": [[50, 50, 90, 60, "refresh"], [95, 50, 120, 60, "cycle"],
+                                                                                                  [125, 50, 150, 60, "time"], [155, 50, 170, 60, "[?]"]]})
+    engine, rep = lib()
+    assert rep.updated == [old.path]
+    issues = {i["code"]: i for i in engine.store.quality()[old.path]["data"]["issues"]}
+    assert issues["ocr_doubtful"]["count"] == 1 and issues["ocr_doubtful"]["pages"] == [1]
+    _, rep = lib()
+    assert not rep.updated
 
 
 def test_not_found_names_the_documents_that_could_not_be_searched(lib, cfg, fake):
