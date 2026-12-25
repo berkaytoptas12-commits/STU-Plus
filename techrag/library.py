@@ -200,7 +200,7 @@ class LibraryView:
         store, i = self._route(doc_id)
         return self._chunks(store, store.doc_chunks(i)) if store is not None else []
 
-    def chunks_with_words(self, words: Sequence[str], doc_ids: Optional[Sequence[int]] = None, limit: int = 600) -> list[ChunkRow]:
+    def chunks_with_words(self, words: Sequence[Sequence[str]], doc_ids: Optional[Sequence[int]] = None, limit: int = 600) -> list[ChunkRow]:
         shared, own = _split(doc_ids)
         out = self._chunks(self.shared, self.shared.chunks_with_words(words, shared, limit)) if shared is None or shared else []
         if self.personal is not None and (own is None or own):

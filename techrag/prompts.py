@@ -65,6 +65,7 @@ TYPE fact - the cited sources must state it:
 TYPE inference - an engineering conclusion: "supported" only if every fact and value it relies on is in the cited sources (or is a cited calculation result or user input) and the conclusion does not contradict them; otherwise "unsupported".
 A claim marked "(table row, heading: cell)" states every cell under its heading: "Max (us): 295" claims a maximum of 295 us. The heading's qualifier (min/typ/max), unit and condition must match the source as well.
 A USER INPUT source holds values the user gave; a claim presenting such a value as what a standard states or requires is "unsupported". A CALCULATION source shows a result and the sources of its inputs.
+A LOOK AT line comes from an automatic comparison of words and may be mistaken: read that place with care ("not", min/max, shall/should, exceptions, which standard), then decide by the sources alone.
 
 Return ONLY JSON with exactly one verdict per claim id:
 {"verdicts": [{"id": <claim id>, "verdict": "supported|partial|unsupported", "reason": "short reason"}]}"""
@@ -78,7 +79,8 @@ def judge_user_prompt(items: list[dict]) -> str:
     parts = []
     for it in items:
         srcs = "\n".join(f"  [{n}] {text}" for n, text in it["sources"])
-        parts.append(f"CLAIM {it['id']}: {it['claim']}\nTYPE: {it.get('type', 'fact')}\nCITED SOURCES:\n{srcs or '  (none)'}")
+        parts.append(f"CLAIM {it['id']}: {it['claim']}\nTYPE: {it.get('type', 'fact')}\nCITED SOURCES:\n{srcs or '  (none)'}"
+                     + "".join(f"\nLOOK AT: {x}" for x in it.get("look", ())))
     return "\n\n".join(parts)
 
 

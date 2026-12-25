@@ -22,13 +22,14 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Callable, Iterator, Optional, Sequence
 
-from techrag import askctx, clarify
+from techrag import askctx, clarify, smalltalk
 from techrag.config import Config, same_path, write_text_atomic
 from techrag.domains import DomainRegistry
 from techrag.embeddings import Embedder, create_embedder
 from techrag.evidence import QUOTE_REASONS, EvidenceLocator
 from techrag.figures import WANTED, page_of
 from techrag.gaps import answer_gaps
+from techrag.hints import hints
 from techrag.ingest.metadata import AMENDING_TYPES
 from techrag.ingest.quality import scrub
 from techrag.ingest.vlm import render_page as _render
@@ -38,7 +39,7 @@ from techrag.plain import readable
 from techrag.prompts import (ANSWER_NOW, FIGURE_NOTE, JUDGE_SYSTEM, NOT_FOUND, QUOTE_SYSTEM, answer_system_prompt, correct_prompt,
                              answer_user_prompt, judge_user_prompt, message, quote_user_prompt,
                              search_before_not_found)
-from techrag.query import QueryPlan, QueryPlanner
+from techrag.query import QueryPlan, QueryPlanner, question_language
 from techrag.reranker import Reranker, create_reranker
 from techrag.retrieval import DocCatalog, RetrievalResult, Retriever, Scope
 from techrag.store import Store
@@ -543,6 +544,13 @@ class RAGEngine:
         return {"type": "final", "answer": answer, "verification": v.summary(), "sources": [], "timings": timings,
                 "cite_claims": [], "scope": scope.to_dict(), "model": self.model_info(), **extra}
 
+    def _own_answer(self, question: str, history: Sequence[dict], domains: Optional[Sequence[str]], doc_ids: Optional[Sequence[int]],
+                    buckets: Optional[Sequence[str]]) -> Optional[tuple[str, str]]:
+        """(status, answer) to a message about the library itself or a greeting: no search, no model."""
+        docs = [d for d in self.store.documents() if (not domains or d.domain in domains)
+                and (not (doc_ids or buckets) or d.id in (doc_ids or ()) or d.bucket_id in (buckets or ()))]
+        return smalltalk.reply(question, docs, question_language(question, history, self.planner.language), scoped=bool(domains or doc_ids or buckets))
+
     def ask_stream(self, question: str, history: Optional[Sequence[dict]] = None,
                    domains: Optional[Sequence[str]] = None, doc_ids: Optional[Sequence[int]] = None,
                    top_k: Optional[int] = None, buckets: Optional[Sequence[str]] = None,
@@ -561,6 +569,10 @@ class RAGEngine:
         reply = clarify.merge_reply(question, clarification)
         if reply:
             question = reply.question
+        own = None if clarification else self._own_answer(question, history, domains, doc_ids, buckets)
+        if own:
+            yield self._final_short(own[1], own[0], {"total": round(time.time() - t0, 3)}, Scope())
+            return
         yield {"type": "status", "stage": "planning"}
         res = self.retrieve(question, history, domains, doc_ids, top_k, buckets)
         plan = res.plan
@@ -972,7 +984,9 @@ class RAGEngine:
             s = registry.get(n)
             if s is not None:
                 srcs.append((n, f"{s.header()}\n{judge_excerpt(s.evidence(), c.text, limit)}"))
-        return {"id": c.id, "type": c.kind, "claim": c.as_read(), "sources": srcs}
+        look = [] if any(c.header) else hints(c.text, [s for s in map(registry.get, dict.fromkeys(c.citations)) if s is not None],
+                                                      self.domains.detect_entities)
+        return {"id": c.id, "type": c.kind, "claim": c.as_read(), "sources": srcs, "look": look}
 
     @staticmethod
     def _judge_reply(n: int, reply_min: int = 0) -> int:

@@ -32,7 +32,7 @@ TEXT = {
            "warning": "{flagged} ifade doğrulanamadı (⚠ ile işaretli): kesin bilgi değildir.",
            "figure": "{figure} ifade yalnızca şekilden okundu; metinle doğrulanmadı.",
            "not_found": "Bilgi yüklenen belgelerde bulunamadı.", "unverified": "Doğrulama tamamlanamadı.",
-           "not_checked": "Doğrulama kapalıydı; ifadeler denetlenmedi.", "clarify": "Netleştirme soruldu.",
+           "not_checked": "Doğrulama kapalıydı; ifadeler denetlenmedi.", "clarify": "Netleştirme soruldu.", "library": "Programın kendi kaydından (model kullanılmadı).",
            "remark": "Bu belge standardın yerini tutmaz; değerleri kullanmadan önce belirtilen sayfadan kontrol edin."},
     "en": {"question": "Question", "answer": "Answer", "check": "Verification", "notes": "Notes", "sources": "Sources", "page": "p.",
            "quote": "Rests on", "made": "Made with {app} {version} · {date}", "model": "model: {model}", "rev": "rev.",
@@ -43,7 +43,7 @@ TEXT = {
            "warning": "{flagged} statement(s) could not be verified (marked ⚠): not established facts.",
            "figure": "{figure} statement(s) were only read from a figure, not verified against text.",
            "not_found": "The information was not found in the loaded documents.", "unverified": "Verification could not be completed.",
-           "not_checked": "Verification was off; the statements were not checked.", "clarify": "A clarifying question was asked.",
+           "not_checked": "Verification was off; the statements were not checked.", "clarify": "A clarifying question was asked.", "library": "From the program's own records (no model asked).",
            "remark": "This document does not replace the standard; check values on the page named before using them."}}
 
 

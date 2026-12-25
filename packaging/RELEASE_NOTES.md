@@ -1,6 +1,23 @@
 
 ## STU Plus — Windows masaüstü uygulaması
 
+### 0.1.15 — Araçlar: parametre arama, belge karşılaştırma, gereksinim listesi
+- **Araçlar** düğmesi (üstte): üç yeni sayfa. Model kullanılmaz, sonuç hemen gelir; satıra tıklayınca belgenin sayfası işaretli açılır.
+  - **Parametre ara:** tRFC, VDD gibi bir değeri bütün belgelerde birden bulur.
+  - **Belgeleri karşılaştır:** iki revizyon arasında değişen değerler, gereksinimler ve başlıklar; Excel'e aktarılır.
+  - **Gereksinim listesi:** "shall" cümleleri maddesi ve sayfasıyla; **uygunluk matrisi** olarak Excel'e aktarılır.
+- **"Hangi belgeler yüklü?"** sorusunu program kendisi, hemen cevaplar. Selamlama için de model beklenmez.
+- **Önemli düzeltme, kaybolan cümleler:** sayfanın son satırındaki "Interface 22 shall provide:" gibi cümleler ve her bölümde
+  tekrarlanan liste maddeleri sayfa altlığı sanılıp atılabiliyordu; bu cümleler aramada bulunmuyordu.
+- **Önemli düzeltme, tablolar:** başlık satırı sayfanın altında tek başına kalan tabloda, sonraki sayfadaki ilk değer satırı başlık
+  sanılıyordu.
+- **Denetçi** artık "not", en az/en çok, shall/should ve atlanmış koşul farklarına yönlendirilir.
+- Ekran okuyucular için bütün düğme ve kutuların adı var; küçük düğmeler büyütüldü.
+- **Yapmanız gereken:** Admin › Ortak kütüphane › **Yeniden tara** (kişisel belgeler için **Yeniden indeksle**). Belgeler bir kez
+  yeniden okunur; model sunucularına yalnızca değişen parçalar gönderilir.
+- Doğrulanan: testler (sahte model sunucusu, gerçek tarayıcı, yapay belgeler). Gerçek model sunucusu ve gerçek standartlarla
+  denenmedi.
+
 ### 0.1.14 — donma giderildi, zor PDF'ler, yedek, Excel
 - **Önemli düzeltme, donma:** taranmış belge okunurken program 25 saniyeye kadar yanıt vermiyordu. Okuma artık ayrı
   süreçlerde yapılıyor: program çalışmaya devam eder, sayfalar yan yana okunur.

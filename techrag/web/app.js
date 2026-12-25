@@ -50,6 +50,7 @@ const I18N = {
     vUnverified: "⚠ Doğrulama tamamlanamadı; doğrulanamayan ifadeler cevap olarak gösterilmiyor.",
     vNotChecked: "Doğrulama uygulanmadı (Ayarlar'da kapalı): ifadeler kaynaklarla denetlenmedi, doğrulanmış sayılmaz.",
     vNotCheckedJudge: "Bağımsız denetçi kapalı: ifadeler yalnızca sayı/atıf kontrolünden geçti; anlamsal olarak doğrulanmadı.",
+    vLibrary: "Bu liste programın kendi kaydından geldi; model kullanılmadı.",
     vClarify: "Netleştirme gerekiyor: cevap, soruda belirtilmeyen bir koşula göre değişiyor. Bu bir “bulunamadı” sonucu değildir; koşulu belirtince cevap kaynaklardan verilir.",
     clarifySend: "Yanıtı gönder", dontKnow: "Bilmiyorum", pendingNote: "Sonraki mesajınız şu soruya yanıt olarak birleştirilecek: “{0}”",
     pendingCancel: "Vazgeç", mergedAs: "soru: “{0}”", carried: "sohbetten: {0}",
@@ -180,13 +181,14 @@ const I18N = {
     exApprove: "Doğru, onayla", exSave: "Kaydet", exReject: "Sil", exApproved: "✓ onaylı", exDraft: "taslak", exNone: "Henüz soru yok. “Taslak üret” ile başlayın.",
     exportWord: "Cevabı kaynaklarıyla Word dosyası olarak kaydet", exportPdf: "Cevabı kaynaklarıyla PDF olarak kaydet", exportChat: "Kaydet:",
     exportRunning: "Dosya hazırlanıyor…", exportDone: "Dosya hazır.", exportEmpty: "Bu sohbette kaydedilecek cevap yok.",
-    toolsBtn: "Araçlar", toolsTitle: "Parametre arama, belge karşılaştırma, gereksinim listesi (model beklemeden)", toolsClose: "Sohbete dön",
+    toolsBtn: "Araçlar", questionBox: "Sorunuz", toolsTitle: "Araçlar: parametre arama, belge karşılaştırma, gereksinim listesi (model beklemeden)", toolsClose: "Sohbete dön",
     toolLookup: "Parametre ara", toolCompare: "Belgeleri karşılaştır", toolReq: "Gereksinim listesi", toolFind: "Ara", toolLookupPh: "Sembol ya da İngilizce adı: tRFC, VDD, response time…",
     toolLookupHint: "Belgelerin tablolarında ve değer veren cümlelerinde arar; model kullanılmaz, sonuç hemen gelir. Soldan belge seçiliyse yalnızca onlarda arar. Satıra tıklayınca sayfası açılır.",
     toolOld: "Eski belge", toolNew: "Yeni belge", toolDoc: "Belge", toolDoCompare: "Karşılaştır", toolExcel: "Excel'e aktar", toolList: "Listele", toolMatrix: "Uygunluk matrisi (Excel)",
     toolCompareHint: "Tablo değerlerini ve “shall” cümlelerini karşılaştırır; model kullanılmaz. Resim ya da çizgisiz tablolar ve yeniden düzenlenmiş tablolar eksik kalabilir; kullanmadan önce sayfadan kontrol edin.",
     toolReqHint: "Belgedeki “shall”, “must”, “should” ve benzeri cümleleri maddesi ve sayfasıyla olduğu gibi listeler. Resim içindekiler eksik kalabilir; listeyi belgeyle karşılaştırın.",
     reqMust: "Zorunlu (shall)", reqNever: "Yasak (shall not)", reqShould: "Öneri (should)", toolSearching: "Aranıyor…", toolComparing: "Karşılaştırılıyor…",
+    toolAsked: "İngilizce karşılığıyla arandı: {0}",
     toolNothing: "“{0}” için değer veren satır ya da cümle bulunamadı. Sembolü ya da İngilizce adını deneyin.", toolMore: "Daha fazla sonuç var; aramayı daraltın.", toolSentences: "Metinde",
     toolSuperseded: "eski revizyon", toolGo: "Sayfayı aç (s. {0})", toolTwoDocs: "İki farklı belge seçin.", toolCompared: "{0} değer değişmiş, {1} aynı · gereksinim: {2} değişmiş, {3} eklenmiş, {4} çıkarılmış",
     toolChangedValues: "Değişen değerler", toolAddedValues: "Eklenen değerler", toolRemovedValues: "Çıkarılan değerler", toolChangedReqs: "Değişen gereksinimler",
@@ -501,6 +503,7 @@ const I18N = {
     vUnverified: "⚠ Verification could not be completed; unverified statements are not shown as the answer.",
     vNotChecked: "Verification not applied (switched off in Settings): statements were not checked against the sources.",
     vNotCheckedJudge: "Independent judge switched off: statements passed only the number/citation check and are not semantically verified.",
+    vLibrary: "This list comes from the program's own records; no model was asked.",
     vClarify: "Clarification needed: the answer depends on a condition the question does not state. This is not a “not found” result; once you specify it, the answer comes from the sources.",
     clarifySend: "Send answer", dontKnow: "I don't know", pendingNote: "Your next message will be merged as a reply to: “{0}”",
     pendingCancel: "Cancel", mergedAs: "question: “{0}”", carried: "from the conversation: {0}",
@@ -631,13 +634,14 @@ const I18N = {
     exApprove: "Right, approve", exSave: "Save", exReject: "Delete", exApproved: "✓ approved", exDraft: "draft", exNone: "No questions yet. Start with “Draft questions”.",
     exportWord: "Save the answer with its sources as a Word file", exportPdf: "Save the answer with its sources as a PDF", exportChat: "Save:",
     exportRunning: "Preparing the file…", exportDone: "The file is ready.", exportEmpty: "This conversation has no answer to save.",
-    toolsBtn: "Tools", toolsTitle: "Find a parameter, compare documents, list requirements (no waiting for a model)", toolsClose: "Back to the chat",
+    toolsBtn: "Tools", questionBox: "Your question", toolsTitle: "Tools: find a parameter, compare documents, list requirements (no waiting for a model)", toolsClose: "Back to the chat",
     toolLookup: "Find a parameter", toolCompare: "Compare documents", toolReq: "List requirements", toolFind: "Find", toolLookupPh: "Symbol or name: tRFC, VDD, response time…",
     toolLookupHint: "Searches the documents' tables and the sentences that state a value; no model is asked, the result is there at once. With documents selected at the left only those are searched. Click a row to open its page.",
     toolOld: "Older document", toolNew: "Newer document", toolDoc: "Document", toolDoCompare: "Compare", toolExcel: "Save as Excel", toolList: "List", toolMatrix: "Compliance matrix (Excel)",
     toolCompareHint: "Compares table values and “shall” sentences; no model is asked. Pictures of tables, tables without lines and rearranged tables can be missing; check on the page before use.",
     toolReqHint: "Lists the sentences with “shall”, “must”, “should” and the like word by word, with paragraph and page. Those inside pictures can be missing; compare the list with the document.",
     reqMust: "Mandatory (shall)", reqNever: "Forbidden (shall not)", reqShould: "Recommended (should)", toolSearching: "Searching…", toolComparing: "Comparing…",
+    toolAsked: "Searched by the English terms: {0}",
     toolNothing: "No row or sentence gives a value for “{0}”. Try the symbol or the English name.", toolMore: "There are more results; narrow the search.", toolSentences: "In the text",
     toolSuperseded: "older revision", toolGo: "Open page {0}", toolTwoDocs: "Choose two different documents.", toolCompared: "{0} values changed, {1} the same · requirements: {2} changed, {3} added, {4} removed",
     toolChangedValues: "Changed values", toolAddedValues: "Added values", toolRemovedValues: "Removed values", toolChangedReqs: "Changed requirements",
@@ -947,6 +951,7 @@ function applyI18n() {
   document.documentElement.lang = LANG;
   $$("[data-i18n]").forEach((el) => { el.textContent = t(el.dataset.i18n); });
   $$("[data-i18n-title]").forEach((el) => { el.title = t(el.dataset.i18nTitle); el.setAttribute("aria-label", el.title); });
+  $$("[data-i18n-aria]").forEach((el) => { el.setAttribute("aria-label", t(el.dataset.i18nAria)); });     // a field without words of its own
   $("#question").placeholder = t("placeholder");
   $("#doc-filter").placeholder = t("filterPh");
   $("#adm-doc-filter").placeholder = t("admDocFilter");
@@ -1298,7 +1303,7 @@ function fillBuckets(wrap, buckets, q, emptyText) {
     sec.dataset.bucket = b.id;
     const miss = b.missing ? ` <span class="tag errata" title="${esc(t("missingNotice", b.missing))}">⚠${b.missing}</span>` : "";
     const linked = b.personal ? linkedFolders().find((f) => f.bucket_id === b.id) : null;
-    sec.innerHTML = `<div class="bucket-head"><button type="button" class="chev" aria-expanded="${open}">${open ? "▾" : "▸"}</button>
+    sec.innerHTML = `<div class="bucket-head"><button type="button" class="chev" aria-label="${esc(bucketName(b))}" aria-expanded="${open}">${open ? "▾" : "▸"}</button>
       <input type="checkbox" class="bucket-cb" ${bsel ? "checked" : ""} title="${esc(t("scopeLine", bucketName(b)))}">
       ${linked ? `<span class="link-ic" title="${esc(t("personalLinked", linked.path))}">🔗</span>` : ""}<span class="bucket-name" title="${esc(linked ? linked.path : bucketName(b))}">${esc(bucketName(b))}</span>${miss}<span class="count">${docs.length}</span>${linked
         ? `<button type="button" class="ghost icon small bucket-unlink" title="${esc(t("personalUnlink"))}" aria-label="${esc(t("personalUnlink"))}">✕</button>` : ""}</div>`;
@@ -1311,7 +1316,7 @@ function fillBuckets(wrap, buckets, q, emptyText) {
       row.className = "doc" + (doc.superseded_by ? " superseded" : "") + (doc.missing ? " missing" : "");
       const warn = doc.warnings && doc.warnings.length ? ` <span class="tag errata" title="${esc(doc.warnings.join("\n"))}">⚠</span>` : "";
       const checked = bsel || state.selected.has(doc.id);
-      row.innerHTML = `<input type="checkbox" ${checked ? "checked" : ""} ${bsel ? "disabled" : ""}>
+      row.innerHTML = `<input type="checkbox" aria-label="${esc(t("scopeLine", doc.title))}" ${checked ? "checked" : ""} ${bsel ? "disabled" : ""}>
         <a href="#" class="doc-name"></a><span class="doc-tags">${docTags(doc)}${warn}</span>${b.personal
           ? `<button type="button" class="ghost icon small doc-del" title="${esc(t("personalDelete"))}" aria-label="${esc(t("personalDelete"))}">🗑</button>` : ""}`;
       const a = $("a", row);
@@ -1858,6 +1863,8 @@ function renderVerification(el, v, confidence) {
   if (!v) { box.hidden = true; return; }
   box.hidden = false;
   box.className = "verify " + v.status;
+  if (v.status === "greeting") { box.hidden = true; return; }
+  if (v.status === "library") { box.innerHTML = `<div>${esc(t("vLibrary"))}</div>`; return; }     // nothing to verify, no judge
   const j = v.judge || {};
   let html = "";
   if (v.status === "supported") html = t("vSupported", v.kept);
@@ -4066,7 +4073,7 @@ function showTool(id) {
   $$(".tool-tab").forEach((b) => { const on = b.dataset.tool === id; b.classList.toggle("active", on); b.setAttribute("aria-selected", String(on)); });
   $$(".tool-page").forEach((p) => { p.hidden = p.id !== id; });
 }
-const docName = (d) => d.title + (d.revision && !d.title.toLowerCase().includes(d.revision.toLowerCase()) ? ` rev ${d.revision}` : "");
+const docName = (d) => d.full_title || d.title;
 function fillToolDocs() {
   const docs = state.docs.filter((d) => !d.missing).slice().sort((a, b) => docName(a).localeCompare(docName(b), LANG, { numeric: true }));
   const options = docs.map((d) => `<option value="${d.id}">${esc(docName(d))}</option>`).join("");
@@ -4130,6 +4137,7 @@ async function runLookup() {
     html += `<tr ${goAttr(row.doc_id, row.page, what)}>${row.cells.map((c) => `<td>${esc(c)}</td>`).join("")}<td>${pageTag(row.page)}</td></tr>`;
   }
   if (last) html += "</tbody></table>";
+  if (r.asked && (r.rows.length || r.sentences.length)) html = `<p class="muted small">${esc(t("toolAsked", r.asked))}</p>${html}`;
   if (r.sentences.length) {
     html += `<h3>${esc(t("toolSentences"))}</h3>` + r.sentences.slice(0, 60).map((s) => `<div class="req-item"><div ${goAttr(s.doc_id, s.page, { text: s.text })}>
       <div class="small muted">${esc(name(s.doc_id))} · ${esc(s.section || "")} · ${pageTag(s.page)}</div><div class="req-text">${esc(s.text)}</div></div></div>`).join("");

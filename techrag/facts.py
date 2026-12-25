@@ -201,24 +201,35 @@ def _labels(r: Row) -> list[str]:
             and not (i < len(r.header) and re.search(r"\b(?:units?|birim\w*|notes?|not)\b", r.header[i], re.I))]
 
 
-def lookup(store, query: str, doc_ids: Optional[Sequence[int]] = None, limit: int = 200) -> dict:
-    """The rows and the sentences a parameter is given a value in: {rows, sentences, more}."""
-    words = [w for w in re.findall(r"[\w./+-]+", query) if _plain(w)]
+def lookup(store, query: str, doc_ids: Optional[Sequence[int]] = None, limit: int = 200, english: Sequence[str] = ()) -> dict:
+    """The rows and the sentences a parameter is given a value in: {rows, sentences, more}. ``english``: the terms a Turkish query
+    stands for ("yenileme süresi" -> "refresh", "duration time period"), used when its own words find nothing."""
+    out = _find(store, [[w] for w in re.findall(r"[\w./+-]+", query) if _plain(w)], doc_ids, limit)
+    if not out["rows"] and not out["sentences"] and english:
+        out = _find(store, [t.split() for t in english if t.split()], doc_ids, limit) | {"asked": ", ".join(english)}
+    return out
+
+
+def _find(store, words: list[list[str]], doc_ids: Optional[Sequence[int]], limit: int) -> dict:
+    """``words``: of each group one word must be there."""
     if not words:
         return {"rows": [], "sentences": [], "more": False}
     found = store.chunks_with_words(words, doc_ids, 600)
-    want = [_plain(w) for w in words]
+    want = [[_plain(w) for w in group] for group in words]
+
+    def has(text: str) -> bool:
+        return all(any(w in text for w in group) for group in want)
     table, prose = [], []
     for r in rows(found):
         cells = [_plain(c) for c in r.cells]
         around = "".join(cells) + _plain(r.caption + " ".join(r.header))
         names = [_plain(x) for x in _labels(r)] + [_plain(h) for h in r.header]
-        if not all(w in around for w in want) or not any(n.startswith(want[0]) or want[0] in n for n in names):
+        if not has(around) or not any(w in n for n in names for w in want[0]):
             continue
         values = value_columns(r)
         if not any(re.search(r"\d", r.cells[i]) for i in values):
             continue
-        rank = 0 if want[0] in cells else 1 if any(c.startswith(want[0]) for c in cells) else 2
+        rank = 0 if any(w in cells for w in want[0]) else 1 if any(c.startswith(w) for c in cells for w in want[0]) else 2
         table.append((rank, r))
     seen = set()
     for c in found:
@@ -226,7 +237,7 @@ def lookup(store, query: str, doc_ids: Optional[Sequence[int]] = None, limit: in
             continue
         for s in split_sentences(" ".join(c.text.split())):
             flat = _plain(s)
-            if len(s) < 600 and all(w in flat for w in want) and (c.doc_id, flat) not in seen and find_quantities(s):
+            if len(s) < 600 and has(flat) and (c.doc_id, flat) not in seen and find_quantities(s):
                 seen.add((c.doc_id, flat))
                 prose.append({"doc_id": c.doc_id, "page": _page_of(s, c.page_start or 1, c.page_end or 1, lambda n, d=c.doc_id: store.page_geom(d, n)),
                               "section": c.section, "text": s})

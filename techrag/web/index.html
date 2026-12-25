@@ -35,7 +35,7 @@
         <button class="ghost icon small" id="btn-collapse-left" data-i18n-title="collapseLeft">«</button>
       </div>
       <div class="side-page" id="side-src" role="tabpanel">
-        <input type="search" id="doc-filter" class="doc-filter" autocomplete="off">
+        <input type="search" id="doc-filter" class="doc-filter" data-i18n-aria="filterPh" autocomplete="off">
         <div class="scope-line small" id="scope-line"></div>
         <div class="missing-box small" id="missing-box" hidden></div>
         <div class="src-split" id="src-split">
@@ -137,7 +137,7 @@
           <button type="button" data-mode="deep" role="radio" data-i18n="modeDeep"></button>
           <button type="button" data-mode="fast" role="radio" data-i18n="modeFast"></button>
         </div>
-        <textarea id="question" rows="2" required></textarea>
+        <textarea id="question" rows="2" data-i18n-aria="questionBox" required></textarea>
         <button type="submit" id="btn-send" data-i18n="ask"></button>
         <button type="button" id="btn-stop" class="btn-stop" data-i18n="stop" data-i18n-title="stopTitle" hidden></button>
       </form>
@@ -159,7 +159,7 @@
     <form method="dialog" class="dlg">
       <h2 data-i18n="orgAskTitle"></h2>
       <p data-i18n="orgAskText"></p>
-      <div class="row"><input id="org-ask-path" placeholder="\\sunucu\paylasim\library"><button type="button" class="ghost" id="btn-pick-org-ask">…</button></div>
+      <div class="row"><input id="org-ask-path" data-i18n-aria="orgAskTitle" placeholder="\\sunucu\paylasim\library"><button type="button" class="ghost" id="btn-pick-org-ask">…</button></div>
       <div class="dlg-actions">
         <span class="small" id="org-ask-status" role="status"></span>
         <button type="button" class="ghost" id="btn-org-none" data-i18n="orgAskNone"></button>
@@ -175,7 +175,7 @@
       <p class="notice" id="settings-org-hint" hidden></p>
       <fieldset id="auth-box">
         <legend data-i18n="apiKey"></legend>
-        <div class="row wide key-row"><input type="password" id="set-api-key" autocomplete="off">
+        <div class="row wide key-row"><input type="password" id="set-api-key" data-i18n-aria="apiKey" autocomplete="off">
           <button type="button" class="ghost key-lock" id="btn-key-lock"></button></div>
         <p class="small wide key-source" id="key-source" hidden><span id="key-source-text"></span>
           <button type="button" class="linkish" id="btn-key-org" hidden data-i18n="keyUseOrg"></button></p>
@@ -272,7 +272,7 @@
         <details class="adm-docs-box" id="adm-docs-box">
           <summary><span data-i18n="admDocs"></span> <span class="small muted" id="adm-docs-count"></span></summary>
           <p class="hint" data-i18n="admDocsHint"></p>
-          <input type="search" id="adm-doc-filter" class="doc-filter" autocomplete="off">
+          <input type="search" id="adm-doc-filter" class="doc-filter" data-i18n-aria="admDocFilter" autocomplete="off">
           <div class="small adm-docs" id="adm-docs"></div>
           <div class="small" id="adm-docs-status" role="status"></div>
         </details>
@@ -432,7 +432,7 @@
           <p class="hint" data-i18n="exHint"></p></div>
         <div id="ex-list" class="ex-list" hidden></div>
         <label><input type="radio" name="eval-set" value="custom"> <span data-i18n="evalSetCustom"></span>
-          <input type="file" id="eval-file" accept=".yaml,.yml"></label>
+          <input type="file" id="eval-file" data-i18n-aria="evalSetCustom" accept=".yaml,.yml"></label>
       </div>
       <label class="small"><input type="checkbox" id="eval-retrieval-only"> <span data-i18n="evalRetrievalOnly"></span></label>
       <label class="small" id="eval-mode-row" hidden><span data-i18n="evalMode"></span>

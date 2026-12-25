@@ -654,3 +654,46 @@ def test_no_function_and_no_element_is_defined_twice():
     ids = re.findall(r'\bid="([^"$]+)"', (web / "index.html").read_text(encoding="utf-8"))
     assert len(names) > 200 and sorted({x for x in names if names.count(x) > 1}) == []
     assert len(ids) > 100 and sorted({x for x in ids if ids.count(x) > 1}) == []
+
+
+CONTROLS = """() => { const bad = [];
+  const words = (e) => (e.getAttribute('aria-label') || '').trim() || [...(e.labels || [])].map((l) => l.textContent.trim()).join('') || e.textContent.trim() || (e.title || '').trim();
+  for (const e of document.querySelectorAll('button, a[href], input:not([type=hidden]), select, textarea, [role=button], [role=tab]')) {
+    const r = e.getBoundingClientRect(), shown = r.width > 0 && r.height > 0, id = e.id || e.className || e.outerHTML.slice(0, 80);
+    if (!shown) continue;
+    if (!words(e)) bad.push(`no name: ${id}`);
+    if (e.tagName === 'BUTTON' && !e.classList.contains('cite') && (r.width < 23.5 || r.height < 23.5)) bad.push(`small: ${id} ${r.width}x${r.height}`);
+  }
+  return bad; }"""
+
+
+def test_every_control_has_a_name_and_can_be_hit(ui):  # noqa: F811
+    """A screen reader reads the name; a button under 24 px is missed by many."""
+    assert ui.evaluate(CONTROLS) == []
+    _ask(ui, "DDR5 tRFC değeri nedir?")
+    ui.wait_for_selector(".btn-fb-up")
+    assert ui.evaluate(CONTROLS) == []
+    ui.click(".bucket-head .chev")
+    ui.click("#btn-tools")
+    ui.fill("#lookup-q", "tRFC")
+    ui.keyboard.press("Enter")
+    ui.click("#lookup-out .tool-go >> nth=0")
+    ui.wait_for_selector("#tab-source .pv img")
+    for tool in ("tool-compare", "tool-req"):
+        assert ui.evaluate(CONTROLS) == [], tool
+        ui.click(f'.tool-tab[data-tool="{tool}"]')
+    ui.click("#btn-req")
+    ui.wait_for_selector("#req-out .req-item")
+    assert ui.evaluate(CONTROLS) == []
+    ui.click("#btn-settings")
+    ui.wait_for_selector("#dlg-settings[open]")
+    assert ui.evaluate(CONTROLS) == []
+
+
+def test_the_program_answers_what_is_loaded_itself(ui):  # noqa: F811
+    _ask(ui, "Hangi belgeler yüklü?")
+    last = ui.locator(".msg.assistant").last
+    assert "DDR4" in last.inner_text() and "3 belge yüklü" in last.inner_text() and "model kullanılmadı" in last.inner_text()
+    _ask(ui, "Teşekkürler")
+    assert "Rica ederim" in ui.locator(".msg.assistant").last.inner_text()
+    assert not ui.locator(".msg.assistant").last.locator(".verify").is_visible()

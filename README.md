@@ -53,7 +53,7 @@ flowchart TB
 | Yanlış standart / sürüm (DDR4 değeri DDR5 cevabında) | Dokümanlar standart+sürüm varlığıyla etiketlenir. Soruda adı geçen standart aramayı **kesin** olarak o etiketi taşıyan dokümanlara daraltır; **etiketsiz dokümanlar kesin eşleşme sayılmaz**. İstenen standart/sürüm yüklü değilse kapsam **genişletilmez**: cevap "yüklü dokümanlarda yok" der ve ilgili yüklü dokümanları listeler. Araçlar (arama, parametre, tablo, sayfa görüntüsü) aynı kapsamı ve kullanıcının doküman/koleksiyon seçimini uygular; başka bir sürüme kaçamaz. Karşılaştırmalarda her standardın kanıtı ayrı toplanır. Standart adı verilmemişse ve kanıt kardeş sürümlerden (DDR4/DDR5 …) geliyorsa sistem cevap yerine **hangi sürümü kastettiğinizi sorar**; bir parametrenin doğrulanmış tablo satırları hız sınıfına / yoğunluğa / sıcaklığa göre farklı değer veriyorsa ve soru bunu söylemiyorsa o koşulu sorar (bkz. "Netleştirici sorular"). |
 | Revizyon / belge türü karışması | Kimlik alanları ayrıdır: standart, doküman serisi (JESD79-5, "PCI Express Base", "PCI Express CEM"), sürüm, revizyon, tür. Yalnızca **aynı serinin aynı sürümünün** eski revizyonu yenisiyle geçersiz olur; Base ile CEM veya bir tasarım kılavuzu birbirinin revizyonu sayılmaz. Guide/appnote "bilgilendirici, spesifikasyonu geçersiz kılmaz" diye işaretlenir. Errata/ECN yalnızca ilgili serinin ilgili sürümüne bağlanır ve mümkünse maddeye (§4.2.6.3) bağlanır. Eski bir revizyonu soruda açıkça adlandırırsanız (ör. "JESD79-4B") o revizyon kullanılır. Kaynaklar farklı değer veriyorsa model çelişkiyi iki atıfla belirtmek zorundadır. |
 | Tablo hücresinin yanlış okunması (min/max yer değişimi, yanlış birim, yanlış satır) | VLM yalnızca yapı önerir. Her değer, PDF metin katmanında **parametre satırı ile sütun başlığının (ve çok seviyeli başlıkta grup başlığının) kesiştiği tek hücrede** bulunmalı; birim satırda/başlıkta yazmalı; koşullar (8 Gb, DDR4-3200 …) sayfada ve gerekiyorsa aynı satırda olmalı. Sayfada başka yerde geçen aynı sayı kabul edilmez; iki eşit aday varsa belirsizdir. Aynı koşulu taşıyan başka bir parametrenin değeri de kabul edilmez ("8 Gb" hem tRFC1 hem tRFC2 satırında yazar). Doğrulanamayan satır **cevapta kullanılmaz** (araçla da geri alınamaz). `max(10 ns, 4 tCK)` gibi ifadeler tek sayıya indirgenmez; bilinmeyen birimler ve "1,200" gibi belirsiz sayı biçimleri SI değerine çevrilmez. |
-| Tablonun biçimi (birleşik hücre, iki katlı başlık, yan sayfa) | Çizgili her PDF tablosunun **hangi hücresinin sayfada nerede durduğu** indekse yazılır; değer aranmaz, kendi hücresinden bilinir. Birkaç satıra yayılan ad (tRFC1 → 4 Gb / 8 Gb / 16 Gb) her satıra, iki katlı başlık tek ada ("DDR4-3200 / Min") yazılır; tablonun içine basılmış ad üst satıra alınır. Sonraki sayfada başlıksız süren tablo önceki sayfanın başlığını alır: yalnızca tablo sayfanın sonunda bitip yenisinin başında sürüyorsa, sütunları aynıysa ve arada yeni bir tablo adı yoksa. Yan (`/Rotate`) sayfalarda tablo ile metin aynı yönde karşılaştırılır. Çizgisiz tablolarda ve eski indekslerde kelime konumlarıyla aranır. |
+| Tablonun biçimi (birleşik hücre, iki katlı başlık, yan sayfa) | Çizgili her PDF tablosunun **hangi hücresinin sayfada nerede durduğu** indekse yazılır; değer aranmaz, kendi hücresinden bilinir. Birkaç satıra yayılan ad (tRFC1 → 4 Gb / 8 Gb / 16 Gb) her satıra, iki katlı başlık tek ada ("DDR4-3200 / Min") yazılır; tablonun içine basılmış ad üst satıra alınır. Sonraki sayfada başlıksız süren tablo önceki sayfanın başlığını alır (başlık satırı sayfanın altında tek başına kalmışsa da): yalnızca tablo sayfanın sonunda bitip yenisinin başında sürüyorsa, sütunları aynıysa ve arada yeni bir tablo adı yoksa. Yan (`/Rotate`) sayfalarda tablo ile metin aynı yönde karşılaştırılır. Çizgisiz tablolarda ve eski indekslerde kelime konumlarıyla aranır. |
 | Değer doğru, parametre yanlış ("tRCD 350 ns", kaynakta tRFC) | Cevap bir değeri sembolüyle veriyorsa kaynağa bakılır: o değer kaynakta geçtiği her yerde başka bir parametreye aitse ifade durdurulur. Emin olunamayan yerde karar denetçinindir. |
 | Çizgisiz tabloda başka parametrenin değeri | Hücre sınırı çizilmemiş tablolarda değerin yanındaki ad okunur: değer başka bir parametrenin satırındaysa kabul edilmez, hangisine ait olduğu belli değilse "doğrulanmadı" kalır. |
 | Taranmış (resim) sayfa | Metin katmanı olmayan sayfalar program içindeki OCR ile okunur (bilgisayarın kendisinde, internet ve model gerekmez). Tablo çizgileri resimden bulunur, her hücre ayrı okunur. İçinde rakam olan her kelime iki kez daha, farklı büyüklükte okunur; okumalar tutmuyorsa değer yerine **[?]** yazılır, **tahmin edilmez** ve hiçbir ifadeyi doğrulayamaz. Ondalık noktası görülüp okunmayan sayı da böyledir. Eğik (5 dereceye kadar), yan yatmış ya da ters taranmış sayfa önce düzeltilir; işaret yine sayfanın göründüğü yere konur. Taranmış sayfaya dayanan cevapta bu ayrıca yazar. OCR yine de yanılabilir: değeri sayfadan kontrol edin. |
@@ -78,6 +78,9 @@ hata verdi) · **şekilden okundu** (metinde yazmıyor, sayfadaki şekilden okun
 bazıları çıkarıldı / şekilden okunan ifade var / bulunamadı / doğrulama tamamlanamadı / uygulanmadı / **netleştirme gerekiyor** (cevap,
 belirtilmemiş bir koşula bağlı; "kaynakta bulunamadı" sonucundan ayrıdır). "Denetçi çağrıldı" ile
 "denetçi başarıyla tamamlandı" ayrı alanlardır; arayüz yalnızca kontrol denendi diye "doğrulandı" demez.
+
+**Denetçiye ipucu:** cümle ile dayandığı yer arasında anlamı çeviren bir kelime farklıysa ("not" var/yok, en az ↔ en çok, shall ↔
+should, atlanmış bir "unless", başka standart) denetçiye oraya bakması söylenir. İpucu karar değildir: kararı denetçi kaynaktan verir.
 
 **Kısa hükümler:** "Hayır, desteklenmez." gibi bir iki kelimelik cevaplar da ifadedir ve atıf ister; selamlama ve "Kısaca:"
 gibi bağlayıcılar istemez. **Cevap yazılamaması** (sınırın dolması, sunucunun durması, boş cevap) hata olarak söylenir; hiçbir
@@ -752,6 +755,28 @@ Sekmeler:
   bilgisayar adıyla, günlük klasöründeki `geri-bildirim` klasörüne yazılır ve yönetici onları aynı sekmede okur (varsayılan:
   kapalı). Açıkken bildirim formu bunu kullanıcıya söyler.
 
+* **Kütüphane soruları:** "Hangi belgeler yüklü?", "I²C için hangi belgeler var?", "Kaç belge var?" gibi soruları program kendi
+  kaydından cevaplar; arama yapılmaz, model kullanılmaz. Selamlama ve teşekkür de böyledir. Cümlede başka bir şey varsa ("Hangi
+  belgede tRFC tanımlı?") soru her zamanki yoldan gider.
+
+### Araçlar: model beklemeden
+
+Üstteki **Araçlar** düğmesi sohbetin yerinde üç sayfa açar; sağdaki sayfa görüntüleyici yerinde kalır ve tıklanan satır orada
+işaretli açılır. Üçü de belgelerin kendi tablolarını ve cümlelerini okur; model kullanılmaz, sonuç hemen gelir.
+
+* **Parametre ara:** sembol ya da ad (tRFC, VDD, response time) bütün belgelerin tablolarında ve değer veren cümlelerinde aranır;
+  soldan belge seçiliyse yalnızca onlarda. Türkçe ad bir şey bulmazsa İngilizce karşılığıyla aranır ("yenileme süresi" → refresh …)
+  ve bu yazılır.
+* **Belgeleri karşılaştır:** iki belge (genellikle bir standardın iki revizyonu) için değişen, eklenen ve çıkarılan tablo değerleri;
+  değişen (kelime kelime), eklenen ve çıkarılan gereksinimler; eklenen ve çıkarılan başlıklar. Aynı değerin başka yazılışı
+  (0,35 µs = 350 ns) değişiklik sayılmaz. Excel'e aktarılır.
+* **Gereksinim listesi:** "shall", "shall not", "must", "should" (ve "-malı", "zorunlu", "önerilir") cümleleri maddesi ve
+  sayfasıyla; "shall provide:" gibi bir girişin maddeleri onunla kalır. **Uygunluk matrisi (Excel)** düğmesi her gereksinim için
+  Uygunluk (seçmeli), Kanıt ve Sorumlu sütunları olan bir tablo yazar.
+
+Sınırı: yalnızca indekslenmiş yazıyı görür. Çizgisiz tablo, okunamayan resim, alışılmadık biçimde yazılmış gereksinim eksik kalabilir;
+yeniden düzenlenmiş bir tablonun satırları "eklendi/çıkarıldı" görünebilir. Sonuçları kullanmadan önce sayfadan kontrol edin.
+
 ### PDF'de kanıt vurgulama
 
 0. **İçindekiler:** PDF'in sol tarafında açılır-kapanır bir şerittir. Tek düğmeyle açılıp kapanır: açıkken
@@ -1059,6 +1084,9 @@ girerek açıyorsa model sunucuları için **"Sistem proxy ayarlarını kullan"*
 * Okuma yardımı yalnızca aramanın bulduğu eşleşmeyen tablolar için eklenir; PDF metninde tablo değerleri birimden
   ayrı ve karışık sırada geliyorsa doğru değer bile "doğrulanamadı" olarak çıkarılabilir. Yeniden puanlama, bu
   durum olduğunda reranker'a bir istek daha gönderir.
+* Araçlar iki revizyonlu yapay bir belgeyle ölçüldü (20 sayfa, 235 gereksinim, 392 tablo değeri): gereksinimlerin tamamı, 55 değişen
+  değerin tamamı ve gereksinimlerdeki 33 değişikliğin tamamı bulundu, fazladan bir şey çıkmadı. Gerçek standartlarda sayfa düzeni
+  daha karışıktır; orada denenmedi.
 * Tasarım dilindeki bir soruyu standardın gereksinimine bağlamak modelin bilgisine ve muhakemesine dayanır;
   sahte model sunucusuyla mekanizma test edildi, gerçek modelin bu bağı ne sıklıkta kurduğu ölçülmedi. Denetçi,
   dayandığı gereksinim kaynakta açıkça yazmayan bir sonucu yine "desteklenmiyor" bulabilir (bu durumda gösterilmez).
@@ -1092,6 +1120,10 @@ techrag/
   crossref.py      bir başvurunun hangi belgeyi gösterdiği ("Table 4-12 of JESD79-5")
   gaps.py          kaynakların gönderdiği ama yüklü olmayan standartlar (cevapta ve kütüphane genelinde)
   backup.py        ortak kütüphanenin dizininin yedekleri ve geri yükleme
+  facts.py         belgelerin söylediği, modelsiz: gereksinimler, parametre arama, iki belgenin farkları
+  sheets.py        uygunluk matrisi ve farklar için Excel dosyaları
+  smalltalk.py     programın kendisinin cevapladığı mesajlar (yüklü belgeler, selamlama)
+  hints.py         denetçiye ipuçları: cümle ile kaynak arasında anlamı çeviren kelime farkları
   export.py        cevabı ya da sohbeti kaynaklarıyla Word / PDF dosyası olarak yazma
   liblock.py       ortak kütüphaneye aynı anda tek bilgisayarın yazması
   figures.py       şekillerin adlarından dizini: bir şekli bulma, "Figure 27" başvurusu, ilgili şekiller

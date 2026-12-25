@@ -1114,9 +1114,6 @@ def create_app(cfg: Config, engine: Optional[RAGEngine] = None, warmup: bool = T
             raise HTTPException(404, "document not found")
         return d
 
-    def _name_of(d) -> str:
-        return f"{d.title}{f' rev {d.revision}' if d.revision and d.revision.lower() not in d.title.lower() else ''}"
-
     def _requirements(doc_id: int, kinds: str) -> list:
         from techrag import facts
 
@@ -1142,7 +1139,7 @@ def create_app(cfg: Config, engine: Optional[RAGEngine] = None, warmup: bool = T
     def tool_lookup(q: str, doc: list[int] = Query(default=[])):
         from techrag import facts
 
-        return facts.lookup(eng().store, q[:120], doc or None)
+        return facts.lookup(eng().store, q[:120], doc or None, english=eng().domains.expand_terms(q[:120]))
 
     @app.get("/api/tools/requirements/{doc_id}", dependencies=guard)
     def tool_requirements(doc_id: int, kinds: str = "", format: str = "json", lang: str = "tr"):
@@ -1153,8 +1150,8 @@ def create_app(cfg: Config, engine: Optional[RAGEngine] = None, warmup: bool = T
         if format == "xlsx":
             from techrag import sheets
 
-            return _xlsx(sheets.matrix(_name_of(d), found, lang), f"{_name_of(d)} - {'uygunluk matrisi' if lang == 'tr' else 'compliance matrix'}")
-        return {"document": _name_of(d), "items": [asdict(r) for r in found]}
+            return _xlsx(sheets.matrix(d.full_title, found, lang), f"{d.full_title} - {'uygunluk matrisi' if lang == 'tr' else 'compliance matrix'}")
+        return {"document": d.full_title, "items": [asdict(r) for r in found]}
 
     @app.get("/api/tools/compare", dependencies=guard)
     def tool_compare(a: int, b: int, format: str = "json", lang: str = "tr"):
@@ -1165,8 +1162,8 @@ def create_app(cfg: Config, engine: Optional[RAGEngine] = None, warmup: bool = T
         if format == "xlsx":
             from techrag import sheets
 
-            return _xlsx(sheets.differences(_name_of(old), _name_of(new), d, lang), f"{_name_of(old)} - {_name_of(new)}")
-        return {"old": _name_of(old), "new": _name_of(new), **d}
+            return _xlsx(sheets.differences(old.full_title, new.full_title, d, lang), f"{old.full_title} - {new.full_title}")
+        return {"old": old.full_title, "new": new.full_title, **d}
 
     @app.post("/api/documents/{doc_id}/place", dependencies=guard)
     def document_place(doc_id: int, req: PlaceRequest):

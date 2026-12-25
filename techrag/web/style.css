@@ -131,6 +131,8 @@ body.narrow .viewer { position: fixed; z-index: 21; right: 8px; top: 52px; botto
   display: flex; align-items: center; gap: 8px; }
 .src-reindex { margin-left: auto; text-transform: none; letter-spacing: 0; font-size: 11.5px; font-weight: 500;
   padding: 1px 8px; white-space: nowrap; }
+/* nothing to press is smaller than 24 px; a citation is part of its line */
+button:not(.cite) { min-width: 24px; min-height: 24px; }
 .src-toggle { background: none; border: 0; padding: 0; margin: 0; font: inherit; color: inherit; text-transform: inherit;
   letter-spacing: inherit; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
 .src-toggle::before { content: "▾"; font-size: 11px; width: 10px; display: inline-block; }
@@ -192,7 +194,7 @@ body.resizing-src { cursor: row-resize; user-select: none; }
 .personal-status { color: var(--ok); overflow-wrap: anywhere; }
 .bucket { border-bottom: 1px solid var(--border); }
 .bucket-head { display: flex; align-items: center; gap: 4px; padding: 5px 0; font-size: 13px; font-weight: 600; }
-.bucket-head .chev { background: transparent; border: 0; color: var(--muted); padding: 0 2px; width: 18px; font-size: 12px; }
+.bucket-head .chev { background: transparent; border: 0; color: var(--muted); padding: 0 2px; width: 24px; font-size: 12px; }
 .bucket-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
 .bucket.selected .bucket-name { color: var(--accent); }
 .bucket .count { font-weight: 400; color: var(--muted); font-size: 11.5px; background: var(--code); border-radius: 8px; padding: 0 6px; }

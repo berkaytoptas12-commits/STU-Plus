@@ -235,3 +235,10 @@ def test_personal_documents_are_read_too(engine, cfg, tmp_path):
     own = [d.id for d in view.documents() if d.id >= PERSONAL_OFFSET]
     assert view.doc_chunks(own[0]) and all(c.doc_id == own[0] for c in view.doc_chunks(own[0]))
     assert len(facts.lookup(view, "tRFC")["rows"]) == 4 and {r["doc_id"] for r in facts.lookup(view, "tRFC", own)["rows"]} <= set(own)
+
+
+def test_a_turkish_name_is_searched_by_its_english_terms(client):
+    r = client.get("/api/tools/lookup", params={"q": "yenileme süresi"}).json()
+    assert "refresh" in r["asked"] and [s["text"][:31] for s in r["sentences"]] == ["The refresh cycle time tRFC for"] * 2
+    assert "asked" not in client.get("/api/tools/lookup", params={"q": "tRFC"}).json()
+    assert client.get("/api/tools/lookup", params={"q": "tazeleme gerilimi"}).json()["rows"] == []

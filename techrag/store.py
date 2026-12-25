@@ -237,11 +237,18 @@ class DocumentRow:
     missing: bool = False             # source file not found at the last scan (excluded from answers)
     ingest_fp: str = ""               # parsing/extraction settings fingerprint used to index it
 
+    @property
+    def full_title(self) -> str:
+        """The title with the revision, unless it already ends a number of the title ("JESD79-4C") or is called one there."""
+        if not self.revision or re.search(rf"(?:\d|\brev(?:ision)?[. ]*|\bver(?:sion)?[. ]*|\bv){re.escape(self.revision)}(?![A-Za-z0-9])", self.title, re.I):
+            return self.title
+        return f"{self.title} rev {self.revision}"
+
     def to_dict(self, with_toc: bool = False) -> dict:
         d = asdict(self)
         if not with_toc:
             d.pop("toc")
-        d.update(doc_key=self.doc_key, version=self.version, part=self.part, legacy=self.legacy)
+        d.update(doc_key=self.doc_key, version=self.version, part=self.part, legacy=self.legacy, full_title=self.full_title)
         return d
 
     @property
@@ -1225,13 +1232,15 @@ class Store:
             rows = con.execute(f"{self._CHUNK_SELECT} WHERE c.doc_id=? ORDER BY c.ordinal", (doc_id,)).fetchall()
         return [c for c in map(self._chunk, rows) if c.evidence]
 
-    def chunks_with_words(self, words: Sequence[str], doc_ids: Optional[Sequence[int]] = None, limit: int = 600) -> list[ChunkRow]:
-        """The passages in which every word stands, also as the beginning of one ("tRFC" finds tRFC1), by document and place."""
-        parts = [p for w in words for p in re.findall(r"\w+", _lower(w).replace("_", " "))]
-        if not parts:
+    def chunks_with_words(self, words: Sequence[Sequence[str]], doc_ids: Optional[Sequence[int]] = None, limit: int = 600) -> list[ChunkRow]:
+        """The passages in which of each group one word stands, also as the beginning of one ("tRFC" finds tRFC1), by document and place."""
+        def one(word: str) -> str:
+            return " AND ".join(f'"{p}"*' for p in re.findall(r"\w+", _lower(word).replace("_", " ")))
+        groups = [" OR ".join(f"({q})" for w in group if (q := one(w))) for group in words]
+        if not any(groups):
             return []
         sql = "SELECT c.id FROM chunks_fts JOIN chunks c ON c.id=chunks_fts.rowid WHERE chunks_fts MATCH ?"
-        params: list = [" AND ".join(f'"{p}"*' for p in parts)]
+        params: list = [" AND ".join(f"({g})" for g in groups if g)]
         if doc_ids is not None:
             sql += f" AND c.doc_id IN ({','.join('?' * len(doc_ids)) or 'NULL'})"
             params += list(doc_ids)
