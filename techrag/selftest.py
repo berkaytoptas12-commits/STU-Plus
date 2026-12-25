@@ -59,24 +59,6 @@ def _ocr(tmp: Path) -> str:
     return f"{len(words)} words in a helper process"
 
 
-def _tools() -> str:
-    """Requirements are found and written as a workbook, and read back."""
-    import io
-    from types import SimpleNamespace
-
-    import openpyxl
-
-    from techrag import facts, sheets
-
-    chunk = SimpleNamespace(doc_id=1, kind="text", page_start=4, page_end=4, section="4.2 Timing", overlap=0,
-                            text="The terminal shall respond within 12.0 us. The bus has two lines.")
-    found = facts.requirements([chunk])
-    book = openpyxl.load_workbook(io.BytesIO(sheets.matrix("Deneme", found, "tr")))
-    assert book["Gereksinimler"]["F2"].value == "The terminal shall respond within 12.0 us."
-    assert sheets.differences("a", "b", facts.compare([chunk], [chunk]), "en")[:2] == b"PK"
-    return f"{len(found)} requirement written"
-
-
 def _excel(tmp: Path) -> str:
     """The reader of Excel workbooks is in the package."""
     import openpyxl
@@ -139,7 +121,6 @@ def run() -> dict:
             assert checks["eval_questions"] > 0, "the example question set is not bundled"
         checks["ocr"] = _ocr(Path(tmp))
         checks["excel"] = _excel(Path(tmp))
-        checks["tools"] = _tools()
         from techrag import export
 
         turn = {"q": "DDR4 tRFC?", "final": {"answer": "tRFC **350 ns** [1].\n\n| a | b |\n|---|---|\n| 1 | ş |", "verification": {"status": "supported", "kept": 1},

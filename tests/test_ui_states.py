@@ -607,45 +607,6 @@ def test_the_user_is_told_where_feedback_goes(ui):  # noqa: F811
     ui.wait_for_function("() => /Belge eski/.test(document.querySelector('#usage-feedback').textContent)")
 
 
-def test_the_tools_find_compare_and_list(ui):  # noqa: F811
-    ui.click("#btn-tools")
-    assert ui.is_visible("#tools") and not ui.is_visible("#composer")
-    ui.fill("#lookup-q", "tRFC")
-    ui.keyboard.press("Enter")
-    ui.wait_for_selector("#lookup-out tr.tool-go")
-    assert ui.locator("#lookup-out tr.tool-go").count() == 2 and "295" in ui.inner_text("#lookup-out")
-    ui.click("#lookup-out tr.tool-go")
-    ui.wait_for_selector("#tab-source .pv img")
-    ui.wait_for_function("() => document.querySelectorAll('#tab-source .hl, #tab-source [class*=hl]').length > 0")
-    ui.fill("#lookup-q", "tXYZ")
-    ui.keyboard.press("Enter")
-    ui.wait_for_function("() => /bulunamadı/.test(document.querySelector('#lookup-out').textContent)")
-    ui.click('.tool-tab[data-tool="tool-compare"]')
-    ui.click("#btn-compare")
-    ui.wait_for_selector("#revs-out table")
-    assert "1 değer değişmiş, 1 aynı" in ui.inner_text("#revs-status") and ui.inner_text("#revs-out ins >> nth=0") == "1.1"
-    with ui.expect_download() as d:
-        ui.click("#btn-compare-xlsx")
-    assert d.value.suggested_filename.endswith(".xlsx") and Path(d.value.path()).read_bytes()[:2] == b"PK"
-    ui.click('.tool-tab[data-tool="tool-req"]')
-    ui.click("#btn-req")
-    ui.wait_for_selector("#req-out .req-item")
-    assert "3 gereksinim" in ui.inner_text("#req-status")
-    ui.fill("#req-filter", "vdd")
-    ui.wait_for_function("() => document.querySelectorAll('#req-out .req-item').length === 1")
-    ui.focus("#req-out .tool-go")
-    ui.keyboard.press("Enter")
-    ui.wait_for_function("() => /Sayfa 4/.test(document.querySelector('#tab-source').textContent)")
-    with ui.expect_download() as d:
-        ui.click("#btn-req-xlsx")
-    assert "uygunluk matrisi" in d.value.suggested_filename
-    ui.click("#btn-tools-close")
-    assert ui.is_visible("#composer") and not ui.is_visible("#tools")
-    ui.click("#btn-tools")
-    ui.click("#btn-new-chat")
-    assert ui.is_visible("#composer"), "a new conversation is shown"
-
-
 def test_no_function_and_no_element_is_defined_twice():
     """The later of two functions with one name silently replaces the other (the comparison of evaluations stopped working so)."""
     web = Path(__file__).parents[1] / "techrag" / "web"
@@ -674,16 +635,8 @@ def test_every_control_has_a_name_and_can_be_hit(ui):  # noqa: F811
     ui.wait_for_selector(".btn-fb-up")
     assert ui.evaluate(CONTROLS) == []
     ui.click(".bucket-head .chev")
-    ui.click("#btn-tools")
-    ui.fill("#lookup-q", "tRFC")
-    ui.keyboard.press("Enter")
-    ui.click("#lookup-out .tool-go >> nth=0")
+    ui.click(".doc .doc-name")
     ui.wait_for_selector("#tab-source .pv img")
-    for tool in ("tool-compare", "tool-req"):
-        assert ui.evaluate(CONTROLS) == [], tool
-        ui.click(f'.tool-tab[data-tool="{tool}"]')
-    ui.click("#btn-req")
-    ui.wait_for_selector("#req-out .req-item")
     assert ui.evaluate(CONTROLS) == []
     ui.click("#btn-settings")
     ui.wait_for_selector("#dlg-settings[open]")

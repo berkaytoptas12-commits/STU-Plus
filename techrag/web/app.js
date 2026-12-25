@@ -181,20 +181,7 @@ const I18N = {
     exApprove: "Doğru, onayla", exSave: "Kaydet", exReject: "Sil", exApproved: "✓ onaylı", exDraft: "taslak", exNone: "Henüz soru yok. “Taslak üret” ile başlayın.",
     exportWord: "Cevabı kaynaklarıyla Word dosyası olarak kaydet", exportPdf: "Cevabı kaynaklarıyla PDF olarak kaydet", exportChat: "Kaydet:",
     exportRunning: "Dosya hazırlanıyor…", exportDone: "Dosya hazır.", exportEmpty: "Bu sohbette kaydedilecek cevap yok.",
-    toolsBtn: "Araçlar", questionBox: "Sorunuz", toolsTitle: "Araçlar: parametre arama, belge karşılaştırma, gereksinim listesi (model beklemeden)", toolsClose: "Sohbete dön",
-    toolLookup: "Parametre ara", toolCompare: "Belgeleri karşılaştır", toolReq: "Gereksinim listesi", toolFind: "Ara", toolLookupPh: "Sembol ya da İngilizce adı: tRFC, VDD, response time…",
-    toolLookupHint: "Belgelerin tablolarında ve değer veren cümlelerinde arar; model kullanılmaz, sonuç hemen gelir. Soldan belge seçiliyse yalnızca onlarda arar. Satıra tıklayınca sayfası açılır.",
-    toolOld: "Eski belge", toolNew: "Yeni belge", toolDoc: "Belge", toolDoCompare: "Karşılaştır", toolExcel: "Excel'e aktar", toolList: "Listele", toolMatrix: "Uygunluk matrisi (Excel)",
-    toolCompareHint: "Tablo değerlerini ve “shall” cümlelerini karşılaştırır; model kullanılmaz. Resim ya da çizgisiz tablolar ve yeniden düzenlenmiş tablolar eksik kalabilir; kullanmadan önce sayfadan kontrol edin.",
-    toolReqHint: "Belgedeki “shall”, “must”, “should” ve benzeri cümleleri maddesi ve sayfasıyla olduğu gibi listeler. Resim içindekiler eksik kalabilir; listeyi belgeyle karşılaştırın.",
-    reqMust: "Zorunlu (shall)", reqNever: "Yasak (shall not)", reqShould: "Öneri (should)", toolSearching: "Aranıyor…", toolComparing: "Karşılaştırılıyor…",
-    toolAsked: "İngilizce karşılığıyla arandı: {0}",
-    toolNothing: "“{0}” için değer veren satır ya da cümle bulunamadı. Sembolü ya da İngilizce adını deneyin.", toolMore: "Daha fazla sonuç var; aramayı daraltın.", toolSentences: "Metinde",
-    toolSuperseded: "eski revizyon", toolGo: "Sayfayı aç (s. {0})", toolTwoDocs: "İki farklı belge seçin.", toolCompared: "{0} değer değişmiş, {1} aynı · gereksinim: {2} değişmiş, {3} eklenmiş, {4} çıkarılmış",
-    toolChangedValues: "Değişen değerler", toolAddedValues: "Eklenen değerler", toolRemovedValues: "Çıkarılan değerler", toolChangedReqs: "Değişen gereksinimler",
-    toolAddedReqs: "Eklenen gereksinimler", toolRemovedReqs: "Çıkarılan gereksinimler", toolSections: "Eklenen ve çıkarılan başlıklar", toolParam: "Parametre", toolColumn: "Sütun",
-    toolSame: "Tablo değerlerinde ve gereksinimlerde fark bulunmadı.", toolCut: "İlk {0} satır gösteriliyor (toplam {1}); tamamı Excel çıktısında.", toolReqCount: "{0} gereksinim bulundu.",
-    toolReqNone: "Bu belgede böyle bir cümle bulunamadı.", toolNoKind: "En az bir tür seçin.", toolFilterPh: "Listede süz…",
+    questionBox: "Sorunuz",
     chatsNotFound: "Bu kelimelerin geçtiği sohbet yok.", chatFilter: "Sohbetlerde ara…",
     shareFeedback: "Kullanıcıların 👍 / 👎 bildirimlerini ve düzeltmelerini de bu klasörde topla (adlarıyla; kullanıcıya formda söylenir)",
     sharedFeedback: "Kullanıcı bildirimleri", sharedFeedbackNone: "Henüz bildirim yok.", fbCorrection: "Düzeltme", fbAnswer: "Verilen cevap", fbPageShort: "s. {0}",
@@ -634,20 +621,7 @@ const I18N = {
     exApprove: "Right, approve", exSave: "Save", exReject: "Delete", exApproved: "✓ approved", exDraft: "draft", exNone: "No questions yet. Start with “Draft questions”.",
     exportWord: "Save the answer with its sources as a Word file", exportPdf: "Save the answer with its sources as a PDF", exportChat: "Save:",
     exportRunning: "Preparing the file…", exportDone: "The file is ready.", exportEmpty: "This conversation has no answer to save.",
-    toolsBtn: "Tools", questionBox: "Your question", toolsTitle: "Tools: find a parameter, compare documents, list requirements (no waiting for a model)", toolsClose: "Back to the chat",
-    toolLookup: "Find a parameter", toolCompare: "Compare documents", toolReq: "List requirements", toolFind: "Find", toolLookupPh: "Symbol or name: tRFC, VDD, response time…",
-    toolLookupHint: "Searches the documents' tables and the sentences that state a value; no model is asked, the result is there at once. With documents selected at the left only those are searched. Click a row to open its page.",
-    toolOld: "Older document", toolNew: "Newer document", toolDoc: "Document", toolDoCompare: "Compare", toolExcel: "Save as Excel", toolList: "List", toolMatrix: "Compliance matrix (Excel)",
-    toolCompareHint: "Compares table values and “shall” sentences; no model is asked. Pictures of tables, tables without lines and rearranged tables can be missing; check on the page before use.",
-    toolReqHint: "Lists the sentences with “shall”, “must”, “should” and the like word by word, with paragraph and page. Those inside pictures can be missing; compare the list with the document.",
-    reqMust: "Mandatory (shall)", reqNever: "Forbidden (shall not)", reqShould: "Recommended (should)", toolSearching: "Searching…", toolComparing: "Comparing…",
-    toolAsked: "Searched by the English terms: {0}",
-    toolNothing: "No row or sentence gives a value for “{0}”. Try the symbol or the English name.", toolMore: "There are more results; narrow the search.", toolSentences: "In the text",
-    toolSuperseded: "older revision", toolGo: "Open page {0}", toolTwoDocs: "Choose two different documents.", toolCompared: "{0} values changed, {1} the same · requirements: {2} changed, {3} added, {4} removed",
-    toolChangedValues: "Changed values", toolAddedValues: "Added values", toolRemovedValues: "Removed values", toolChangedReqs: "Changed requirements",
-    toolAddedReqs: "Added requirements", toolRemovedReqs: "Removed requirements", toolSections: "Headings added and removed", toolParam: "Parameter", toolColumn: "Column",
-    toolSame: "No difference found in table values and requirements.", toolCut: "The first {0} lines are shown ({1} in all); Excel gets all of them.", toolReqCount: "{0} requirements found.",
-    toolReqNone: "No such sentence was found in this document.", toolNoKind: "Choose at least one kind.", toolFilterPh: "Filter the list…",
+    questionBox: "Your question",
     chatsNotFound: "No conversation holds these words.", chatFilter: "Search conversations…",
     shareFeedback: "Also collect the users' 👍 / 👎 and corrections in this folder (with their names; the form tells the user)",
     sharedFeedback: "Users' feedback", sharedFeedbackNone: "No feedback yet.", fbCorrection: "Correction", fbAnswer: "The answer given", fbPageShort: "p. {0}",
@@ -956,10 +930,6 @@ function applyI18n() {
   $("#doc-filter").placeholder = t("filterPh");
   $("#adm-doc-filter").placeholder = t("admDocFilter");
   $("#chat-filter").placeholder = t("chatFilter");
-  $("#lookup-q").placeholder = t("toolLookupPh");
-  $("#lookup-q").setAttribute("aria-label", t("toolLookup"));
-  $("#req-filter").placeholder = t("toolFilterPh");
-  $("#req-filter").setAttribute("aria-label", t("toolFilterPh"));
   $("#chat-filter").setAttribute("aria-label", t("chatFilter"));
   $$(".lang").forEach((b) => b.classList.toggle("active", b.dataset.lang === LANG));
 }
@@ -2042,7 +2012,6 @@ function renderClarify(el, body, clar) {
 }
 
 function newChat(note) {
-  showTools(false);
   state.chatId++;  // events of an answer still streaming no longer touch the new chat
   if (state.stopAsk) state.stopAsk();  // the model stops working on it too
   if (state.abort) state.abort.abort();
@@ -2149,7 +2118,6 @@ function msgElement(question) {
   return el;
 }
 async function openConv(id) {
-  showTools(false);
   let conv;
   try { conv = await getJSON(`/api/chats/${encodeURIComponent(id)}`); }
   catch (e) { alert(`${t("errorPrefix")}: ${e.message}`); return; }
@@ -4060,157 +4028,6 @@ async function changePersonalDir() {
   } catch (e) { alert(`${t("errorPrefix")}: ${e.message}`); }
 }
 
-// ------------------------------------------------------------------ tools (techrag/facts.py): what the documents say, no model asked
-const TOOL_MAX = 300;           // lines of a list on the page; Excel gets all of them
-function showTools(on) {
-  $("#tools").hidden = !on;
-  $("#layout").classList.toggle("with-tools", on);
-  $("#btn-tools").setAttribute("aria-expanded", String(on));
-  $("#btn-tools").classList.toggle("active", on);
-  if (on) { fillToolDocs(); const f = $(".tool-page:not([hidden]) input, .tool-page:not([hidden]) select"); if (f) f.focus(); }
-}
-function showTool(id) {
-  $$(".tool-tab").forEach((b) => { const on = b.dataset.tool === id; b.classList.toggle("active", on); b.setAttribute("aria-selected", String(on)); });
-  $$(".tool-page").forEach((p) => { p.hidden = p.id !== id; });
-}
-const docName = (d) => d.full_title || d.title;
-function fillToolDocs() {
-  const docs = state.docs.filter((d) => !d.missing).slice().sort((a, b) => docName(a).localeCompare(docName(b), LANG, { numeric: true }));
-  const options = docs.map((d) => `<option value="${d.id}">${esc(docName(d))}</option>`).join("");
-  for (const id of ["#revs-a", "#revs-b", "#req-doc"]) {
-    const sel = $(id), was = sel.value;
-    sel.innerHTML = options;
-    if (docs.some((d) => String(d.id) === was)) sel.value = was;
-  }
-  if (docs.length > 1 && $("#revs-a").value === $("#revs-b").value) {
-    // two revisions of one standard stand next to each other in the list; the older one is marked as superseded
-    const old = docs.find((d) => d.superseded_by && docs.some((x) => x.id === d.superseded_by));
-    $("#revs-a").value = old ? old.id : docs[0].id;
-    $("#revs-b").value = old ? old.superseded_by : docs[1].id;
-  }
-}
-// Opens a page at the right with the sentence or the table value marked on it.
-async function showPlace(docId, page, what) {
-  const seq = ++state.viewSeq;
-  showRight();
-  const doc = state.docs.find((d) => d.id === docId);
-  const pane = $("#tab-source");
-  let r = { regions: [], n_pages: page, sha256: "" };
-  try { r = await postJSON(`/api/documents/${docId}/place`, Object.assign({ page }, what)); } catch { /* the page is shown without a mark */ }
-  if (seq !== state.viewSeq) return;
-  if (doc && !/\.pdf$/i.test(doc.rel_path || doc.path || "")) { showDocument(docId, page); return; }
-  pane.innerHTML = `<div class="source-card pdf"><h3 class="source-title">${esc(doc ? docName(doc) : "")}</h3><div class="pv"></div></div>`;
-  pageViewer($(".pv", pane), docId, page, r.n_pages, { sha: r.sha256, regions: r.regions, toc: "src" });
-}
-function wireGo(box) {
-  $$(".tool-go", box).forEach((el) => {
-    const go = () => showPlace(+el.dataset.doc, +el.dataset.page, JSON.parse(el.dataset.what || "{}"));
-    el.tabIndex = 0;
-    el.setAttribute("role", "button");
-    el.addEventListener("click", go);
-    el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } });
-  });
-}
-const goAttr = (doc, page, what) => `class="tool-go" data-doc="${doc}" data-page="${page}" data-what="${esc(JSON.stringify(what))}" title="${esc(t("toolGo", page))}"`;
-const pageTag = (p) => `<span class="page">${esc(t("fbPageShort", p))}</span>`;
-// The documents chosen at the left, one by one or by their bucket; none: all.
-const scopedDocs = () => (state.selected.size || state.selectedBuckets.size
-  ? state.docs.filter((d) => state.selected.has(d.id) || state.selectedBuckets.has(d.bucket_id)).map((d) => d.id) : []);
-async function runLookup() {
-  const q = $("#lookup-q").value.trim(), out = $("#lookup-out");
-  if (!q) return;
-  out.innerHTML = `<p class="muted">${esc(t("toolSearching"))}</p>`;
-  let r;
-  try { r = await getJSON(`/api/tools/lookup?q=${encodeURIComponent(q)}${scopedDocs().map((id) => `&doc=${id}`).join("")}`); }
-  catch (e) { out.innerHTML = `<p class="bad">${esc(e.message)}</p>`; return; }
-  const name = (id) => { const d = state.docs.find((x) => x.id === id); return d ? docName(d) + (d.superseded_by ? ` (${t("toolSuperseded")})` : "") : "?"; };
-  let html = "", last = "", doc = 0;
-  for (const row of r.rows) {
-    const group = JSON.stringify([row.doc_id, row.caption, row.header]);
-    if (group !== last) {
-      html += (last ? "</tbody></table>" : "") + (row.doc_id !== doc ? `<h3>${esc(name(row.doc_id))}</h3>` : "")
-        + `<h4>${esc(row.caption || row.section || "")}</h4><table><thead><tr>${row.header.map((h) => `<th>${esc(h)}</th>`).join("")}<th></th></tr></thead><tbody>`;
-      last = group; doc = row.doc_id;
-    }
-    const at = row.cells.findIndex((c, i) => i > 0 && /\d/.test(c) && /min|max|typ|nom|value|değer/i.test(row.header[i] || ""));
-    const what = { cells: row.cells, value: at > 0 ? row.cells[at] : row.cells.find((c, i) => i > 0 && /\d/.test(c)) || "", header: at > 0 ? row.header[at] : "" };
-    html += `<tr ${goAttr(row.doc_id, row.page, what)}>${row.cells.map((c) => `<td>${esc(c)}</td>`).join("")}<td>${pageTag(row.page)}</td></tr>`;
-  }
-  if (last) html += "</tbody></table>";
-  if (r.asked && (r.rows.length || r.sentences.length)) html = `<p class="muted small">${esc(t("toolAsked", r.asked))}</p>${html}`;
-  if (r.sentences.length) {
-    html += `<h3>${esc(t("toolSentences"))}</h3>` + r.sentences.slice(0, 60).map((s) => `<div class="req-item"><div ${goAttr(s.doc_id, s.page, { text: s.text })}>
-      <div class="small muted">${esc(name(s.doc_id))} · ${esc(s.section || "")} · ${pageTag(s.page)}</div><div class="req-text">${esc(s.text)}</div></div></div>`).join("");
-  }
-  out.innerHTML = html ? html + (r.more ? `<p class="muted small">${esc(t("toolMore"))}</p>` : "") : `<p class="muted">${esc(t("toolNothing", q))}</p>`;
-  wireGo(out);
-}
-async function compareRevisions() {
-  const a = +$("#revs-a").value, b = +$("#revs-b").value, out = $("#revs-out"), line = $("#revs-status");
-  $("#btn-compare-xlsx").hidden = true;
-  if (!a || !b || a === b) { line.textContent = t("toolTwoDocs"); return; }
-  line.textContent = t("toolComparing");
-  out.innerHTML = "";
-  let r;
-  try { r = await getJSON(`/api/tools/compare?a=${a}&b=${b}`); } catch (e) { line.textContent = `${t("errorPrefix")}: ${e.message}`; return; }
-  const v = r.values, q = r.requirements, s = r.sections;
-  line.textContent = t("toolCompared", v.changed.length, v.same, q.changed.length, q.added.length, q.removed.length);
-  $("#btn-compare-xlsx").hidden = false;
-  $("#btn-compare-xlsx").dataset.url = `/api/tools/compare?a=${a}&b=${b}&format=xlsx&lang=${LANG}`;
-  const what = (x) => ({ cells: x.cells, value: x.value.replace(/^([-+±<>≤≥~ ]*[\d.,]+).*$/, "$1"), header: x.column });
-  const cell = (doc, x) => (x ? `<td ${goAttr(doc, x.page, what(x))}>${esc(x.value)} ${pageTag(x.page)}</td>` : "<td>—</td>");
-  const cut = (list) => (list.length > TOOL_MAX ? `<p class="muted small">${esc(t("toolCut", TOOL_MAX, list.length))}</p>` : "");
-  const table = (title, list, line_) => (list.length ? `<h3>${esc(title)} (${list.length})</h3><table><thead><tr><th>${esc(t("toolParam"))}</th><th>${esc(t("toolColumn"))}</th><th>${esc(r.old)}</th><th>${esc(r.new)}</th></tr></thead><tbody>${
-    list.slice(0, TOOL_MAX).map(line_).join("")}</tbody></table>${cut(list)}` : "");
-  const reqs = (title, list, doc) => (list.length ? `<h3>${esc(title)} (${list.length})</h3>${list.slice(0, TOOL_MAX).map((x) => `<div class="req-item"><div ${goAttr(doc, x.page, { text: x.text })}>
-    <div class="small muted">${esc([x.number, x.title].filter(Boolean).join(" "))} · ${pageTag(x.page)}</div><div class="req-text">${esc(x.text)}</div></div></div>`).join("")}${cut(list)}` : "");
-  out.innerHTML = [
-    table(t("toolChangedValues"), v.changed, (x) => `<tr><td>${esc(x.new.label)}</td><td>${esc(x.new.column)}</td>${cell(a, x.old)}${cell(b, x.new)}</tr>`),
-    table(t("toolAddedValues"), v.added, (x) => `<tr><td>${esc(x.label)}</td><td>${esc(x.column)}</td><td>—</td>${cell(b, x)}</tr>`),
-    table(t("toolRemovedValues"), v.removed, (x) => `<tr><td>${esc(x.label)}</td><td>${esc(x.column)}</td>${cell(a, x)}<td>—</td></tr>`),
-    q.changed.length ? `<h3>${esc(t("toolChangedReqs"))} (${q.changed.length})</h3>${q.changed.slice(0, TOOL_MAX).map((x) => `<div class="req-item"><div ${goAttr(b, x.new.page, { text: x.new.text })}>
-      <div class="small muted">${esc([x.new.number, x.new.title].filter(Boolean).join(" "))} · ${pageTag(x.old.page)} → ${pageTag(x.new.page)}</div>
-      <div class="req-text">${x.diff.map(([op, w]) => (op === "=" ? esc(w) : op === "-" ? `<del>${esc(w)}</del>` : `<ins>${esc(w)}</ins>`)).join(" ")}</div></div></div>`).join("")}${cut(q.changed)}` : "",
-    reqs(t("toolAddedReqs"), q.added, b), reqs(t("toolRemovedReqs"), q.removed, a),
-    s.added.length || s.removed.length ? `<h3>${esc(t("toolSections"))}</h3><ul>${s.added.map((x) => `<li><ins>+ ${esc(x)}</ins></li>`).join("")}${s.removed.map((x) => `<li><del>− ${esc(x)}</del></li>`).join("")}</ul>` : "",
-  ].join("") || `<p class="muted">${esc(t("toolSame"))}</p>`;
-  wireGo(out);
-}
-let reqItems = [];
-function renderReqs() {
-  const words = $("#req-filter").value.trim().toLowerCase().split(/\s+/).filter(Boolean), out = $("#req-out"), doc = +$("#req-out").dataset.doc;
-  const list = reqItems.filter((r) => words.every((w) => `${r.number} ${r.title} ${r.text}`.toLowerCase().includes(w)));
-  out.innerHTML = list.slice(0, TOOL_MAX).map((r) => `<div class="req-item"><div ${goAttr(doc, r.page, { text: r.text.split("\n")[0] })}>
-    <div class="small muted">${esc([r.number, r.title].filter(Boolean).join(" "))} · ${pageTag(r.page)} · ${esc(t({ must: "reqMust", never: "reqNever", should: "reqShould" }[r.kind]))}</div>
-    <div class="req-text">${esc(r.text)}</div></div></div>`).join("") + (list.length > TOOL_MAX ? `<p class="muted small">${esc(t("toolCut", TOOL_MAX, list.length))}</p>` : "");
-  wireGo(out);
-}
-async function runReqs() {
-  const doc = +$("#req-doc").value, line = $("#req-status"), kinds = $$(".req-kind:checked").map((x) => x.value).join(",");
-  $("#btn-req-xlsx").hidden = $("#req-filter").hidden = true;
-  $("#req-out").innerHTML = "";
-  if (!doc) return;
-  if (!kinds) { line.textContent = t("toolNoKind"); return; }
-  line.textContent = t("toolSearching");
-  try { reqItems = (await getJSON(`/api/tools/requirements/${doc}?kinds=${kinds}`)).items; } catch (e) { line.textContent = `${t("errorPrefix")}: ${e.message}`; return; }
-  line.textContent = reqItems.length ? t("toolReqCount", reqItems.length) : t("toolReqNone");
-  $("#req-out").dataset.doc = doc;
-  $("#req-filter").value = "";
-  $("#btn-req-xlsx").hidden = $("#req-filter").hidden = !reqItems.length;
-  $("#btn-req-xlsx").dataset.url = `/api/tools/requirements/${doc}?kinds=${kinds}&format=xlsx&lang=${LANG}`;
-  renderReqs();
-}
-async function saveSheet(btn, line) {
-  btn.disabled = true;
-  try {
-    const res = await api(btn.dataset.url);
-    const m = /filename\*=UTF-8''([^;]+)/.exec(res.headers.get("Content-Disposition") || "");
-    saveBlob(await res.blob(), m ? decodeURIComponent(m[1]) : "STU Plus.xlsx");
-    line.textContent = t("exportDone");
-  } catch (e) { line.textContent = `${t("errorPrefix")}: ${e.message}`; }
-  btn.disabled = false;
-}
-
 // ------------------------------------------------------------------ wiring
 function bind() {
   $("#composer").addEventListener("submit", (e) => {
@@ -4240,15 +4057,7 @@ function bind() {
     exportTurns(b, b.dataset.format, state.conv.title || "", turns, $("#chat-export-status"));
   }));
   $("#btn-backup").addEventListener("click", backupNow);
-  $("#btn-tools").addEventListener("click", () => showTools($("#tools").hidden));
-  $("#btn-tools-close").addEventListener("click", () => showTools(false));
-  $$(".tool-tab").forEach((b) => b.addEventListener("click", () => showTool(b.dataset.tool)));
-  $("#lookup-form").addEventListener("submit", (e) => { e.preventDefault(); runLookup(); });
-  $("#btn-compare").addEventListener("click", compareRevisions);
-  $("#btn-req").addEventListener("click", runReqs);
-  $("#req-filter").addEventListener("input", renderReqs);
-  $("#btn-compare-xlsx").addEventListener("click", (e) => saveSheet(e.target, $("#revs-status")));
-  $("#btn-req-xlsx").addEventListener("click", (e) => saveSheet(e.target, $("#req-status")));
+
   let chatTimer = null;
   $("#chat-filter").addEventListener("input", () => { clearTimeout(chatTimer); chatTimer = setTimeout(renderChats, 250); });
   $$(".side-tab").forEach((b) => b.addEventListener("click", () => showSide(b.dataset.side)));

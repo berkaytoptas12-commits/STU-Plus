@@ -38,7 +38,7 @@ _TEXT = {
     "tr": {"hello": "Merhaba! Yüklü standartlar hakkında sorunuzu yazabilirsiniz; örneğin “DDR5'te tRFC en az kaç ns?”",
            "thanks": "Rica ederim. Başka bir sorunuz varsa yazabilirsiniz.", "fine": "Başka bir sorunuz varsa yazabilirsiniz.",
            "able": "Yüklü standartlarda arama yapar, soruyu kaynağıyla cevaplar ve her ifadeyi belgeyle karşılaştırırım; atıfa tıklayınca sayfası açılır.\n\n"
-                   "- **Soru sorun:** değerler, koşullar, karşılaştırmalar, şekiller.\n- **Araçlar:** parametre arama, iki belgeyi karşılaştırma, gereksinim listesi (Excel).\n"
+                   "- **Soru sorun:** değerler, koşullar, karşılaştırmalar, şekiller.\n"
                    "- **Belgeler:** “Hangi belgeler yüklü?” diye sorabilir ya da soldaki listeye bakabilirsiniz.",
            "n": "Kütüphanede {n} belge yüklü.", "n_of": "“{what}” için {n} belge yüklü.", "none": "(Kütüphane boş: önce doküman ekleyip indeksleyin.)",
            "scope": "Seçtiğiniz kaynaklarda {n} belge var.", "general": "Genel", "own": "kişisel", "pages": "sayfa", "old": "eski revizyon", "ocr": "taranmış",
@@ -46,7 +46,7 @@ _TEXT = {
     "en": {"hello": "Hello! Ask your question about the loaded standards, for example “What is the minimum tRFC in DDR5?”",
            "thanks": "You are welcome. Ask if there is anything else.", "fine": "Ask if there is anything else.",
            "able": "I search the loaded standards, answer with sources and compare every statement with the document; a click on a citation opens its page.\n\n"
-                   "- **Ask:** values, conditions, comparisons, figures.\n- **Tools:** find a parameter, compare two documents, list requirements (Excel).\n"
+                   "- **Ask:** values, conditions, comparisons, figures.\n"
                    "- **Documents:** ask “Which documents are loaded?” or see the list at the left.",
            "n": "{n} documents are loaded.", "n_of": "{n} documents are loaded for “{what}”.", "none": "(The library is empty: add and index documents first.)",
            "scope": "The sources you selected hold {n} documents.", "general": "General", "own": "personal", "pages": "pages", "old": "older revision", "ocr": "scanned",

@@ -759,24 +759,6 @@ Sekmeler:
   kaydından cevaplar; arama yapılmaz, model kullanılmaz. Selamlama ve teşekkür de böyledir. Cümlede başka bir şey varsa ("Hangi
   belgede tRFC tanımlı?") soru her zamanki yoldan gider.
 
-### Araçlar: model beklemeden
-
-Üstteki **Araçlar** düğmesi sohbetin yerinde üç sayfa açar; sağdaki sayfa görüntüleyici yerinde kalır ve tıklanan satır orada
-işaretli açılır. Üçü de belgelerin kendi tablolarını ve cümlelerini okur; model kullanılmaz, sonuç hemen gelir.
-
-* **Parametre ara:** sembol ya da ad (tRFC, VDD, response time) bütün belgelerin tablolarında ve değer veren cümlelerinde aranır;
-  soldan belge seçiliyse yalnızca onlarda. Türkçe ad bir şey bulmazsa İngilizce karşılığıyla aranır ("yenileme süresi" → refresh …)
-  ve bu yazılır.
-* **Belgeleri karşılaştır:** iki belge (genellikle bir standardın iki revizyonu) için değişen, eklenen ve çıkarılan tablo değerleri;
-  değişen (kelime kelime), eklenen ve çıkarılan gereksinimler; eklenen ve çıkarılan başlıklar. Aynı değerin başka yazılışı
-  (0,35 µs = 350 ns) değişiklik sayılmaz. Excel'e aktarılır.
-* **Gereksinim listesi:** "shall", "shall not", "must", "should" (ve "-malı", "zorunlu", "önerilir") cümleleri maddesi ve
-  sayfasıyla; "shall provide:" gibi bir girişin maddeleri onunla kalır. **Uygunluk matrisi (Excel)** düğmesi her gereksinim için
-  Uygunluk (seçmeli), Kanıt ve Sorumlu sütunları olan bir tablo yazar.
-
-Sınırı: yalnızca indekslenmiş yazıyı görür. Çizgisiz tablo, okunamayan resim, alışılmadık biçimde yazılmış gereksinim eksik kalabilir;
-yeniden düzenlenmiş bir tablonun satırları "eklendi/çıkarıldı" görünebilir. Sonuçları kullanmadan önce sayfadan kontrol edin.
-
 ### PDF'de kanıt vurgulama
 
 0. **İçindekiler:** PDF'in sol tarafında açılır-kapanır bir şerittir. Tek düğmeyle açılıp kapanır: açıkken
@@ -1084,9 +1066,6 @@ girerek açıyorsa model sunucuları için **"Sistem proxy ayarlarını kullan"*
 * Okuma yardımı yalnızca aramanın bulduğu eşleşmeyen tablolar için eklenir; PDF metninde tablo değerleri birimden
   ayrı ve karışık sırada geliyorsa doğru değer bile "doğrulanamadı" olarak çıkarılabilir. Yeniden puanlama, bu
   durum olduğunda reranker'a bir istek daha gönderir.
-* Araçlar iki revizyonlu yapay bir belgeyle ölçüldü (20 sayfa, 235 gereksinim, 392 tablo değeri): gereksinimlerin tamamı, 55 değişen
-  değerin tamamı ve gereksinimlerdeki 33 değişikliğin tamamı bulundu, fazladan bir şey çıkmadı. Gerçek standartlarda sayfa düzeni
-  daha karışıktır; orada denenmedi.
 * Tasarım dilindeki bir soruyu standardın gereksinimine bağlamak modelin bilgisine ve muhakemesine dayanır;
   sahte model sunucusuyla mekanizma test edildi, gerçek modelin bu bağı ne sıklıkta kurduğu ölçülmedi. Denetçi,
   dayandığı gereksinim kaynakta açıkça yazmayan bir sonucu yine "desteklenmiyor" bulabilir (bu durumda gösterilmez).
@@ -1120,8 +1099,6 @@ techrag/
   crossref.py      bir başvurunun hangi belgeyi gösterdiği ("Table 4-12 of JESD79-5")
   gaps.py          kaynakların gönderdiği ama yüklü olmayan standartlar (cevapta ve kütüphane genelinde)
   backup.py        ortak kütüphanenin dizininin yedekleri ve geri yükleme
-  facts.py         belgelerin söylediği, modelsiz: gereksinimler, parametre arama, iki belgenin farkları
-  sheets.py        uygunluk matrisi ve farklar için Excel dosyaları
   smalltalk.py     programın kendisinin cevapladığı mesajlar (yüklü belgeler, selamlama)
   hints.py         denetçiye ipuçları: cümle ile kaynak arasında anlamı çeviren kelime farkları
   export.py        cevabı ya da sohbeti kaynaklarıyla Word / PDF dosyası olarak yazma

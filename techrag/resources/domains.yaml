@@ -350,8 +350,6 @@ term_map:
   durum makinesi: state machine
   durum: state status
   yenileme: refresh
-  tazeleme: refresh
-  yanıt: response
   başlatma: initialization
   sıfırlama: reset
   güç yönetimi: power management
