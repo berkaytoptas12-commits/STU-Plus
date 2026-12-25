@@ -16,6 +16,7 @@ from typing import Callable, Optional
 from techrag.askctx import Cancelled
 from techrag.figures import page_of
 from techrag.ingest.chunker import estimate_tokens
+from techrag.ingest.loaders import PICTURE_TEXT
 from techrag.query import QueryPlan
 from techrag.retrieval import Passage, Retriever, Scope
 from techrag.store import ParameterRow, Store, TableRow
@@ -113,7 +114,7 @@ class SourceRegistry:
         if key in self._keys:
             return self._keys[key], False
         src = Source(n=len(self.items) + 1, key=key, **kw)
-        if src.doc_id is not None and self.scanned(src.doc_id, src.page_start, src.page_end):
+        if src.doc_id is not None and (PICTURE_TEXT in (src.text or "") or self.scanned(src.doc_id, src.page_start, src.page_end)):
             src.extra = {**src.extra, "ocr": True}
         self.items.append(src)
         self._keys[key] = src

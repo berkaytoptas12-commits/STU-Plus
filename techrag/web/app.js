@@ -86,6 +86,10 @@ const I18N = {
     qi_no_text: "Metin çıkarılamadı (taranmış PDF olabilir).", qa_no_text: "Sayfalar resimse ve yazı okunamadıysa belgenin daha iyi bir kopyasını ekleyin. Bu belge aranmaz.",
     qi_ocr_pages: "{count} taranmış sayfa resimden okundu (OCR; toplam {total} sayfa).", qa_ocr_pages: "Bu sayfalara dayanan cevaplarda değerleri sayfa görüntüsünden kontrol edin; [?] okunamayan sayıdır.",
     qi_ocr_doubtful: "Taranmış sayfalarda {count} sayı güvenle okunamadı, yerlerinde [?] yazıyor (sayfa {pages}).", qa_ocr_doubtful: "Bu sayılar aranmaz ve hiçbir cevabı doğrulamaz; gerekirse sayfaya bakın.",
+    qi_ocr_foreign: "{count} taranmış sayfanın yazısını başka bir program okumuş (sayfa {pages}); o yazı kullanıldı.", qa_ocr_foreign: "Bir rakam yanlış olabilir; bu sayfalara dayanan değerleri sayfadan kontrol edin.",
+    qi_ocr_pictures: "{count} sayfadaki resmin içindeki yazı ya da tablo OCR ile okundu (sayfa {pages}).", qa_ocr_pictures: "Bunlara dayanan cevaplarda bu yazar; değerleri sayfadan kontrol edin.",
+    qi_garbled: "{count} sayfanın içindeki yazı okunamıyor, anlamsız harflerden oluşuyor (sayfa {pages}).", qa_garbled: "Belgeyi yeniden PDF'e aktarın ya da OCR'ı açıp yeniden tarayın. Bu sayfalar aranmaz.",
+    qi_cut_off: "Dosyanın sonu eksik: yarım inmiş ya da yarım kopyalanmış olabilir.", qa_cut_off: "Dosyayı yeniden indirin ya da kopyalayın, sonra yeniden tarayın.",
     qi_pages_unread: "{count} sayfada yazı bulunamadı (resim): {pages}.", qa_pages_unread: "Bu sayfalarda bilgi varsa aranmaz; sayfaya bakın.",
     qi_vlm_disabled: "VLM kapalıydı: tablolar yalnızca PDF metninden okundu.", qa_vlm_disabled: "Tablo doğrulaması için Ayarlar'dan görsel modeli etkinleştirip yeniden tarayın.",
     qi_vlm_over_limit: "{count} tablo adayı sayfa, belge başına sayfa sınırı nedeniyle incelenmedi.", qa_vlm_over_limit: "vision.max_pages_per_doc değerini artırıp yeniden tarayın.",
@@ -266,7 +270,7 @@ const I18N = {
     colBucket: "Bucket", colDocs: "Belge", colFolders: "Alt klasörler", totalDocs: "Toplam {0} desteklenen belge",
     unsupportedN: "{0} desteklenmeyen dosya atlanacak", emptyDirsN: "{0} boş klasör", linksN: "{0} bağlantı/junction izlenmeyecek",
     unreadableN: "{0} okunamayan öğe", notReachable: "Klasöre erişilemiyor: {0}", nothingFound: "Desteklenen belge bulunamadı.",
-    planTitle: "Yapılacaklar", act_new: "yeni", act_changed: "değişmiş", act_settings: "ayar değişikliği nedeniyle yeniden", act_moved: "taşınmış (yeniden kullanılır)",
+    planTitle: "Yapılacaklar", act_new: "yeni", act_changed: "değişmiş", act_settings: "ayar değişikliği nedeniyle yeniden", act_check: "taranmış/bozuk sayfa var mı diye kısaca bakılacak", act_moved: "taşınmış (yeniden kullanılır)",
     act_duplicate: "kopya (yeniden kullanılır)", act_touched: "aynı içerik", act_restored: "geri gelen", act_unchanged: "değişmemiş",
     act_missing: "kaynağı silinmiş", act_unreachable: "erişilemeyen (dokunulmaz)", apiNote: "Yalnızca yeni/değişmiş belgeler model API'lerine gönderilir.",
     jobScan: "Taranıyor…", jobIndex: "İndeksleniyor", jobDoneTitle: "İndeksleme bitti", jobFailedTitle: "İndeksleme hatalarla bitti",
@@ -506,6 +510,10 @@ const I18N = {
     qi_no_text: "No text could be extracted (scanned PDF?).", qa_no_text: "If the pages are pictures no text could be read on, add a better copy of the document. This one is not searched.",
     qi_ocr_pages: "{count} scanned page(s) were read from the picture (OCR; {total} pages in all).", qa_ocr_pages: "Check the values on the page's picture for answers resting on them; [?] is a number that could not be read.",
     qi_ocr_doubtful: "{count} number(s) on scanned pages could not be read for certain and stand as [?] (page {pages}).", qa_ocr_doubtful: "They are not searched and verify no answer; look at the page if needed.",
+    qi_ocr_foreign: "Another program read the text of {count} scanned page(s) (page {pages}); that text is used.", qa_ocr_foreign: "A digit may be wrong; check values resting on these pages.",
+    qi_ocr_pictures: "Writing or a table inside a picture was read by OCR on {count} page(s) (page {pages}).", qa_ocr_pictures: "Answers resting on it say so; check the values on the page.",
+    qi_garbled: "The text layer of {count} page(s) is nonsense characters (page {pages}).", qa_garbled: "Export the PDF again, or turn OCR on and rescan. These pages are not searched.",
+    qi_cut_off: "The end of the file is missing: an unfinished download or copy.", qa_cut_off: "Download or copy the file again, then rescan.",
     qi_pages_unread: "No text was found on {count} page(s) (pictures): {pages}.", qa_pages_unread: "If they hold information it is not searched; look at the pages.",
     qi_vlm_disabled: "VLM was off: tables were read from the PDF text only.", qa_vlm_disabled: "Enable the vision model in Settings and rescan to verify tables.",
     qi_vlm_over_limit: "{count} table-like pages were not examined because of the per-document page limit.", qa_vlm_over_limit: "Raise vision.max_pages_per_doc and rescan.",
@@ -686,7 +694,7 @@ const I18N = {
     colBucket: "Bucket", colDocs: "Docs", colFolders: "Sub-folders", totalDocs: "{0} supported document(s) in total",
     unsupportedN: "{0} unsupported file(s) will be skipped", emptyDirsN: "{0} empty folder(s)", linksN: "{0} link(s)/junction(s) not followed",
     unreadableN: "{0} unreadable item(s)", notReachable: "The folder is not reachable: {0}", nothingFound: "No supported document found.",
-    planTitle: "What will happen", act_new: "new", act_changed: "changed", act_settings: "re-processed (settings changed)", act_moved: "moved (index reused)",
+    planTitle: "What will happen", act_new: "new", act_changed: "changed", act_settings: "re-processed (settings changed)", act_check: "a quick look for scanned or unreadable pages", act_moved: "moved (index reused)",
     act_duplicate: "copy (index reused)", act_touched: "same content", act_restored: "back again", act_unchanged: "unchanged",
     act_missing: "source deleted", act_unreachable: "unreachable (left as is)", apiNote: "Only new or changed documents are sent to the model APIs.",
     jobScan: "Scanning…", jobIndex: "Indexing", jobDoneTitle: "Indexing finished", jobFailedTitle: "Indexing finished with errors",
@@ -2365,7 +2373,7 @@ async function uploadFiles(files) {
 
 function planHtml(plan) {
   const counts = (plan && plan.counts) || {};
-  const order = ["new", "changed", "settings", "moved", "duplicate", "restored", "touched", "unchanged", "missing", "unreachable"];
+  const order = ["new", "changed", "settings", "check", "moved", "duplicate", "restored", "touched", "unchanged", "missing", "unreachable"];
   const rows = order.filter((k) => counts[k]).map((k) => `<li><b>${counts[k]}</b> ${esc(t("act_" + k))}</li>`).join("");
   return rows ? `<h3>${t("planTitle")}</h3><ul class="plan-list">${rows}</ul><p class="small muted">${t("apiNote")}</p>` : "";
 }

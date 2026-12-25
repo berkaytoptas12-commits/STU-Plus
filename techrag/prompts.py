@@ -139,7 +139,7 @@ MESSAGES = {
         "figure_mark": "*(şekilden okundu)*",
         "thought_away": "Modelin düşünmesi uzunluk sınırını doldurdu; cevap düşünmeden yazıldı. Karşılaştırma ya da çok adımlı bir "
                         "soruysa Admin › Ayarlar › Gelişmiş'te düşünme için ayrılan yeri büyütün.",
-        "read_by_ocr": "Cevap taranmış sayfalara dayanıyor ({docs}). Metin resimden okundu; bir rakam yanlış okunmuş olabilir. "
+        "read_by_ocr": "Cevap taranmış sayfalara ya da sayfadaki bir resme dayanıyor ({docs}). Metin resimden okundu; bir rakam yanlış okunmuş olabilir. "
                        "Değerleri atfa tıklayıp sayfanın görüntüsünden kontrol edin.",
         "no_text_in": "Şu belgelerin metni okunamadı, bu yüzden aranamadı: {docs}. Bilgi orada olabilir.",
         "not_loaded": "Kaynaklar, kütüphanede olmayan bir standarda gönderme yapıyor: {names}. Cevabın o belgede yazan "
@@ -170,7 +170,7 @@ MESSAGES = {
         "figure_mark": "*(read from the figure)*",
         "thought_away": "The model's thinking used up the length limit; the answer was written without thinking. For a comparison "
                         "or a question of several steps allow it more room in Admin › Settings › Advanced.",
-        "read_by_ocr": "The answer rests on scanned pages ({docs}). Their text was read from the picture; a digit may be misread. "
+        "read_by_ocr": "The answer rests on scanned pages or a picture on a page ({docs}). The text was read from the picture; a digit may be misread. "
                        "Click the citation and check the values on the page's picture.",
         "no_text_in": "The text of these documents could not be read, so they were not searched: {docs}. The information may be there.",
         "not_loaded": "The sources refer to a standard that is not in the library: {names}. What that document states may "

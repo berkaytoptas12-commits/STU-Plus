@@ -160,7 +160,7 @@ def test_an_answer_from_a_scan_says_so(lib, fake):
         k for k, s in sources_in(msgs).items() if "| 8 Gb | 350 | ns |" in s)}
     out = engine.ask("MIL-STD-1553 8 Gb tRFC1 değeri nedir?")
     assert out["verification"]["status"] == "supported", out["answer"]
-    assert "taranmış sayfalara dayanıyor" in out["notice"] and "sayfanın görüntüsünden" in out["notice"]
+    assert "taranmış sayfalara ya da" in out["notice"] and "sayfanın görüntüsünden" in out["notice"]
     src = next(s for s in out["sources"] if s["cited"])
     assert src["extra"]["ocr"] is True
     prompt = next(c for c in fake.calls if "ANSWER CONTRACT" in json.dumps(c["body"].get("messages", [{}])[:1]))["body"]["messages"][-1]["content"]
@@ -185,6 +185,7 @@ def test_a_document_indexed_before_is_taken_up_by_the_next_scan_and_read_once(li
     assert not rep.updated and rep.to_dict()["unchanged"] == 2, "and only once"
     # a later version reads scanned pages better: they, and only they, are read again
     monkeypatch.undo()
+    monkeypatch.setattr("techrag.ingest.ocrpool.WORKERS", 0)
     monkeypatch.setattr(ocr, "OCR_VERSION", ocr.OCR_VERSION + 1)
     monkeypatch.setattr(ocr, "_read", lambda page: {**ocr.json.loads(ocr.json.dumps(EMPTY)), "words": [[50, 50, 90, 60, "refresh"], [95, 50, 120, 60, "cycle"],
                                                                                                   [125, 50, 150, 60, "time"], [155, 50, 170, 60, "[?]"]]})
@@ -210,8 +211,6 @@ def test_closing_the_app_stops_between_two_pages(lib, monkeypatch):
 
     gate = WriteGate()
     monkeypatch.setattr(ocr, "read_page", lambda *a: gate.stop.set() or {"words": [], "lines": []})
-    path_pages = []
-    monkeypatch.setattr(ocr, "is_scanned", lambda page: path_pages.append(1) or True)
     with pytest.raises(IngestStopped):
         lib(gate=gate)
 

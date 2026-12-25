@@ -9,7 +9,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 from typing import Callable, Optional
 
-from techrag.geometry import PageGeom, TableGrid, row_key, superscript_lines
+from techrag.geometry import PageGeom, TableGrid, Word, row_key, superscript_lines
 
 SUPPORTED_SUFFIXES = {".pdf", ".txt", ".md", ".markdown", ".html", ".htm", ".docx"}
 
@@ -51,6 +51,9 @@ class LoadedDocument:
     pages: dict = field(default_factory=dict)  # page -> techrag.geometry.PageGeom (PDF text layer words)
     ocr_pages: list[int] = field(default_factory=list)      # scanned pages whose text was read by OCR
     unread_pages: list[int] = field(default_factory=list)   # scanned pages nothing could be read on
+    foreign_pages: list[int] = field(default_factory=list)  # scanned pages with the text of another program's OCR
+    garbled_pages: list[int] = field(default_factory=list)  # pages whose text layer is nonsense, and no OCR did better
+    picture_pages: list[int] = field(default_factory=list)  # pages of text with a picture whose writing was read by OCR
 
 
 @dataclass
@@ -58,7 +61,12 @@ class OcrOptions:
     """How scanned pages are read (techrag.ingest.ocr). None in its place: they stay without text."""
     sha: str = ""
     cache_dir: Optional[Path] = None
-    on_page: Callable[[int, int], None] = lambda n, total: None     # before each page: progress; may raise to stop
+    on_page: Callable[[int, int], None] = lambda n, total: None     # after each page: how many are done
+    check: Callable[[], None] = lambda: None                        # asked all the time; may raise to stop
+
+
+# Written above what was read from a picture on a page of text: the model sees it, and an answer resting on it says so.
+PICTURE_TEXT = "[Read from a picture on the page by OCR]"
 
 
 def title_from_path(path: Path) -> str:
@@ -370,23 +378,49 @@ def _drawing_count(page) -> int:
         return 0
 
 
-def _scanned_pages(doc) -> list[int]:
-    from techrag.ingest.ocr import is_scanned
+def _picture_blocks(got: dict, page, page_no: int, geom: Optional[PageGeom]) -> list[Block]:
+    """The writing of a picture on a page of text (techrag.ingest.ocr) as blocks of that page; its words and table cells join the
+    page's own, so that a value is found and marked where the picture shows it."""
+    import pymupdf
 
-    out = []
-    for i, page in enumerate(doc):
-        try:
-            if is_scanned(page):
-                out.append(i + 1)
-        except Exception:       # a damaged page is reported when it is read
-            continue
-    return out
+    from techrag.ingest import ocr as reader
+
+    back = pymupdf.Matrix(*got["back"])
+    own = [pymupdf.Rect(w[:4]) for w in page.get_text("words")]
+
+    def at(rect) -> tuple:
+        return tuple(pymupdf.Rect(rect) * back)
+    kept = [w for w in got["words"] if not any(_overlap_ratio(at(w[:4]), tuple(o)) > 0.5 for o in own)]
+    if len(kept) < 0.5 * len(got["words"]):
+        return []               # the page's own text stands over the picture
+    got = {**got, "words": kept}
+    if not reader.legible(got):
+        return []
+    doc, sheet = reader.text_page(got)
+    try:
+        words = sheet.get_text("words")
+        tables = [t for t in (_read_table(t, (), page_no, None, words) for t in sheet.find_tables().tables) if t] if len(got["lines"]) >= 4 else []
+        items = [(t.bbox[1], Block(page_no, f"{PICTURE_TEXT}\n{t.markdown}", TABLE_KIND, bbox=at(t.bbox))) for t in tables]
+        for b in sheet.get_text("blocks", sort=True):
+            if b[6] == 0 and b[4].strip() and not any(_overlap_ratio(b[:4], t.bbox) > 0.5 for t in tables):
+                items.append((b[1], Block(page_no, f"{PICTURE_TEXT} {b[4].strip()}", bbox=at(b[:4]))))
+        if geom is not None:
+            geom.words += [Word(*at(w[:4]), w[4]) for w in words if str(w[4]).strip()]
+            for t in tables:
+                if t.grid:
+                    t.grid.rows = [[at(c) if c else None for c in row] for row in t.grid.rows]
+                    t.grid.head = [[at(c) for c in col] for col in t.grid.head]
+                    geom.tables.append(t.grid)
+        return [b for _, b in sorted(items, key=lambda x: x[0])]
+    finally:
+        doc.close()
 
 
 def load_pdf(path: Path, extract_tables: bool = True, ocr: Optional[OcrOptions] = None) -> LoadedDocument:
     import pymupdf
 
     from techrag.ingest import ocr as reader
+    from techrag.ingest import ocrpool, pagekind
 
     getattr(pymupdf, "no_recommend_layout", lambda: None)()  # silence a stdout advert in newer versions
     doc = pymupdf.open(str(path))
@@ -396,21 +430,27 @@ def load_pdf(path: Path, extract_tables: bool = True, ocr: Optional[OcrOptions] 
     page_stats: dict[int, PageStats] = {}
     geoms: dict[int, PageGeom] = {}
     before: Optional[PdfTable] = None       # the table the previous page ends with
-    scanned = _scanned_pages(doc)
+    needs = pagekind.look_all(doc)
+    scanned = [n for n, x in needs.items() if x.kind == "scan"]
     read_by_ocr: list[int] = []
+    garbled, foreign, pictured = [], [n for n, x in needs.items() if x.kind == "foreign"], []
+    read: dict = {}
+    if ocr is not None and reader.available():
+        jobs = [(n, None) for n, x in needs.items() if x.kind in ("scan", "garbled")] + [(n, r) for n, x in needs.items() for r in x.pictures]
+        if jobs:
+            read = ocrpool.read_pages(path, jobs, ocr.sha, ocr.cache_dir, ocr.on_page, ocr.check)
     for index, original in enumerate(doc):
         page_no = index + 1
         page, by_ocr = original, None
-        if ocr is not None and page_no in scanned and reader.available():
-            ocr.on_page(scanned.index(page_no) + 1, len(scanned))
-            try:
-                got = reader.read_page(original, page_no, ocr.sha, ocr.cache_dir)
-                if reader.is_text(got["words"]):
-                    # the page as read: its words and lines as an ordinary page, upright and level
-                    by_ocr, page = reader.text_page(got)
-                    read_by_ocr.append(page_no)
-            except Exception as exc:
-                warnings.append(f"p.{page_no}: OCR failed ({exc.__class__.__name__})")
+        kind, got = needs[page_no].kind if page_no in needs else "", read.get((page_no, None))
+        if isinstance(got, Exception):
+            warnings.append(f"p.{page_no}: OCR failed ({got.__class__.__name__})")
+        elif got is not None and reader.is_text(got["words"]) and (kind == "scan" or reader.better(got["words"], original.get_text("words"))):
+            by_ocr, page = reader.text_page(got)        # the page as read: an ordinary page, upright and level
+            read_by_ocr.append(page_no)
+        lost = kind == "garbled" and by_ocr is None and pagekind.nonsense(original.get_text("words"))
+        if lost:
+            garbled.append(page_no)
         try:
             sup_lines = superscript_lines(page)
         except Exception:
@@ -422,6 +462,8 @@ def load_pdf(path: Path, extract_tables: bool = True, ocr: Optional[OcrOptions] 
                 g = geoms[page_no]
                 g.ocr, g.label, g.matrix = True, original.get_label() or "", tuple(got["back"])
                 g.width, g.height = float(original.rect.width), float(original.rect.height)
+            elif kind == "foreign":
+                geoms[page_no].ocr = True
         except Exception as exc:  # geometry is for highlighting/grounding only; never fail the document
             warnings.append(f"p.{page_no}: word positions unavailable ({exc.__class__.__name__})")
         # A turned page (/Rotate, common for wide tables): words and text blocks are measured on the page as stored,
@@ -441,23 +483,23 @@ def load_pdf(path: Path, extract_tables: bool = True, ocr: Optional[OcrOptions] 
             try:
                 found = page.find_tables()
                 words = page.get_text("words")
-                read = [t for t in (_read_table(t, marks, page_no, back, words) for t in found.tables) if t]
-                if read and not page.rotation:
-                    read.sort(key=lambda t: t.bbox[1])
+                ruled = [t for t in (_read_table(t, marks, page_no, back, words) for t in found.tables) if t]
+                if ruled and not page.rotation:
+                    ruled.sort(key=lambda t: t.bbox[1])
                     height = page.rect.height
-                    if carried and _starts_page(read[0], words, height):
-                        read[0] = _continued(read[0], carried) or read[0]
-                    before = read[-1] if _ends_page(read[-1], words, height) else None
-                tables = [(t.bbox, t.markdown) for t in read]
+                    if carried and _starts_page(ruled[0], words, height):
+                        ruled[0] = _continued(ruled[0], carried) or ruled[0]
+                    before = ruled[-1] if _ends_page(ruled[-1], words, height) else None
+                tables = [(t.bbox, t.markdown) for t in ruled]
                 if page_no in geoms:
-                    geoms[page_no].tables = [t.grid for t in read if t.grid and _placed(t.grid, geoms[page_no])]
+                    geoms[page_no].tables = [t.grid for t in ruled if t.grid and _placed(t.grid, geoms[page_no])]
             except Exception as exc:  # table detection is best-effort
                 warnings.append(f"p.{page_no}: table extraction failed ({exc.__class__.__name__})")
 
         items: list[tuple[float, Block]] = []
         for b in _in_reading_order(page.get_text("blocks", sort=True), turn):
             x0, y0, x1, y1, text, _no, btype = b[:7]
-            if btype != 0 or not text.strip():
+            if btype != 0 or not text.strip() or lost:
                 continue
             if any(_overlap_ratio((x0, y0, x1, y1), tb) > 0.5 for tb, _ in tables):
                 continue
@@ -469,6 +511,18 @@ def load_pdf(path: Path, extract_tables: bool = True, ocr: Optional[OcrOptions] 
             top = _turned(bbox, turn)[1]
             pos = next((i for i, (y, _) in enumerate(items) if y > top), len(items))
             items.insert(pos, (top, Block(page_no, md, TABLE_KIND, bbox=tuple(bbox))))
+
+        for clip in needs[page_no].pictures if page_no in needs else ():
+            got = read.get((page_no, clip))
+            try:
+                found_text = _picture_blocks(got, original, page_no, geoms.get(page_no)) if isinstance(got, dict) else []
+            except Exception as exc:
+                warnings.append(f"p.{page_no}: a picture on the page could not be read ({exc.__class__.__name__})")
+                found_text = []
+            if found_text:
+                pictured.append(page_no)
+                pos = next((i for i, (y, _) in enumerate(items) if y > clip[1]), len(items))
+                items[pos:pos] = [(clip[1], b) for b in found_text]
 
         stats.pdf_tables = len(tables)
         if not items or sum(len(b.text) for _, b in items) < 20:
@@ -483,7 +537,11 @@ def load_pdf(path: Path, extract_tables: bool = True, ocr: Optional[OcrOptions] 
         warnings.append(f"{len(read_by_ocr)} scanned page(s) read by OCR: a digit may be misread, check values on the page")
     if unread and ocr is not None and reader.available():
         warnings.append(f"{len(unread)} page(s) are pictures on which OCR found no text")
-    elif empty_pages:
+    if garbled:
+        warnings.append(f"{len(garbled)} page(s) have a text layer of unreadable characters (p. {', '.join(map(str, garbled[:20]))}); export the PDF again, or allow OCR")
+    if _cut_off(path):
+        warnings.append("the file ends in the middle (an unfinished download or copy?): pages may be missing")
+    elif empty_pages and not (unread and ocr is not None and reader.available()):
         warnings.append(
             f"{empty_pages} page(s) contain images but no extractable text - the PDF may be scanned; "
             f"run OCR first (e.g. 'ocrmypdf in.pdf out.pdf')."
@@ -502,7 +560,19 @@ def load_pdf(path: Path, extract_tables: bool = True, ocr: Optional[OcrOptions] 
     n_pages = doc.page_count
     doc.close()
     return LoadedDocument(path, title_from_path(path), blocks, n_pages, toc, meta, warnings, page_stats, geoms,
-                          ocr_pages=read_by_ocr, unread_pages=unread)
+                          ocr_pages=read_by_ocr, unread_pages=unread, foreign_pages=foreign, garbled_pages=garbled,
+                          picture_pages=sorted(set(pictured)))
+
+
+def _cut_off(path: Path) -> bool:
+    """A PDF ends with "%%EOF"; one that does not was not copied or downloaded to its end."""
+    try:
+        with open(path, "rb") as fh:
+            fh.seek(0, 2)
+            fh.seek(max(0, fh.tell() - 4096))
+            return b"%%EOF" not in fh.read()
+    except OSError:
+        return False
 
 
 # --------------------------------------------------------------------- text / md

@@ -37,6 +37,7 @@ from techrag.ingest.cleaning import clean_blocks
 from techrag.ingest import ocr as ocr_reader
 from techrag.ingest.loaders import READER_VERSION, TABLE_KIND, Block, LoadedDocument, OcrOptions, load_document
 from techrag.ingest.metadata import build_metadata, compute_supersedence, llm_metadata
+from techrag.ingest.pagekind import LOOK_VERSION, look_all
 from techrag.ingest.quality import (FATAL_STAGES, DocQuality, IngestFailure, RetryNotBetter, add_document,
                                     empty_summary, failure_record, failure_stage, scrub)
 from techrag.ingest.sources import PlanItem, plan_changes, scan_root
@@ -521,6 +522,13 @@ class Ingestor:
                         self.store.update_source(it.doc_id, **source)
                     report.skipped.append(key)
                     continue
+                if it.action == "check":
+                    if not self._needs_reading(Path(f.path)):
+                        with self.gate.write():
+                            self.store.note_metadata(it.doc_id, look_version=LOOK_VERSION)
+                        report.skipped.append(key)
+                        continue
+                    it.reason = "scanned or unreadable pages found"
                 if it.action == "moved":
                     with self.gate.write():
                         self.store.update_source(it.from_doc, path=key, **source)
@@ -553,10 +561,18 @@ class Ingestor:
                 self.progress(f"    FAILED {it.rel}: {report.failed[key]}")
         self.status({"phase": "index", "done": total, "total": total, "errors": len(report.failed)})
 
+    @staticmethod
+    def _needs_reading(path: Path) -> bool:
+        import pymupdf
+
+        try:
+            with pymupdf.open(str(path)) as doc:
+                return bool(look_all(doc))
+        except Exception:           # it cannot be opened: the reader says why
+            return True
+
     def _ocr_page(self, n: int, total: int) -> None:
-        """Before each scanned page (they take seconds): progress, and the chance to stop - what was read is kept."""
-        if self.gate is not None:
-            self.gate.check()
+        """After each scanned page (they take seconds)."""
         if n == 1 or n % 10 == 0 or n == total:
             self.progress(f"    OCR: scanned page {n}/{total}")
 
@@ -571,7 +587,7 @@ class Ingestor:
         q = DocQuality(pdf=path.suffix.lower() == ".pdf")
         try:
             doc: LoadedDocument = load_document(path, extract_tables=cfg.chunking.extract_tables,
-                                                ocr=OcrOptions(digest, cfg.vlm_cache_dir, self._ocr_page) if cfg.chunking.ocr else None)
+                                                ocr=OcrOptions(digest, cfg.vlm_cache_dir, self._ocr_page, self.gate.check) if cfg.chunking.ocr else None)
         except IngestStopped:
             raise
         except OSError as exc:
@@ -664,6 +680,11 @@ class Ingestor:
                 q.issue("ocr_doubtful", "parse", count=sum(lost.values()), pages=[n for n, x in lost.items() if x][:30])
         if doc.unread_pages and chunks:
             q.issue("pages_unread", "parse", count=len(doc.unread_pages), pages=doc.unread_pages[:30])
+        for code, pages in (("ocr_foreign", doc.foreign_pages), ("ocr_pictures", doc.picture_pages), ("garbled", doc.garbled_pages)):
+            if pages:
+                q.issue(code, "parse", count=len(pages), pages=pages[:30])
+        if any("ends in the middle" in w for w in warnings):
+            q.issue("cut_off", "read")
         q.chunks = len(chunks)
 
         table_sections: dict[int, str] = {}
@@ -691,7 +712,9 @@ class Ingestor:
         metadata = dict(doc.metadata)
         if doc.ocr_pages or doc.unread_pages:
             metadata["ocr_version"] = ocr_reader.OCR_VERSION if ocr_ready(cfg) else 0
-        metadata.update({"ocr_pages": doc.ocr_pages, "unread_pages": doc.unread_pages, "figure_pages": figure_pages, "llm": meta.llm, "doc_key": meta.doc_key,
+        if path.suffix.lower() == ".pdf":
+            metadata["look_version"] = LOOK_VERSION
+        metadata.update({"ocr_pages": doc.ocr_pages + doc.foreign_pages, "unread_pages": doc.unread_pages, "figure_pages": figure_pages, "llm": meta.llm, "doc_key": meta.doc_key,
                          "version": meta.version, "part": meta.part})
         retry_info = None
         if retry_of is not None:

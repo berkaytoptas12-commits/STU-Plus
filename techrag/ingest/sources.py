@@ -203,7 +203,7 @@ def scan_root(root: str | Path, max_files: int = 200_000, exclude: tuple = (), s
 
 @dataclass
 class PlanItem:
-    action: str            # new | changed | settings | moved | duplicate | touched | restored | unchanged |
+    action: str            # new | changed | settings | check | moved | duplicate | touched | restored | unchanged |
     #                        missing | unreachable
     rel: str
     bucket: str = ""
@@ -282,6 +282,8 @@ def plan_changes(scan: ScanResult, docs: list, fingerprint: str, root_id: Option
             it.action, it.reason = "settings", "scanned pages can be read now, or better than before"
         elif it.action == "unchanged" and d.missing:
             it.action = "restored"
+        elif it.action == "unchanged" and ocr and _never_looked(d):
+            it.action, it.reason = "check", "a quick look for scanned or unreadable pages"
         items.append(it)
     for d in gone:
         if d.id in reused:
@@ -293,6 +295,13 @@ def plan_changes(scan: ScanResult, docs: list, fingerprint: str, root_id: Option
             items.append(PlanItem("missing", d.rel_path, d.bucket, d.bucket_id, doc_id=d.id,
                                   reason="file not found in the folder"))
     return items
+
+
+def _never_looked(doc) -> bool:
+    """Indexed before the reader could tell pages whose text is missing or nonsense (techrag.ingest.pagekind)."""
+    from techrag.ingest.pagekind import LOOK_VERSION
+
+    return str(doc.path).lower().endswith(".pdf") and (getattr(doc, "metadata", None) or {}).get("look_version") != LOOK_VERSION
 
 
 def _read_worse(doc) -> bool:
@@ -314,7 +323,7 @@ def plan_summary(items: list[PlanItem]) -> dict:
     counts: dict[str, int] = {}
     for it in items:
         counts[it.action] = counts.get(it.action, 0) + 1
-    work = {"new", "changed", "settings"}
+    work = {"new", "changed", "settings", "check"}
     return {"counts": counts, "to_process": sum(counts.get(a, 0) for a in work),
             "reused": counts.get("moved", 0) + counts.get("duplicate", 0),
             "missing": [it.rel for it in items if it.action == "missing"][:MAX_LIST],

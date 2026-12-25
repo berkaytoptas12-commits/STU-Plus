@@ -944,6 +944,14 @@ class Store:
             con.executemany("UPDATE documents SET missing=? WHERE id=?", [(1 if missing else 0, i) for i in ids])
             self._bump_version(con)
 
+    def note_metadata(self, doc_id: int, **values) -> None:
+        """Add values to a document's metadata; its content stays as it is."""
+        self._writable()
+        with self.connect() as con:
+            row = con.execute("SELECT metadata FROM documents WHERE id=?", (doc_id,)).fetchone()
+            if row:
+                con.execute("UPDATE documents SET metadata=? WHERE id=?", (json.dumps({**json.loads(row["metadata"] or "{}"), **values}, ensure_ascii=False), doc_id))
+
     def update_source(self, doc_id: int, **fields) -> None:
         """Record a new location/stat for unchanged content (touched or moved file) - no re-processing."""
         self._writable()

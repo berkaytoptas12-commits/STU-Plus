@@ -95,6 +95,14 @@ def _no_org_settings(tmp_path, monkeypatch):
     org._reset()
 
 
+@pytest.fixture(autouse=True)
+def _ocr_in_this_process(monkeypatch):
+    """Helper processes (techrag.ingest.ocrpool) have tests of their own; elsewhere a test can replace the reader."""
+    from techrag.ingest import ocrpool
+
+    monkeypatch.setattr(ocrpool, "WORKERS", 0)
+
+
 @pytest.fixture()
 def fake() -> FakeOpenAI:
     return FakeOpenAI()

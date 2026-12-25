@@ -20,8 +20,10 @@ from typing import Optional
 FATAL_STAGES = ("read", "parse", "embedding", "index_write", "other")
 # issues that leave a document partially processed (a retry may fix them)
 PARTIAL_CODES = {"vlm_failed", "metadata_failed"}
+# issues that leave text out of the index: the document must not look fine
+LOST_CODES = {"no_text", "garbled", "cut_off"}
 # issues that need something else than a retry (OCR, settings)
-NOTE_CODES = {"no_text", "ocr_pages", "ocr_doubtful", "pages_unread", "vlm_disabled", "vlm_over_limit", "table_not_grounded", "rows_unverified",
+NOTE_CODES = {"no_text", "ocr_pages", "ocr_doubtful", "ocr_foreign", "ocr_pictures", "garbled", "cut_off", "pages_unread", "vlm_disabled", "vlm_over_limit", "table_not_grounded", "rows_unverified",
               "table_match_uncertain"}
 
 _URL = re.compile(r"\b[a-z][a-z0-9+.-]*://[^\s'\"<>)\]]+", re.I)
@@ -92,7 +94,7 @@ class DocQuality:
     def status(self) -> str:
         """partial: something of the document is not in the index - to be tried again (PARTIAL_CODES), or because it holds
         no text at all: such a document must not look fine."""
-        return "partial" if any(i["code"] in PARTIAL_CODES or i["code"] == "no_text" for i in self.issues) else "ok"
+        return "partial" if any(i["code"] in PARTIAL_CODES or i["code"] in LOST_CODES for i in self.issues) else "ok"
 
     def record(self, source: dict, title: str, run_id: Optional[int], retry: Optional[dict] = None) -> dict:
         status = self.status

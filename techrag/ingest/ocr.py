@@ -30,9 +30,10 @@ from techrag.config import resource_path, write_text_atomic
 
 log = logging.getLogger("techrag.ocr")
 
-OCR_VERSION = 4         # raised when pages are read differently: cached pages are read again
+OCR_VERSION = 5         # raised when pages are read differently: cached pages are read again
 DPI = 300
-LANGUAGE = "eng"
+LANGUAGE = "eng"        # the engine's accurate model ...
+QUICK = "engfast"       # ... and its small one: several times as fast, and other mistakes
 UNREADABLE = "[?]"      # in place of a number that was read differently every time
 SHEET_SCALE = 1.5       # cells are read enlarged: a decimal point is a few pixels wide
 SECOND_SCALE = 0.8      # the size the page is read in a second time: another picture of the same print, and quick
@@ -43,23 +44,11 @@ _LINE_H, _LINE_V = 0.45, 0.32       # inches: longer dark strokes are ruling lin
 def tessdata() -> Optional[Path]:
     """The folder with the language data, or None when it is not installed (OCR is then not available)."""
     d = resource_path("resources", "tessdata")
-    return d if (d / f"{LANGUAGE}.traineddata").is_file() else None
+    return d if all((d / f"{x}.traineddata").is_file() for x in (LANGUAGE, QUICK)) else None
 
 
 def available() -> bool:
     return tessdata() is not None
-
-
-def is_scanned(page) -> bool:
-    """A page without text whose content is a picture (not an empty page, not a small logo)."""
-    if len(page.get_text("words")) >= MIN_WORDS:
-        return False
-    area = abs(page.rect.width * page.rect.height) or 1.0
-    covered = 0.0
-    for info in page.get_image_info():
-        x0, y0, x1, y1 = info["bbox"]
-        covered = max(covered, max(0.0, x1 - x0) * max(0.0, y1 - y0))
-    return covered >= 0.3 * area
 
 
 # ---------------------------------------------------------------------------------------------- ruling lines
@@ -184,7 +173,7 @@ def _lines(gray: np.ndarray, dpi: int) -> tuple[list[tuple[float, float, float, 
 
 # ------------------------------------------------------------------------------------------------- reading
 
-def _words(gray: np.ndarray, dpi: int) -> list[list]:
+def _words(gray: np.ndarray, dpi: int, model: str = LANGUAGE) -> list[list]:
     """[x0, y0, x1, y1, text] in pixels of what the engine reads in a picture."""
     import pymupdf
 
@@ -192,7 +181,7 @@ def _words(gray: np.ndarray, dpi: int) -> list[list]:
     # (the engine reads nothing from a grey picture handed over as one channel)
     pix = pymupdf.Pixmap(pymupdf.csRGB, w, h, np.repeat(gray[:, :, None], 3, axis=2).tobytes(), False)
     pix.set_dpi(dpi, dpi)
-    with pymupdf.open("pdf", pix.pdfocr_tobytes(language=LANGUAGE, tessdata=str(tessdata()))) as doc:
+    with pymupdf.open("pdf", pix.pdfocr_tobytes(language=model, tessdata=str(tessdata()))) as doc:
         page = doc[0]
         k, m = w / page.rect.width, h / page.rect.height
         return [[x[0] * k, x[1] * m, x[2] * k, x[3] * m, _letters(x[4])] for x in page.get_text("words")
@@ -372,7 +361,7 @@ def _enlarged(gray: np.ndarray, scale: float) -> np.ndarray:
 
 def _second_reading(soft: np.ndarray) -> list[list]:
     """The whole page read once more in another size: a word alone is read worse than in its line."""
-    return [[v / SECOND_SCALE for v in w[:4]] + [w[4]] for w in _words(_enlarged(soft, SECOND_SCALE), int(DPI * SECOND_SCALE))]
+    return [[v / SECOND_SCALE for v in w[:4]] + [w[4]] for w in _words(_enlarged(soft, SECOND_SCALE), int(DPI * SECOND_SCALE), QUICK)]
 
 
 def _compare(numbers: list[list], second: list[list]) -> list[list]:
@@ -442,12 +431,13 @@ def _confirm(gray: np.ndarray, words: list[list], second: list[list], paper: int
     return len(lost)
 
 
-def _raster(page, dpi: int, degrees: float = 0.0):
-    """The page as shown, turned by ``degrees``: (grey picture, matrix from its points back to those of the page)."""
+def _raster(page, dpi: int, degrees: float = 0.0, clip: Optional[tuple] = None):
+    """The page as shown (or an area of it), turned by ``degrees``: (grey picture, matrix from its points back to those of the
+    page)."""
     import pymupdf
 
     m = pymupdf.Matrix(dpi / 72, dpi / 72).prerotate(degrees)
-    pm = page.get_pixmap(matrix=m, colorspace=pymupdf.csGRAY, alpha=False)
+    pm = page.get_pixmap(matrix=m, colorspace=pymupdf.csGRAY, alpha=False, clip=clip)
     back = pymupdf.Matrix(dpi / 72, 0, 0, dpi / 72, pm.x, pm.y) * ~m
     return np.frombuffer(pm.samples, np.uint8).reshape(pm.h, pm.stride)[:, :pm.w], [round(v, 6) for v in back]
 
@@ -493,19 +483,19 @@ def _level(page, turn: int) -> tuple[np.ndarray, list[float]]:
     return _raster(page, DPI, turn - _skew(_raster(page, 100, turn)[0]))
 
 
-def _read(page) -> dict:
+def _read(page, clip: Optional[tuple] = None) -> dict:
     """{words: [[x0, y0, x1, y1, text]], lines: [[x0, y0, x1, y1]], size, back}: in points of the page once it is upright and
-    level; ``back`` leads from there to the page as it is shown."""
+    level; ``back`` leads from there to the page as it is shown. ``clip``: only this area of it, as it lies."""
     turn = 0
     for _ in range(2):
-        gray, back = _level(page, turn)
+        gray, back = _raster(page, DPI, 0, clip) if clip else _level(page, turn)
         lines, clean = _lines(gray, DPI)
         soft = _soft(clean, 2)
         words, second = _words(_soft(soft, 1), DPI), _second_reading(soft)
         if _legible(second) > _legible(words):      # typewriter print is read better small, book print large
             words, second = second, words
         every, now = sum(len(w[4]) for w in words), _legible(words)
-        if turn or every < 30 or now >= 0.55 * every:
+        if clip or turn or every < 30 or now >= 0.55 * every:
             break
         turn = _direction(page, now)
         if not turn:
@@ -546,20 +536,43 @@ def is_text(words: list[list]) -> bool:
     return good >= MIN_WORDS and good >= 0.4 * len(words)
 
 
-def _cache_file(cache_dir: Optional[Path], sha: str, page: int) -> Optional[Path]:
-    return Path(cache_dir) / sha[:24] / f"p{page:05d}_ocr{OCR_VERSION}_{LANGUAGE}{DPI}.json" if cache_dir and sha else None
+def better(words: list, layer: list) -> bool:
+    """Whether what was read on the picture of a page is more of a text than the page's own text layer."""
+    from techrag.ingest.pagekind import common
+
+    now, then = common(words), common(layer)
+    return now >= 3 and now > 2 * then
 
 
-def read_page(page, page_no: int, sha: str = "", cache_dir: Optional[Path] = None) -> dict:
-    cache = _cache_file(cache_dir, sha, page_no)
-    if cache is not None:
-        try:
-            return json.loads(zlib.decompress(base64.b64decode(cache.read_text(encoding="ascii"))))
-        except (OSError, ValueError, zlib.error):
-            pass
+def legible(got: dict) -> bool:
+    """Whether a picture on a page holds writing worth taking over: some words, and mostly words."""
+    words = got["words"]
+    return is_text(words) and len(words) >= 6 and _legible(words) >= 0.4 * sum(len(w[4]) for w in words)
+
+
+def _cache_file(cache_dir: Optional[Path], sha: str, page: int, clip: Optional[tuple]) -> Optional[Path]:
+    part = "_" + "-".join(str(round(v)) for v in clip) if clip else ""
+    return Path(cache_dir) / sha[:24] / f"p{page:05d}{part}_ocr{OCR_VERSION}_{LANGUAGE}{DPI}.json" if cache_dir and sha else None
+
+
+def cached(page_no: int, sha: str, cache_dir: Optional[Path], clip: Optional[tuple] = None) -> Optional[dict]:
+    cache = _cache_file(cache_dir, sha, page_no, clip)
+    if cache is None:
+        return None
+    try:
+        return json.loads(zlib.decompress(base64.b64decode(cache.read_text(encoding="ascii"))))
+    except (OSError, ValueError, zlib.error):
+        return None
+
+
+def read_page(page, page_no: int, sha: str = "", cache_dir: Optional[Path] = None, clip: Optional[tuple] = None) -> dict:
+    got = cached(page_no, sha, cache_dir, clip)
+    if got is not None:
+        return got
     t = time.time()
-    got = _read(page)
+    got = _read(page, clip) if clip else _read(page)
     log.info("page %d read by OCR in %.1f s: %d words, %d lines", page_no, time.time() - t, len(got["words"]), len(got["lines"]))
+    cache = _cache_file(cache_dir, sha, page_no, clip)
     if cache is not None:
         try:
             write_text_atomic(cache, base64.b64encode(zlib.compress(json.dumps(got).encode(), 6)).decode())

@@ -37,17 +37,26 @@ def _ocr(tmp: Path) -> str:
     """The built-in OCR and its language data are in the package and read a picture of the test page."""
     import pymupdf
 
-    from techrag.ingest import ocr
+    from techrag.ingest import ocr, ocrpool, pagekind
 
     assert ocr.available(), "the OCR language data is not bundled"
     _make_pdf(tmp / "page.pdf")
     with pymupdf.open(str(tmp / "page.pdf")) as src, pymupdf.open() as scan:
         page = scan.new_page(width=src[0].rect.width, height=src[0].rect.height)
         page.insert_image(page.rect, stream=src[0].get_pixmap(dpi=200).tobytes("png"))
-        assert ocr.is_scanned(page)
-        words = [w[4] for w in ocr.read_page(page, 1)["words"]]
+        assert pagekind.look(page).kind == "scan"
+        scan.save(str(tmp / "scan.pdf"))
+    before, ocrpool.WORKERS = ocrpool.WORKERS, 1
+    helped = []
+    here, ocrpool._here = ocrpool._here, lambda *a: (helped.append(1), here(*a))
+    try:                # in a helper process, as in the app: the package can start one
+        got = ocrpool.read_pages(tmp / "scan.pdf", [(1, None)])[1, None]
+    finally:
+        ocrpool.WORKERS, ocrpool._here = before, here
+    words = [w[4] for w in got["words"]]
     assert "tRFC" in words and "350" in words, words
-    return f"{len(words)} words"
+    assert not helped, "no helper process could be started for OCR"
+    return f"{len(words)} words in a helper process"
 
 
 def run() -> dict:
