@@ -112,13 +112,18 @@ def readable(text: str) -> str:
 
 
 _TR_UNIT = re.compile(
-    r"(?<![A-Za-zçğıöşüÇĞİÖŞÜ])((?:mili|mikro|nano|piko|kilo|mega|giga)?(?:saniye|volt|amper|metre|ohm|farad|watt|hertz))"
+    r"(?<![A-Za-zçğıöşüÇĞİÖŞÜ])((?:mili|mikro|nano|piko|kilo|mega|giga)?(?:saniye|volt|amper|metre|ohm|farad|watt|hertz|dakika|saat|gün|bar|gram|paskal|kelvin|inç))"
     r"(?:l[iıuü]k)?(?:l[ea]r)?(?:[iıuü]?n[iıuü]n|[iıuü]|[ys][iıuü]|[dt][ea]n?|y?[ea]|n[ea]|y?l[ea])?(?:[dt][iıuü]r)?(?![A-Za-zçğıöşüÇĞİÖŞÜ])", re.I)
 _BRACKET_UNIT = re.compile(r"(?<=\d)\s*[(\[]\s*([^()\[\]\s]{1,8})\s*[)\]]")
 _SUPERSCRIPT = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺", "0123456789-+")
 _TEN = re.compile(r"(?:(?<![\w.,])1(?:[.,]0+)?\s*[×x*·]\s*)?(?<![\w.,])10\s*\^\s*\{?([-+−–]?\d+)\}?")
 _SCIENTIFIC = re.compile(r"(?<![\w.,])(\d+(?:[.,]\d+)?)[eE]([-+−]?\d{1,3})(?!\w)")
 _HEX = re.compile(r"(?<![\w.])(?=[0-9A-F]*[0-9]|[A-F]{2})([0-9A-F]{1,8})h(?!\w)")
+
+
+# "saat" is an hour and a clock: "2 saat çevrimi" are no hours
+_CLOCK = re.compile(r"\bsaat(?=\s+(?:çevrim|darbe|vuruş|periyo|sinyal|kenar|frekans|hız))", re.I)
+_SIGN = re.compile(r"(?<!\w)(?:(eksi|minus|negatif|negative)|artı|plus)\s+(?=\d)", re.I)
 
 
 def _exponent(text: str) -> str:
@@ -185,4 +190,5 @@ def checkable(text: str) -> str:
     # "350 (us)"; one letter in brackets is a mark as often as a unit ("Tablo 3 (A)")
     text = _BRACKET_UNIT.sub(lambda m: f" {m.group(1)}" if (len(m.group(1)) > 1 or m.group(1) in "Ω%") and is_unit_token(m.group(1))
                              else m.group(0), text)
-    return _number_words(_TR_UNIT.sub(r"\1", text))
+    text = _number_words(_TR_UNIT.sub(r"\1", _CLOCK.sub("clock", text)))
+    return _SIGN.sub(lambda m: "-" if m.group(1) else "+", text)        # "eksi 40 °C"

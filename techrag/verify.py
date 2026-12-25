@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import asdict, dataclass, field
-from typing import Callable, Optional, Sequence
+from typing import Any, Callable, Optional, Sequence
 
 from techrag.plain import checkable
 from techrag.prompts import HEADINGS, NOT_FOUND
@@ -91,13 +91,17 @@ def parse_citations(text: str) -> list[int]:
     return nums
 
 
+_CYCLES = re.compile(r"\s*(?:(?:clock|saat)\s+)?(?:cycles?|clocks?|çevrim\w*|[nt]CK)(?![A-Za-z])", re.I)
+
+
 def _bare_numbers(text: str) -> list[str]:
     text = CITATION.sub(" ", text)
     text = _LIST_MARKER.sub(" ", text)
     out = []
     for m in _NUMBER.finditer(text):
         n = m.group(1).rstrip(".,")
-        if n and not (n.isdigit() and len(n) == 1):
+        # (a single digit is mostly a count or a number of the text; "9 cycles" is a value)
+        if n and (not (n.isdigit() and len(n) == 1) or _CYCLES.match(text, m.end())):
             out.append(n)
     return out
 
@@ -348,10 +352,15 @@ def _user_marked(text: str, value: str) -> bool:
     return bool(_USER_MARK.search(text[start:m.start() if m else len(text)]))
 
 
+_RINGLESS = re.compile(r"(?<![\w.,])([-+±−]?\d+(?:[.,]\d+)?)\s?([CF])(?![A-Za-z0-9°])")
+
+
 def _source_quantities(src, text: str) -> list:
     """Every value a source states, with its unit: written together ("1.2 V"), in a table whose unit stands in its
     own cell or column header, and - for a verified parameter row - its min/typ/max with the row's unit."""
     out = find_quantities(text) + table_quantities(text)
+    # Older standards write "-40 C", and OCR loses the small ring. (Only here: a statement's "Tablo 4 C" is no temperature.)
+    out += [q for m in _RINGLESS.finditer(text) for q in find_quantities(f"{m.group(1)} °{m.group(2)}")]
     if src.kind == "parameter":
         p = (src.extra or {}).get("param") or {}
         for key in ("min", "typ", "max"):
@@ -493,6 +502,91 @@ def _listed_under(src, number: str, label: str) -> Optional[set[str]]:
     return own or every
 
 
+# Symbols of electrical and timing parameters; other words in capitals (READ, CKE, RESET) name no quantity.
+_SYMBOL = re.compile(
+    r"(?<![A-Za-z0-9_])(?:t[A-Z][A-Za-z0-9]*|[VI](?:DD|SS|PP|REF|IH|IL|OH|OL|TT|CC|EE|ID|OD|CM|IN|OUT|DIFF|SW|BAT)[A-Za-z0-9]*|"
+    r"R(?:ON|TT|ZQ|DS|TERM)[A-Za-z0-9]*|C(?:IN|IO|OUT|CK|DIO)[A-Za-z0-9]*|f(?:CK|SCL|SW|CLK|MAX)|T(?:A|J|CASE|OPER|STG))"
+    r"(?:_[A-Za-z0-9]+)*(?![A-Za-z0-9_])")
+# What may stand between a symbol and its value: "tRFC (8Gb) için en az 350 ns", "tRFC shall be at least 350 ns".
+_BETWEEN = re.compile(
+    r"(?:\s|[=:≤≥<>~()'’,]|değeri|süresi|için|en|az|fazla|çok|min\w*\.?|max\w*\.?|maks\w*\.?|typ\w*\.?|tipik|olarak|yaklaşık|is|are|of|at|least|most|"
+    r"shall|must|be|a|the|value|time|specified|as|for|device|aygıt\w*|\d+\s?G[bB]?(?:it)?|n?[iıuü]n|d[iıuü]r|s[iıuü])*", re.I)
+_PARTS = re.compile(r"[;\n]|[,.](?=\s)|\s(?:ve|and|ise|while|whereas|iken|but|ancak)\s")
+
+
+def _symbol(text: str) -> str:
+    """One spelling of a symbol: tRFC_min, tRFCmin and tRFC are one parameter."""
+    return re.sub(r"(?:min|max|typ|nom)$", "", text.replace("_", "").lower())
+
+
+def _same_symbol(a: str, b: str) -> bool:
+    return a.startswith(b) or b.startswith(a)       # tRFC / tRFC1, VDD / VDDQ
+
+
+def _stated_values(c: Claim) -> list[tuple[str, Any]]:
+    """(symbol, value) where a statement gives a value to one parameter by its symbol."""
+    out = []
+    if c.header:
+        names = {m.group(0) for m in _SYMBOL.finditer(" ".join([c.text, *c.header]))}
+        if len(names) == 1:
+            out = [(name, q) for v in _row_values(c) if v.unit and (q := _quantity(v.number, v.unit)) for name in names]
+        return out
+    text = checkable(CITATION.sub(" ", c.text))
+    for part in _PARTS.split(text):
+        names = list(_SYMBOL.finditer(part))
+        if len({_symbol(m.group(0)) for m in names}) != 1:
+            continue
+        for q in find_quantities(part):
+            at = part.find(q.text.strip())
+            if at >= names[-1].end() and _BETWEEN.fullmatch(part[names[-1].end():at]):
+                out.append((names[-1].group(0), q))
+    return out
+
+
+def _given_for(src, q) -> Optional[set[str]]:
+    """The symbols a source gives this value for; None when it also gives it without one (nothing can be said then)."""
+    out: set[str] = set()
+    prose, head = [], []
+    lines = src.evidence().split("\n")
+    for i, line in enumerate(lines):
+        s = line.strip()
+        if not s.startswith("|"):
+            prose.append(s)
+            head = []
+            continue
+        if _SEP.match(s):
+            continue
+        cells = _cells(s)
+        if i + 1 < len(lines) and _SEP.match(lines[i + 1].strip()):
+            head = cells
+            continue
+        for j, cell in enumerate(cells):
+            if any(_same_number(q.number, n) for n in _bare_numbers(cell)) or any(q.matches(x) for x in find_quantities(checkable(cell))):
+                names = {m.group(0) for m in _SYMBOL.finditer(s + " " + (head[j] if j < len(head) else ""))}
+                if not names:
+                    return None
+                out |= names
+    for part in _PARTS.split(checkable(" ".join(prose))):
+        if any(q.matches(x) for x in find_quantities(part)):
+            names = {m.group(0) for m in _SYMBOL.finditer(part)}
+            if not names:
+                return None
+            out |= names
+    return out
+
+
+def _check_parameter(c: Claim, docs: list, fail: Callable) -> None:
+    """A value given to another parameter than in the source: "tRCD 350 ns" from "tRFC is 350 ns". Only where every place of the
+    value names a parameter and none of them is the statement's; anything less certain is the judge's."""
+    for name, q in _stated_values(c):
+        given = [_given_for(s, q) for s in docs]
+        found = set().union(*(g for g in given if g))
+        if None in given or not found or any(_same_symbol(_symbol(name), _symbol(x)) for x in found):
+            continue
+        fail("value_other_parameter", f"value '{q.text.strip()}' is given for {', '.join(sorted(found)[:3])} in the cited sources, not for {name}",
+             value=q.text.strip(), symbol=name, found=sorted(found)[:3])
+
+
 def _check_row(c: Claim, docs: list, qty: dict, fail: Callable) -> list[dict]:
     """A table row read with its headings: the unit and the column (min/typ/max) belong to the value as much as in a
     sentence. Returns the origins of the values whose unit was found; what a source contradicts fails."""
@@ -566,6 +660,8 @@ def deterministic_check(claims: list[Claim], registry) -> None:
         text = checkable(CITATION.sub(" ", _row_text(c)))
         quantities = find_quantities(text)
         in_row = _check_row(c, good_docs, qty_all, fail) if c.header else []
+        if good_docs:
+            _check_parameter(c, good_docs, fail)
         for q in quantities:
             origin = None
             for name, srcs in pools:

@@ -424,6 +424,10 @@ def load_pdf(path: Path, extract_tables: bool = True, ocr: Optional[OcrOptions] 
 
     getattr(pymupdf, "no_recommend_layout", lambda: None)()  # silence a stdout advert in newer versions
     doc = pymupdf.open(str(path))
+    if doc.needs_pass:
+        from techrag.ingest.quality import PasswordProtected
+
+        raise PasswordProtected("the PDF is protected by a password")
     blocks: list[Block] = []
     warnings: list[str] = []
     empty_pages = 0

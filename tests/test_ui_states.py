@@ -498,7 +498,7 @@ def test_a_full_rebuild_says_so_and_is_for_once(ui):  # noqa: F811
     text = ui.inner_text("#dlg-folder")
     assert "bütün belgeler (3)" in text and "Yalnızca yeni/değişmiş" not in text
     ui.evaluate("() => document.querySelector('#dlg-folder').close('cancel')")
-    assert not ui.is_checked("#lib-rebuild"), "left ticked, the next small rescan would take hours"
+    ui.wait_for_function("() => !document.querySelector('#lib-rebuild').checked", timeout=5000)      # left ticked, the next small rescan would take hours
 
 
 def test_the_reply_limits_are_saved(ui):  # noqa: F811
@@ -539,3 +539,11 @@ def test_a_library_another_admin_is_writing_is_named(ui):  # noqa: F811
     with ui.expect_event("dialog") as d:
         ui.click("#btn-folder-go")
     assert "ayse (PC-12) yazıyor" in d.value.message and "library_busy" not in d.value.message
+
+
+def test_the_answers_buttons_fit_into_a_narrow_window(ui):  # noqa: F811
+    ui.set_viewport_size({"width": 1100, "height": 700})
+    _ask(ui, Q)
+    ui.wait_for_selector(".msg.assistant .msg-actions:not([hidden])")
+    assert ui.evaluate("""() => { const m = document.querySelector('.msg.assistant').getBoundingClientRect();
+        return [...document.querySelectorAll('.msg.assistant .msg-actions button')].filter((b) => b.offsetParent && b.getBoundingClientRect().right > m.right + 1).length; }""") == 0

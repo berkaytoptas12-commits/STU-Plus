@@ -292,3 +292,20 @@ def test_documents_indexed_before_are_looked_at_once(cfg, engine, registry, clie
     new = next(d for d in engine.shared.documents() if d.path == "gen/ARINC_scan.pdf")
     engine.shared.note_metadata(new.id, look_version=None, ocr_pages=[], unread_pages=[], ocr_version=None)
     assert run().updated == ["gen/ARINC_scan.pdf"] and not run().updated
+
+
+def test_a_file_with_a_password_is_named_as_that(tmp_path, cfg, engine):
+    from techrag.ingest.pipeline import Ingestor
+    from techrag.ingest.quality import PasswordProtected
+
+    p = page_with(tmp_path / "x.pdf", text=BODY)
+    (cfg.sources_dir / "gen").mkdir(exist_ok=True)
+    with pymupdf.open(str(p)) as d:
+        d.save(str(cfg.sources_dir / "gen" / "locked.pdf"), encryption=pymupdf.PDF_ENCRYPT_AES_256, user_pw="a", owner_pw="b")
+        d.save(str(tmp_path / "nocopy.pdf"), encryption=pymupdf.PDF_ENCRYPT_AES_256, user_pw="", owner_pw="b", permissions=0)
+    with pytest.raises(PasswordProtected):
+        load_pdf(cfg.sources_dir / "gen" / "locked.pdf")
+    assert "bus timing" in text_of(load_pdf(tmp_path / "nocopy.pdf")), "only copying is forbidden: it opens"
+    Ingestor(cfg, engine.shared, engine.embedder, engine.domains).run()
+    q = engine.shared.quality()["gen/locked.pdf"]
+    assert q["status"] == "failed" and [i["code"] for i in q["data"]["issues"]] == ["password"]

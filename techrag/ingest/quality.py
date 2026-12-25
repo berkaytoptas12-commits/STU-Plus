@@ -58,6 +58,10 @@ class IngestFailure(Exception):
         self.cause = cause
 
 
+class PasswordProtected(ValueError):
+    """The file opens only with a password: there is nothing to retry, the user has to save a copy without it."""
+
+
 class RetryNotBetter(Exception):
     """A retry would replace a document with a result that has more failed pages: the existing index is kept."""
 
@@ -128,7 +132,7 @@ def failure_record(exc: BaseException, source: dict, title: str, run_id: Optiona
     if kept and not last_ok:
         last_ok = indexed_at
     data = {"title": title, "source": _source(source),
-            "issues": [{"code": f"{stage}_failed", "stage": stage,
+            "issues": [{"code": "password" if isinstance(cause, PasswordProtected) else f"{stage}_failed", "stage": stage,
                         "detail": scrub(f"{cause.__class__.__name__}: {cause}")}]}
     if previous and previous.get("data"):  # what the usable index still holds (from its last processing)
         prev = previous["data"]

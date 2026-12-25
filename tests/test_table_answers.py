@@ -220,3 +220,46 @@ def test_a_source_that_says_max_in_the_name_of_a_row():
     source = "| Item | Value | Unit |\n|---|---|---|\n| tAA (max) | 18 | ns |\n| Minimum pulse width | 5 | ns |"
     assert codes(source, row(["Parametre", "Max (ns)"], ["tAA", "18 [1]"])) == []
     assert codes(source, row(["Parametre", "Min (ns)"], ["tAA", "18 [1]"])) == ["value_other_column"]
+
+
+# ------------------------------------------------------------------------------------------------ 0.1.14
+
+ENVIRONMENT = """The operating temperature is -40 C to +125 C. Vibration is 20 g. Pressure 15 psi. Drift 100 ppm. The mass is 2.5 kg. Ambient pressure
+100 kPa. The case is at 85 °C. The MTBF is 50000 hours. It shall accept 5 to 7 cycles. The connector is 12 cm wide. CAS latency is nine cycles."""
+
+
+@pytest.mark.parametrize("wrong,right", [
+    ("Titreşim 20 kg'dır", "Titreşim 20 g'dır"), ("Basınç 15 bar'dır", "Basınç 15 psi'dir"), ("Basınç 100 Pa'dır", "Basınç 1 bar'dır"),
+    ("Kayma 100 ppb'dir", "Kayma 100 ppm'dir"), ("Kütle 2.5 gramdır", "Kütle 2500 gramdır"), ("Kasa 85 °F'dir", "Kasa 85 °C'dir"),
+    ("MTBF 50000 dakikadır", "MTBF 50000 saattir"), ("Genişlik 12 mm'dir", "Genişlik 120 mm'dir"), ("Sıcaklık eksi 45 °C'den başlar", "Sıcaklık eksi 40 °C'den başlar"),
+    ("Sıcaklık 40 °C'den başlar", "Temperature starts at minus 40 °C"), ("5 ila 9 mm genişlik", "Kütle 2,5 kilogramdır"),
+    ("3 saat çevrimi kabul edilir", "7 saat çevrimi kabul edilir"), ("CAS gecikmesi 8 çevrimdir", "CAS gecikmesi 9 çevrimdir")])
+def test_units_of_environment_time_and_cycles(wrong, right):
+    assert codes(ENVIRONMENT, wrong + " [1].") and not codes(ENVIRONMENT, right + " [1].")
+
+
+PAIRS = ("The refresh cycle time tRFC is 350 ns; the row precharge time tRP is 13.75 ns. A REFRESH command is issued every tREFI = 7.8 us. "
+         "tRC = tRAS + tRP = 48.75 ns. VDD is 1.2 V +/- 5 %; VDDQ shall equal VDD. The minimum time is 15 ns.")
+SYMBOLS = ("| Parameter | Symbol | Min | Max | Unit |\n|---|---|---|---|---|\n| Refresh cycle | tRFC1 | 350 | - | ns |\n| Precharge | tRP | 13.75 | - | ns |\n"
+           "| Column delay | tRCD | 13.75 | - | ns |")
+
+
+@pytest.mark.parametrize("source,claim", [
+    (PAIRS, "tRCD 350 ns'dir [1]."), (PAIRS, "tREFI = 350 ns [1]."), (PAIRS, "VPP 1.2 V'tur [1]."), (SYMBOLS, "tRP (8Gb) için en az 350 ns [1]."),
+    (SYMBOLS, "| Sembol | Min (ns) |\n|---|---|\n| tRCD | 350 [1] |")])
+def test_a_value_of_another_parameter_is_stopped(source, claim):
+    assert codes(source, claim) == ["value_other_parameter"]
+
+
+def test_two_parameters_that_changed_their_values():
+    assert codes(PAIRS, "tRFC 13,75 ns, tRP 350 ns'dir [1].") == ["value_other_parameter"] * 2
+
+
+@pytest.mark.parametrize("source,claim", [
+    (PAIRS, "tRFC 350 ns'dir [1]."), (PAIRS, "tRC en az 48.75 ns'dir [1]."), (PAIRS, "VDDQ 1.2 V olmalıdır [1]."), (SYMBOLS, "tRFC en az 350 ns [1]."),
+    (SYMBOLS, "tRCD ve tRP 13.75 ns'dir [1]."), (SYMBOLS, "| | tRFC1 | tRP |\n|---|---|---|\n| Min | 350 ns | 13.75 ns [1] |"),
+    # not certain: the judge's
+    (PAIRS, "tCCD 15 ns [1]."), (PAIRS, "7.8 us aralıkla verilen her REFRESH komutundan sonra tRFC beklenir [1]."),
+    (PAIRS, "tRFC boyunca komut verilemez, 7.8 us'de bir yenileme gerekir [1].")])
+def test_the_check_of_parameters_stops_nothing_right(source, claim):
+    assert codes(source, claim) == []

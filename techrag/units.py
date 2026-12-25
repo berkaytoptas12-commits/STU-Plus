@@ -37,7 +37,23 @@ BASES: dict[str, tuple[str, float, bool]] = {
     # a small b is a bit only with its prefix ("16 Gb"); alone it is a letter
     **{f"{p}b": ("bit", PREFIX[p], False) for p in "kKMGT"},
     "minute": ("s", 60.0, False), "minutes": ("s", 60.0, False), "dakika": ("s", 60.0, False),
-    "hour": ("s", 3600.0, False), "hours": ("s", 3600.0, False),
+    "hour": ("s", 3600.0, False), "hours": ("s", 3600.0, False), "hr": ("s", 3600.0, False), "hrs": ("s", 3600.0, False),
+    "saat": ("s", 3600.0, False), "day": ("s", 86400.0, False), "days": ("s", 86400.0, False), "gün": ("s", 86400.0, False),
+    "cm": ("m", 0.01, False), "yard": ("m", 0.9144, False), "yards": ("m", 0.9144, False),
+    # pressure, mass, acceleration, torque: environmental requirements (MIL-STD-810, DO-160) are full of them
+    "Pa": ("Pa", 1.0, True), "hPa": ("Pa", 100.0, False), "bar": ("Pa", 1e5, True), "bars": ("Pa", 1e5, False), "atm": ("Pa", 101325.0, False),
+    "psi": ("Pa", 6894.757293, False), "psia": ("Pa", 6894.757293, False), "psig": ("Pa", 6894.757293, False),
+    "kg": ("kg", 1.0, False), "mg": ("kg", 1e-6, False), "gram": ("kg", 1e-3, False), "grams": ("kg", 1e-3, False),
+    "kilogram": ("kg", 1.0, False), "kilograms": ("kg", 1.0, False), "lb": ("kg", 0.45359237, False), "lbs": ("kg", 0.45359237, False),
+    "pound": ("kg", 0.45359237, False), "pounds": ("kg", 0.45359237, False),
+    "g": ("g", 1.0, False),         # shock and vibration ("20 g"); a mass is written in kg, mg or "grams". (G is a density: "8G")
+    "Nm": ("Nm", 1.0, False), "N·m": ("Nm", 1.0, False), "N-m": ("Nm", 1.0, False), "rpm": ("rpm", 1.0, False),
+    "°F": ("degF", 1.0, False), "° F": ("degF", 1.0, False), "℉": ("degF", 1.0, False), "degF": ("degF", 1.0, False),
+    "deg F": ("degF", 1.0, False), "degrees F": ("degF", 1.0, False), "degrees Fahrenheit": ("degF", 1.0, False),
+    "kelvin": ("K", 1.0, False), "ppb": ("ppb", 1.0, False),
+    "dBi": ("dBi", 1.0, False), "dBc": ("dBc", 1.0, False), "dBV": ("dBV", 1.0, False), "dBµV": ("dBµV", 1.0, False), "dBuV": ("dBµV", 1.0, False),
+    "J": ("J", 1.0, True), "eV": ("eV", 1.0, True), "VA": ("VA", 1.0, True), "Wh": ("Wh", 1.0, True), "Ah": ("Ah", 1.0, True),
+    "mT": ("T", 1e-3, False), "lux": ("lux", 1.0, False), "krad": ("rad", 1e3, False), "Mrad": ("rad", 1e6, False),
 }
 
 
@@ -75,7 +91,7 @@ NUM_RE = r"[-+±]?\d+(?:[.,]\d+)*"
 # its unit are what the verifier compares; whether "peak-to-peak" was kept is the judge's question.
 _SUFFIX = r"(?P<suf>pp|p-p|ppd|PP|P-P|dc|DC|ac|AC|rms|RMS|pk|PK|aux)?"
 _QTY = re.compile(
-    r"(?<![\w.,])(?P<a>" + NUM_RE + r")(?:\s*(?:–|-|to|ile|~|\.\.\.?)\s*(?P<b>" + NUM_RE + r"))?"
+    r"(?<![\w.,])(?P<a>" + NUM_RE + r")(?:\s*(?:–|-|to|ile|ila|~|\.\.\.?)\s*(?P<b>" + NUM_RE + r"))?"
     r"(?:\s?|-)(?P<u>" + UNIT_RE + r")" + _SUFFIX + r"(?![A-Za-z0-9])"   # "1.2 V", "1.2V", "1.2-V signaling"
 )
 # Turkish writes the sign first: "%5", "%45-55", "yüzde 5".
@@ -165,6 +181,9 @@ def strip_marks(text: str) -> str:
     return _FOOTNOTE_MARK.sub("", text)
 
 
+_CLOCK_WORD = re.compile(r"\s+(?:çevrim|darbe|vuruş|periyo|sinyal|kenar|frekans|hız)", re.I)
+
+
 def find_quantities(text: str) -> list[Quantity]:
     out: list[Quantity] = []
     text = strip_marks(normalize_signs(text))
@@ -172,6 +191,8 @@ def find_quantities(text: str) -> list[Quantity]:
         info = unit_info(m.group("u"))
         if not info:
             continue
+        if m.group("u") == "saat" and _CLOCK_WORD.match(text, m.end()):
+            continue                # "2 saat çevrimi": a clock, no hours
         base, factor = info
         if m.group("suf") and base not in ("V", "A"):
             continue
