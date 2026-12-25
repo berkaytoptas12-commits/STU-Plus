@@ -327,13 +327,23 @@ th { font-weight: bold; }
 """
 
 
+# A word longer than the line would be cut off at the margin: it may break (a zero-width space) after 48 characters.
+_BREAK, _MAY_BREAK = re.compile(r"(\S{48})(?=\S)"), "\\1\u200b"
+
+
 def _html_runs(runs) -> str:
     tag = {"b": ("<b>", "</b>"), "i": ("<i>", "</i>"), "code": ('<span class="code">', "</span>"), "cite": ('<span class="cite">', "</span>"),
            "": ("", "")}
-    return "".join(f"{tag[s][0]}{html.escape(_clean(t))}{tag[s][1]}" for s, t in runs)
+    return "".join(f"{tag[s][0]}{html.escape(_BREAK.sub(_MAY_BREAK, _clean(t)))}{tag[s][1]}" for s, t in runs)
 
 
-def _body(title: str, turns: list[Turn], lang: str, made: str, images: dict[str, bytes]) -> str:
+def _as_lines(b: Block) -> str:
+    """A table with more columns than any page holds: each row as "column: value; ..."."""
+    head = [_html_runs(c) for c in b.rows[0]]
+    return "".join("<p>" + "; ".join(f"<b>{h or '-'}:</b> {_html_runs(c)}" for h, c in zip(head, row) if c) + "</p>" for row in b.rows[1:])
+
+
+def _body(title: str, turns: list[Turn], lang: str, made: str, images: dict[str, bytes], lines: bool = False) -> str:
     words, e = TEXT.get(lang, TEXT["en"]), lambda x: html.escape(_clean(x))
     out = [f"<h1>{e(title)}</h1><p class=\"small\">{e(made)}</p><p class=\"small\"><i>{e(words['remark'])}</i></p>"]
     for k, t in enumerate(turns):
@@ -345,6 +355,8 @@ def _body(title: str, turns: list[Turn], lang: str, made: str, images: dict[str,
             elif b.kind == "item":
                 mark = f"{b.number}." if b.number else "•"
                 out.append(f"<p style=\"margin-left:{14 * (b.level + 1)}pt; text-indent:-11pt; margin-bottom:2pt\">{mark}&#160; {_html_runs(b.runs)}</p>")
+            elif b.kind == "table" and b.rows and lines:
+                out.append(_as_lines(b))
             elif b.kind == "table" and b.rows:
                 rows = "".join("<tr>" + "".join(f"<{'th' if i == 0 else 'td'}>{_html_runs(c) or '&#160;'}</{'th' if i == 0 else 'td'}>" for c in r) + "</tr>"
                                for i, r in enumerate(b.rows))
@@ -367,30 +379,46 @@ def _body(title: str, turns: list[Turn], lang: str, made: str, images: dict[str,
     return "".join(out)
 
 
+def _laid_out(body: str, images: dict[str, bytes], paper: str, scale: float) -> tuple[bytes, bool]:
+    """The document on this paper, and whether everything was as wide as the page: what is wider is cut off, unsaid."""
+    import pymupdf
+
+    archive = pymupdf.Archive()
+    for name, png in images.items():
+        archive.add(png, name)
+    css = re.sub(r"([\d.]+)pt", lambda m: f"{float(m.group(1)) * scale:.2f}pt", _CSS)
+    story = pymupdf.Story(f"<html><body>{body}</body></html>", user_css=css, archive=archive)
+    buf = io.BytesIO()
+    writer = pymupdf.DocumentWriter(buf)
+    page = pymupdf.paper_rect(paper)
+    where, more, fits = page + (56, 50, -56, -56), 1, True
+    for _ in range(400):            # (a picture taller than the page would never be placed)
+        if not more:
+            break
+        dev = writer.begin_page(page)
+        more, filled = story.place(where)
+        fits = fits and filled[2] <= where.x1 + 1
+        story.draw(dev)
+        writer.end_page()
+    writer.close()
+    return buf.getvalue(), fits
+
+
 def to_pdf(title: str, turns: list[Turn], lang: str, made: str) -> bytes:
     import pymupdf
 
     images: dict[str, bytes] = {}
     body = _body(title, turns, lang, made, images)
-    archive = pymupdf.Archive()
-    for name, png in images.items():
-        archive.add(png, name)
-    story = pymupdf.Story(f"<html><body>{body}</body></html>", user_css=_CSS, archive=archive)
-    buf = io.BytesIO()
-    writer = pymupdf.DocumentWriter(buf)
-    page = pymupdf.paper_rect("a4")
-    where, more = page + (56, 50, -56, -56), 1
-    for _ in range(400):            # (a picture taller than the page would never be placed)
-        if not more:
+    for paper, scale in (("a4", 1.0), ("a4-l", 1.0), ("a4-l", 0.75)):      # a table of many columns: sideways, then smaller
+        data, fits = _laid_out(body, images, paper, scale)
+        if fits:
             break
-        dev = writer.begin_page(page)
-        more, _filled = story.place(where)
-        story.draw(dev)
-        writer.end_page()
-    writer.close()
-    with pymupdf.open("pdf", buf.getvalue()) as d:
+    else:
+        images = {}
+        data, _ = _laid_out(_body(title, turns, lang, made, images, lines=True), images, "a4", 1.0)
+    with pymupdf.open("pdf", data) as d:
         for i, p in enumerate(d):
-            p.insert_text((page.width - 90, page.height - 30), f"{i + 1} / {len(d)}", fontsize=8, color=(0.4, 0.4, 0.4))
+            p.insert_text((p.rect.width - 90, p.rect.height - 30), f"{i + 1} / {len(d)}", fontsize=8, color=(0.4, 0.4, 0.4))
         d.set_metadata({"title": _clean(title)[:250], "creator": made, "producer": "STU Plus"})
         d.subset_fonts()
         return d.tobytes(garbage=3, deflate=True)

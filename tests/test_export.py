@@ -111,3 +111,21 @@ def test_the_marked_piece_of_the_page_comes_from_the_right_document(engine, cfg,
         assert r.status_code == 200 and pictures(r.content) == 0, "never another document's page"
         assert c.post("/api/export", json={"format": "exe", "turns": [raw]}).status_code == 422
         assert c.post("/api/export", json={"format": fmt, "turns": []}).status_code == 422
+
+
+@pytest.mark.parametrize("columns,width", [(5, 595), (12, 842), (19, 842), (40, 595)])
+def test_no_column_of_a_wide_table_is_lost(columns, width):
+    """Beyond the page's edge a table was cut off without a word: values were missing from the report."""
+    head = "| " + " | ".join(f"Sütun{j}" for j in range(columns)) + " |\n|" + "---|" * columns
+    rows = "\n".join("| " + " | ".join(f"v{i}x{j}" for j in range(columns)) + " |" for i in range(3))
+    data = export.make("pdf", "", [turn(head + "\n" + rows)], "tr", "STU Plus")
+    text = text_of("pdf", data)
+    assert all(f"v{i}x{j}" in text for i in range(3) for j in range(columns)) and f"Sütun{columns - 1}" in text
+    with pymupdf.open("pdf", data) as d:
+        assert round(d[0].rect.width) == width
+        assert all(w[2] < p.rect.width - 40 for p in d for w in p.get_text("words"))
+
+
+def test_a_long_word_is_not_cut_off():
+    text = text_of("pdf", export.make("pdf", "", [turn("Özet " + "0123456789" * 30 + " [1].")], "tr", "STU Plus"))
+    assert sum(text.count(c) for c in "56789") >= 150
