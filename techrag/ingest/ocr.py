@@ -30,11 +30,12 @@ from techrag.config import resource_path, write_text_atomic
 
 log = logging.getLogger("techrag.ocr")
 
-OCR_VERSION = 2         # raised when pages are read differently: cached pages are read again
+OCR_VERSION = 4         # raised when pages are read differently: cached pages are read again
 DPI = 300
 LANGUAGE = "eng"
 UNREADABLE = "[?]"      # in place of a number that was read differently every time
 SHEET_SCALE = 1.5       # cells are read enlarged: a decimal point is a few pixels wide
+SECOND_SCALE = 0.8      # the size the page is read in a second time: another picture of the same print, and quick
 MIN_WORDS = 3           # fewer: the picture is no page of text
 _LINE_H, _LINE_V = 0.45, 0.32       # inches: longer dark strokes are ruling lines, not letters
 
@@ -76,6 +77,7 @@ def _threshold(a: np.ndarray) -> float:
 
 
 _FREE = 6           # pixels: how close to a line the paper must show on both sides (the letters of small print are taller)
+_THICK = 9          # rows (2 points) at 300 dpi: ruling lines on a level page are thinner
 _CLIP = 12          # grey levels: a pixel is no "darker" than this, so that a few black letters do not weigh like a line
 
 
@@ -133,9 +135,10 @@ def _strokes(mask: np.ndarray, depth: np.ndarray, length: float) -> list[tuple[i
     for y in np.flatnonzero(mask.any(axis=1)).tolist():
         row = np.flatnonzero(np.diff(np.concatenate(([0], mask[y].astype(np.int8), [0])))).tolist()
         for x0, x1 in zip(row[::2], row[1::2]):
-            hit = next((s for s in open_ if s[1] >= y - 3 and s[2] - 6 <= x1 and x0 <= s[3] + 6), None)
-            if hit is not None:
-                hit[1], hit[2], hit[3] = y, min(hit[2], x0), max(hit[3], x1)
+            hits = [s for s in open_ if s[1] >= y - 3 and s[2] - 6 <= x1 and x0 <= s[3] + 6]
+            if hits:            # (the pale edge of a line comes in pieces: the full row makes one of them)
+                hits[0][:] = [min(s[0] for s in hits), y, min(x0, *(s[2] for s in hits)), max(x1, *(s[3] for s in hits))]
+                open_ = [s for s in open_ if not any(s is h for h in hits[1:])]
             elif x1 - x0 > 8:
                 open_.append([y, y, x0, x1])
         done += [s for s in open_ if s[1] < y - 3]
@@ -144,6 +147,8 @@ def _strokes(mask: np.ndarray, depth: np.ndarray, length: float) -> list[tuple[i
     for y0, y1, x0, x1 in done + open_:
         if x1 - x0 < length:
             continue
+        if y1 - y0 >= _THICK and depth[y0:y1 + 1, x0:x1].mean() < 0.85 * _CLIP:
+            continue        # a line of bold print: as high as its letters, and half paper; a bar is all ink
         above = depth[max(0, y0 - _FREE):y0, x0:x1].mean(axis=1)
         below = depth[y1 + 1:y1 + 1 + _FREE, x0:x1].mean(axis=1)
         if (not len(above) or above.min() < 0.2 * _CLIP) and (not len(below) or below.min() < 0.2 * _CLIP) \
@@ -265,39 +270,142 @@ def _blobs(mask: np.ndarray) -> list[tuple[int, int, int, int, int]]:
     return out
 
 
-def _has_point(gray: np.ndarray, word: list, paper: int) -> bool:
-    """Whether a small dot stands at the foot of a word, between its letters: the decimal point the reading must have."""
+def _points(gray: np.ndarray, word: list, paper: int) -> tuple[int, list[int]]:
+    """The points printed inside a word - small dots at its foot, between its letters: (letters, letters before each dot).
+    A point stands alone also when paler ink counts; the foot of a badly printed 2 is then part of the 2 again."""
+    return min((_dots(gray, word, paper, level) for level in (0.35, 0.25)), key=lambda p: len(p[1]))
+
+
+def _dots(gray: np.ndarray, word: list, paper: int, level: float) -> tuple[int, list[int]]:
     y, x = max(0, int(word[1]) - 3), max(0, int(word[0]) - 3)
     ink = paper - gray[y:int(word[3]) + 8, x:int(word[2]) + 4].astype(float)
     if ink.size == 0 or ink.shape[1] > 900:
-        return False
-    spots = _blobs(ink > 0.35 * np.percentile(ink, 97))
+        return 0, []
+    spots = _blobs(ink > level * np.percentile(ink, 97))
     big = [b for b in spots if b[3] - b[1] > 0.45 * ink.shape[0]]
     if len(big) < 2:
-        return False
+        return len(big), []
     foot = float(np.median([b[3] for b in big]))
     size = foot - float(np.median([b[1] for b in big])) + 1
     first, last = min(b[0] for b in big), max(b[2] for b in big)
-    return any(b[2] - b[0] < 0.32 * size and b[3] - b[1] < 0.32 * size and b[4] >= max(2.0, 0.006 * size * size)
-               and b[1] > foot - 0.33 * size and b[3] <= foot + 0.12 * size and first < b[0] and b[2] < last for b in spots)
+    dots = sorted(b[0] for b in spots if b[2] - b[0] < 0.32 * size and b[3] - b[1] < 0.32 * size and b[4] >= max(2.0, 0.006 * size * size)
+                  and b[1] > foot - 0.33 * size and b[3] <= foot + 0.12 * size and first < b[0] and b[2] < last)
+    return len(big), [sum((b[0] + b[2]) / 2 < x for b in big) for x in dots]
 
 
-def _confirm(gray: np.ndarray, words: list[list], paper: int, before: np.ndarray) -> int:
-    """Every word with a digit is read a second time on its own, larger; where the two readings differ a third one
-    decides, and a number no two readings agree on is not guessed: it becomes UNREADABLE. So does one whose decimal point is
+def _paragraph(text: str, letters: int, dots: list[int]) -> str:
+    """A paragraph number with its points where they are seen ("4.4.1.1", often read as "44.1.1"); "" when it is none or a
+    point's place is not certain (two letters grown together)."""
+    plain = _digits(text).replace(".", "")
+    figures = plain.replace("-", "")
+    if len(dots) < 2 or not figures.isdigit() or len(figures) != letters or sorted(set(dots)) != dots:
+        return ""
+    out, n = "", 0
+    for ch in plain:
+        out += "." if ch != "-" and n in dots else ""
+        out += ch
+        n += ch != "-"
+    return out
+
+
+def _with_points(text: str, letters: int, dots: list[int]) -> str:
+    """A word whose printed points were not all read. A paragraph number gets them back; a value does not - one dot more or
+    less is another value, or a speck."""
+    core = _digits(text)
+    read, n = [], 0                 # letters before each point as it was read
+    for ch in core:
+        if ch in ".,:;":
+            read.append(n)
+        n += ch not in ".,:;-'"
+    if len(dots) < len(read) or len(dots) == len(read) and (n != letters or read == dots):
+        return text
+    if len(read) == 1 and core.replace(".", "").replace("-", "").isdigit() and set(read) < set(dots):
+        return text                 # 150.4 with a speck after the 1: "1.50.4" is no value, and both readings say 150.4
+    return ("." in core and _paragraph(core, letters, dots)) or UNREADABLE
+
+
+def _soft(gray: np.ndarray, times: int) -> np.ndarray:
+    """The picture a little smoothed: the grain of the scan falls apart, the strokes stay. Thin typewriter print is hardly
+    read without it (78 % of the words, 99 % with it; other print is read as before)."""
+    a = gray.astype(np.float32)
+    for _ in range(times):
+        p = np.pad(a, 1, mode="edge")
+        p = p[:-2] + 2 * p[1:-1] + p[2:]
+        a = (p[:, :-2] + 2 * p[:, 1:-1] + p[:, 2:]) / 16
+    return np.ascontiguousarray(np.clip(a + 0.5, 0, 255).astype(np.uint8))
+
+
+def _fit(gray: np.ndarray, words: list[list], paper: int) -> None:
+    """The engine's boxes can end before the last figure ("4-12" boxed as "4-1"): each word with a digit is widened over the
+    ink that goes on without a gap, up to its neighbour. Read again in the short box, 350 would be confirmed as 35."""
+    h, w = gray.shape
+    for word in words:
+        if not any(ch.isdigit() for ch in word[4]):
+            continue
+        y0, y1 = max(0, int(word[1])), min(h, int(word[3]) + 1)
+        gap = max(4, int(0.3 * (y1 - y0)))
+        same = [o for o in words if o is not word and min(o[3], word[3]) - max(o[1], word[1]) > 0.4 * (y1 - y0)]
+        right = min((o[0] for o in same if o[0] > (word[0] + word[2]) / 2), default=w) - 3
+        left = max((o[2] for o in same if o[2] < (word[0] + word[2]) / 2), default=0) + 3
+        dark = (paper - gray[y0:y1].astype(np.int16) > 70).sum(axis=0) >= 2
+        x = last = int(word[2])
+        while x < min(right, last + gap):
+            x += 1
+            if x < w and dark[x]:
+                last = x
+        word[2] = max(word[2], last)
+        x = first = int(word[0])
+        while x > max(left, first - gap):
+            x -= 1
+            if x >= 0 and dark[x]:
+                first = x
+        word[0] = min(word[0], first)
+
+
+def _enlarged(gray: np.ndarray, scale: float) -> np.ndarray:
+    import pymupdf
+
+    h, w = gray.shape
+    big = pymupdf.Pixmap(pymupdf.Pixmap(pymupdf.csGRAY, w, h, np.ascontiguousarray(gray).tobytes(), False), int(w * scale), int(h * scale), None)
+    return np.ascontiguousarray(np.frombuffer(big.samples, np.uint8).reshape(big.h, big.stride)[:, :big.w])
+
+
+def _second_reading(soft: np.ndarray) -> list[list]:
+    """The whole page read once more in another size: a word alone is read worse than in its line."""
+    return [[v / SECOND_SCALE for v in w[:4]] + [w[4]] for w in _words(_enlarged(soft, SECOND_SCALE), int(DPI * SECOND_SCALE))]
+
+
+def _compare(numbers: list[list], second: list[list]) -> list[list]:
+    """The words the two readings of the page do not give alike; what the second has in their place is noted with them."""
+    left = []
+    for w in numbers:
+        here = [o for o in second if min(o[2], w[2]) - max(o[0], w[0]) > 0.5 * min(o[2] - o[0], w[2] - w[0])
+                and min(o[3], w[3]) - max(o[1], w[1]) > 0.5 * min(o[3] - o[1], w[3] - w[1])]
+        if len(here) == 1 and _digits(here[0][4]) == _digits(w[4]):
+            continue
+        w[5:] = [[_digits(w[4]), _digits(" ".join(o[4] for o in sorted(here, key=lambda o: o[0])))]]
+        left.append(w)
+    return left
+
+
+def _confirm(gray: np.ndarray, words: list[list], second: list[list], paper: int, before: np.ndarray) -> int:
+    """Every word with a digit must be in the ``second`` reading, too; where it differs it is read on its own, larger, and a number
+    no two readings agree on is not guessed: it becomes UNREADABLE. So does one whose decimal point is
     seen but not read, and one that reads differently in the picture ``before`` the ruling lines were taken out of it (a
     line went through it, or something was taken for a line). Returns how many did."""
     numbers = [w for w in words if any(ch.isdigit() for ch in w[4])]
-    todo = numbers
+    _fit(gray, words, paper)
+    todo = _compare(numbers, second)
+    soft = _soft(gray, 1)
     for scale in (2.0, 1.3):
         if not todo:
             break
         boxes = [(int(w[0]) - 7, int(w[1]) - 5, int(w[2]) + 8, int(w[3]) + 6) for w in todo]
         left = []
-        for w, got in zip(todo, _read_pieces(gray, boxes, paper, scale)):
+        for w, got in zip(todo, _read_pieces(soft, boxes, paper, scale)):
             seen = w[5] if len(w) > 5 else [_digits(w[4])]
             now = _digits(" ".join(x[4] for x in sorted(got, key=lambda x: x[0])))
-            if now in seen:
+            if now and now in seen:
                 if now != _digits(w[4]):
                     w[4] = now
                 del w[5:]
@@ -305,15 +413,27 @@ def _confirm(gray: np.ndarray, words: list[list], paper: int, before: np.ndarray
                 w[5:] = [seen + [now]]
                 left.append(w)
         todo = left
-    lost = list(todo)
+    lost = []
+    for w in todo:                  # two readings that differ in the points only: a long paragraph number
+        alike = [r for r in w[5] if [x.replace(".", "") for x in w[5]].count(r.replace(".", "")) > 1]
+        number = _paragraph(alike[0], *_points(gray, w, paper)) if alike else ""
+        if number:
+            w[4] = number
+            del w[5:]
+        else:
+            lost.append(w)
     good = [w for w in numbers if not any(w is x for x in lost)]
-    lost += [w for w in good if sum(ch.isdigit() for ch in w[4]) > 1 and not re.search(r"\d\D+\d", w[4])
-             and (_has_point(gray, w, paper) or _has_point(before, w, paper))]
+    for w in good:
+        if re.search(r"\d.*\d", w[4]) and len(w[4]) < 40:
+            seen = max((_points(g, w, paper) for g in ([gray] if gray is before else [gray, before])), key=lambda p: len(p[1]))
+            w[4] = _with_points(w[4], *seen)
+    lost += [w for w in good if w[4] == UNREADABLE]
+    good = [w for w in good if w[4] != UNREADABLE]
     lost += [w for w in good if re.search(r"\d\d:\d", w[4])]          # "332:1": a speck over the point; 332 alone would be a value
     cut = [w for w in good if (gray[int(w[1]) + 1:int(w[3]) - 1, int(w[0]):int(w[2])] != before[int(w[1]) + 1:int(w[3]) - 1, int(w[0]):int(w[2])]).any()]
     if cut:
         boxes = [(int(w[0]) - 7, int(w[1]) - 5, int(w[2]) + 8, int(w[3]) + 6) for w in cut]
-        for w, got in zip(cut, _read_pieces(before, boxes, paper, 2.0)):
+        for w, got in zip(cut, _read_pieces(_soft(before, 1), boxes, paper, 2.0)):
             if _digits(" ".join(x[4] for x in sorted(got, key=lambda x: x[0]))) != _digits(w[4]):
                 lost.append(w)
     for w in lost:
@@ -322,18 +442,78 @@ def _confirm(gray: np.ndarray, words: list[list], paper: int, before: np.ndarray
     return len(lost)
 
 
-def _read(page) -> dict:
-    """{words: [[x0, y0, x1, y1, text]], lines: [[x0, y0, x1, y1]]} in points of the page as it is shown."""
+def _raster(page, dpi: int, degrees: float = 0.0):
+    """The page as shown, turned by ``degrees``: (grey picture, matrix from its points back to those of the page)."""
     import pymupdf
 
-    pm = page.get_pixmap(dpi=DPI, colorspace=pymupdf.csGRAY, alpha=False)
-    gray = np.frombuffer(pm.samples, np.uint8).reshape(pm.h, pm.stride)[:, :pm.w]
-    lines, clean = _lines(gray, DPI)
-    words = _words(np.ascontiguousarray(clean), DPI)
+    m = pymupdf.Matrix(dpi / 72, dpi / 72).prerotate(degrees)
+    pm = page.get_pixmap(matrix=m, colorspace=pymupdf.csGRAY, alpha=False)
+    back = pymupdf.Matrix(dpi / 72, 0, 0, dpi / 72, pm.x, pm.y) * ~m
+    return np.frombuffer(pm.samples, np.uint8).reshape(pm.h, pm.stride)[:, :pm.w], [round(v, 6) for v in back]
+
+
+def _skew(gray: np.ndarray) -> float:
+    """How many degrees the lines of a picture fall to the right. Along the right direction the ink of text and ruling lines
+    falls into few rows."""
+    ys, xs = np.nonzero(gray <= min(200.0, _threshold(gray)))
+    if not 500 < len(ys) < 0.4 * gray.size:
+        return 0.0
+    step = max(1, len(ys) // 60000)
+    ys, xs = ys[::step].astype(np.float32), xs[::step].astype(np.float32) - gray.shape[1] / 2
+    room = int(gray.shape[1] * 0.06) + 2
+
+    def sharp(degrees: float) -> float:
+        rows = np.bincount((ys - xs * np.tan(np.radians(degrees)) + room).astype(np.int32).clip(0))
+        return float((rows.astype(np.float64) ** 2).sum())
+    best = max(np.arange(-5, 5.01, 0.25), key=sharp)
+    best = max(np.arange(best - 0.25, best + 0.251, 0.05), key=sharp)
+    return float(best) if sharp(best) > 1.02 * sharp(0.0) else 0.0
+
+
+_COMMON = set("the and for shall with this that are from not when must may each time value table figure min max unit".split())
+
+
+def _legible(words: list[list]) -> float:
+    """How much a reading looks like writing: letters in word-like words, times their share, and more for everyday words. A page
+    that stands on its head also gives "words", but never "the" and "shall"."""
+    every = sum(len(w[4]) for w in words)
+    good = sum(len(w[4]) for w in words if len(_digits(w[4])) > 2 and _WRITING.fullmatch(_digits(w[4])))
+    return good * good / max(every, 1) + 8 * sum(_digits(w[4]).lower() in _COMMON for w in words)
+
+
+def _direction(page, now: float) -> int:
+    """How far to turn a page that reads badly (0 | 90 | 180 | 270 degrees): scans lie on their side or upside down.
+    ``now``: how legible it is as it lies."""
+    read = {turn: _legible(_words(_soft(_raster(page, 200, turn)[0], 1), 200)) for turn in (90, 270, 180)}
+    best = max(read, key=lambda x: read[x])
+    return best if read[best] >= 40 and read[best] > 1.4 * now else 0
+
+
+def _level(page, turn: int) -> tuple[np.ndarray, list[float]]:
+    return _raster(page, DPI, turn - _skew(_raster(page, 100, turn)[0]))
+
+
+def _read(page) -> dict:
+    """{words: [[x0, y0, x1, y1, text]], lines: [[x0, y0, x1, y1]], size, back}: in points of the page once it is upright and
+    level; ``back`` leads from there to the page as it is shown."""
+    turn = 0
+    for _ in range(2):
+        gray, back = _level(page, turn)
+        lines, clean = _lines(gray, DPI)
+        soft = _soft(clean, 2)
+        words, second = _words(_soft(soft, 1), DPI), _second_reading(soft)
+        if _legible(second) > _legible(words):      # typewriter print is read better small, book print large
+            words, second = second, words
+        every, now = sum(len(w[4]) for w in words), _legible(words)
+        if turn or every < 30 or now >= 0.55 * every:
+            break
+        turn = _direction(page, now)
+        if not turn:
+            break
     k = 72.0 / DPI
     if len(lines) >= 4 and words:       # tables: found with the words read so far, then read again cell by cell
         scale = [[v * k for v in w[:4]] + [w[4]] for w in words]
-        doc, draft = text_page({"words": scale, "lines": [[v * k for v in ln] for ln in lines]}, page.rect.width, page.rect.height)
+        doc, draft = text_page({"words": scale, "lines": [[v * k for v in ln] for ln in lines], "size": [gray.shape[1] * k, gray.shape[0] * k]})
         paper = int(np.median(gray[::7, ::7]))
         for table in draft.find_tables().tables:
             boxes = [c for r in table.rows for c in r.cells if c]
@@ -342,7 +522,7 @@ def _read(page) -> dict:
             pieces = [(int(round(c[0] / k)) + 3, int(round(c[1] / k)) + 3, int(round(c[2] / k)) - 3, int(round(c[3] / k)) - 3) for c in boxes]
             size = [(b[2] - b[0]) * (b[3] - b[1]) for b in pieces]
             again = []
-            for i, part in enumerate(_read_pieces(clean, pieces, paper, SHEET_SCALE)):
+            for i, part in enumerate(_read_pieces(soft, pieces, paper, SHEET_SCALE)):
                 # on a crooked scan cells can lie over each other: a word belongs to the smallest one it is in
                 inner = [b for j, b in enumerate(pieces) if (size[j], j) < (size[i], i)]
                 again += [w for w in part if not any(b[0] <= (w[0] + w[2]) / 2 <= b[2] and b[1] <= (w[1] + w[3]) / 2 <= b[3] for b in inner)]
@@ -352,8 +532,9 @@ def _read(page) -> dict:
                 words = outside + again
         doc.close()
     if words:
-        _confirm(clean, words, int(np.median(gray[::7, ::7])), gray)
-    return {"words": [[round(v * k, 1) for v in w[:4]] + [w[4]] for w in words], "lines": [[round(v * k, 1) for v in ln] for ln in lines]}
+        _confirm(clean, words, second, int(np.median(gray[::7, ::7])), gray)
+    return {"words": [[round(v * k, 1) for v in w[:4]] + [w[4]] for w in words], "lines": [[round(v * k, 1) for v in ln] for ln in lines],
+            "size": [round(gray.shape[1] * k, 1), round(gray.shape[0] * k, 1)], "back": back}
 
 
 _WRITING = re.compile(r"[A-Za-z][A-Za-z/_-]{2,}\d*|\d[\d.,/-]*[A-Za-z%]{0,3}|[A-Z]{2,}[\w-]*")
@@ -387,12 +568,12 @@ def read_page(page, page_no: int, sha: str = "", cache_dir: Optional[Path] = Non
     return got
 
 
-def text_page(got: dict, width: float, height: float):
+def text_page(got: dict):
     """A PDF page with these words and lines (document, page): what the reader reads in place of the picture."""
     import pymupdf
 
     doc = pymupdf.open()
-    page = doc.new_page(width=width, height=height)
+    page = doc.new_page(width=got["size"][0], height=got["size"][1])
     shape = page.new_shape()
     for x0, y0, x1, y1 in got["lines"]:
         shape.draw_line((x0, y0), (x1, y1))

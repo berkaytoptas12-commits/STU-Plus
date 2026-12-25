@@ -406,8 +406,8 @@ def load_pdf(path: Path, extract_tables: bool = True, ocr: Optional[OcrOptions] 
             try:
                 got = reader.read_page(original, page_no, ocr.sha, ocr.cache_dir)
                 if reader.is_text(got["words"]):
-                    # the page as read: its words and lines as an ordinary page, in the size and direction it is shown
-                    by_ocr, page = reader.text_page(got, original.rect.width, original.rect.height)
+                    # the page as read: its words and lines as an ordinary page, upright and level
+                    by_ocr, page = reader.text_page(got)
                     read_by_ocr.append(page_no)
             except Exception as exc:
                 warnings.append(f"p.{page_no}: OCR failed ({exc.__class__.__name__})")
@@ -419,7 +419,9 @@ def load_pdf(path: Path, extract_tables: bool = True, ocr: Optional[OcrOptions] 
         try:
             geoms[page_no] = PageGeom.from_page(page, page_no, sup_lines)
             if by_ocr is not None:
-                geoms[page_no].ocr, geoms[page_no].label = True, original.get_label() or ""
+                g = geoms[page_no]
+                g.ocr, g.label, g.matrix = True, original.get_label() or "", tuple(got["back"])
+                g.width, g.height = float(original.rect.width), float(original.rect.height)
         except Exception as exc:  # geometry is for highlighting/grounding only; never fail the document
             warnings.append(f"p.{page_no}: word positions unavailable ({exc.__class__.__name__})")
         # A turned page (/Rotate, common for wide tables): words and text blocks are measured on the page as stored,

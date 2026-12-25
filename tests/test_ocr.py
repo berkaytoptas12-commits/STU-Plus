@@ -78,10 +78,10 @@ def test_an_ordinary_page_is_not_read_by_ocr(tmp_path, monkeypatch):
 
 def test_a_picture_without_text_is_named_not_invented(tmp_path):
     rng = np.random.default_rng(3)
-    a = np.clip(200 + 30 * np.sin(np.arange(900) / 40)[None, :] + rng.normal(0, 6, (900, 900)), 0, 255).astype(np.uint8)
+    a = np.clip(200 + 30 * np.sin(np.arange(900) / 40)[None, :] + rng.normal(0, 6, (420, 900)), 0, 255).astype(np.uint8)
     d = pymupdf.open()
-    page = d.new_page()
-    page.insert_image(page.rect, stream=pymupdf.Pixmap(pymupdf.csGRAY, 900, 900, a.tobytes(), False).tobytes("png"))
+    page = d.new_page(width=420, height=196)
+    page.insert_image(page.rect, stream=pymupdf.Pixmap(pymupdf.csGRAY, 900, 420, a.tobytes(), False).tobytes("png"))
     d.save(str(tmp_path / "p.pdf"))
     doc = load_pdf(tmp_path / "p.pdf", ocr=OcrOptions())
     assert not doc.ocr_pages and doc.unread_pages == [1] and "OCR found no text" in doc.warnings[0]
@@ -92,11 +92,11 @@ def test_a_number_read_differently_every_time_is_not_guessed(monkeypatch):
     monkeypatch.setattr(ocr, "_read_pieces", lambda g, boxes, p, scale: [[[0, 0, 9, 9, readings[scale]]] if b[0] < 50 else [[0, 0, 9, 9, "350"]]
                                                                          for b in boxes])
     words = [[10, 10, 40, 20, "351.4"], [100, 10, 130, 20, "350"], [200, 10, 230, 20, "ns"]]
-    assert ocr._confirm(blank, words, 255, blank) == 1
+    assert ocr._confirm(blank, words, [], 255, blank) == 1
     assert [w[4] for w in words] == [ocr.UNREADABLE, "350", "ns"]
     readings[1.3] = "851.4"         # two of three agree
     words = [[10, 10, 40, 20, "351.4"]]
-    assert ocr._confirm(blank, words, 255, blank) == 0 and words[0][4] == "851.4"
+    assert ocr._confirm(blank, words, [], 255, blank) == 0 and words[0][4] == "851.4"
 
 
 def test_an_unreadable_number_supports_no_statement():
@@ -243,6 +243,22 @@ def test_a_thin_slice_through_letters_is_no_line():
     assert not ocr._under_letters(depth, 15, 15, 20, 280), "one row of a thicker line"
 
 
+def test_a_line_of_bold_print_is_no_ruling_line():
+    d = pymupdf.open()
+    page = d.new_page(width=400, height=120)
+    page.insert_text((20, 40), "The 4-20 mA loop, the 14-pin connector and paragraphs 4.5.2 apply.", fontsize=9, fontname="tibo")
+    page.draw_line((20, 60), (380, 60), width=0.6)
+    page.draw_rect(pymupdf.Rect(20, 80, 380, 84), color=0, fill=0)        # a bar
+    pm = page.get_pixmap(dpi=200, colorspace=pymupdf.csGRAY)
+    a = np.frombuffer(pm.samples, np.uint8).reshape(pm.h, pm.stride)[:, :pm.w].astype(float)
+    a = np.clip(a * 0.9 + 12 + np.random.default_rng(78).normal(0, 14, a.shape), 0, 255).astype(np.uint8)
+    out = pymupdf.open()
+    new = out.new_page(width=400, height=120)
+    new.insert_image(new.rect, stream=pymupdf.Pixmap(pymupdf.csGRAY, pm.w, pm.h, a.tobytes(), False).tobytes("png"))
+    lines, _ = ocr._lines(ocr._raster(new, 300)[0], 300)
+    assert sorted(round(ln[1] * 0.24) for ln in lines if ln[1] == ln[3]) == [60, 82]
+
+
 def test_a_point_that_is_seen_must_be_read():
     rng = np.random.default_rng(5)
     for texts, want in ((("122.1", "129.4"), True), (("1221", "3200"), False)):
@@ -250,7 +266,7 @@ def test_a_point_that_is_seen_must_be_read():
         k = 300 / 72
         for i in range(2):
             box = [(60 + 24 * i) * k, 24 * k, (60 + 24 * i + 16) * k, 30.4 * k, texts[i]]
-            assert ocr._has_point(gray, box, 241) is want, texts[i]
+            assert ocr._points(gray, box, 241) == ((4, [3]) if want else (4, [])), texts[i]
 
 
 @pytest.mark.parametrize("readings,want", [(["1221", "1221"], "[?]"), (["122.1", "122.1"], "122.1"),
@@ -259,7 +275,7 @@ def test_a_number_that_lost_its_point_is_not_a_value(monkeypatch, readings, want
     gray, k = small_numbers(np.random.default_rng(6)), 300 / 72
     word = [60 * k, 24 * k, 76 * k, 30.4 * k, readings[0]]
     monkeypatch.setattr(ocr, "_read_pieces", lambda g, boxes, paper, scale: [[[0, 0, 1, 1, readings[1]]] for _ in boxes])
-    ocr._confirm(gray, [word], 241, gray)
+    ocr._confirm(gray, [word], [], 241, gray)
     assert word[4] == want
 
 
@@ -267,8 +283,104 @@ def test_a_number_that_was_touched_by_a_removed_line_must_read_the_same_with_it(
     gray, k = small_numbers(np.random.default_rng(7), ("350", "850")), 300 / 72
     clean = gray.copy()
     clean[int(27 * k):int(28 * k), :] = 241
-    seen = {id(clean): "350", id(gray): "850"}
-    monkeypatch.setattr(ocr, "_read_pieces", lambda g, boxes, paper, scale: [[[0, 0, 1, 1, seen[id(g)]]] for _ in boxes])
+    monkeypatch.setattr(ocr, "_soft", lambda g, times: g)
+    monkeypatch.setattr(ocr, "_read_pieces", lambda g, boxes, paper, scale: [[[0, 0, 1, 1, "350" if g is clean else "850"]] for _ in boxes])
     word = [60 * k, 24 * k, 76 * k, 30.4 * k, "350"]
-    ocr._confirm(clean, [word], 241, gray)
+    ocr._confirm(clean, [word], [list(word)], 241, gray)
     assert word[4] == "[?]"
+
+
+@pytest.mark.parametrize("read,letters,dots,want", [
+    ("44.1.1", 4, [1, 2, 3], "4.4.1.1"), ("4.4.1.1", 4, [1, 2, 3], "4.4.1.1"), ("4.4.11", 4, [1, 2, 3], "4.4.1.1"),
+    ("44.1.1", 3, [1, 2], "44.1.1"), ("44.1.1", 3, [1, 2, 3], "[?]"),           # letters grown together: where they stand is not known
+    ("1221", 4, [3], "[?]"), ("12.75", 4, [1, 2], "12.75"), ("150.4", 4, [1, 3], "150.4"), ("150.4", 4, [1], "[?]"), ("12.5", 3, [2], "12.5"), ("350", 3, [], "350"), ("J1424", 5, [3], "[?]"),
+    ("2:70", 3, [2], "[?]"), ("1.25", 3, [2], "[?]"), ("1:1", 2, [1], "1:1"), ("1.25", 2, [1], "1.25"), ("-1.25", 3, [1], "-1.25"), ("1,200", 4, [], "1,200")])
+def test_a_paragraph_number_gets_its_points_back(read, letters, dots, want):
+    assert ocr._with_points(read, letters, dots) == want
+
+
+def test_readings_that_differ_in_the_points_only(monkeypatch):
+    blank, readings = np.zeros((50, 300), np.uint8), {2.0: "4.41.1", 1.3: "44.11"}
+    monkeypatch.setattr(ocr, "_read_pieces", lambda g, boxes, p, scale: [[[0, 0, 9, 9, readings[scale]]] for _ in boxes])
+    monkeypatch.setattr(ocr, "_points", lambda g, w, p: (4, [1, 2, 3]))
+    for first, want in (("4.4.1.1", "4.4.1.1"), ("441.1", "4.4.1.1"), ("4.4.7.1", "4.4.1.1")):
+        words = [[10, 10, 40, 20, first]]
+        ocr._confirm(blank, words, [], 255, blank)
+        assert [w[4:] for w in words] == [[want]]
+    readings[1.3] = "44.71"
+    words = [[10, 10, 40, 20, "4.4.9.1"]]
+    assert ocr._confirm(blank, words, [], 255, blank) == 1 and words[0][4] == ocr.UNREADABLE
+    assert ocr._paragraph("4521.24-453", 9, [1, 2, 3, 4, 5, 7, 8]) == "4.5.2.1.2.4-4.5.3"
+
+
+# ------------------------------------------------------------------------------- pages that lie crooked, sideways, upside down
+
+@pytest.mark.parametrize("turn", [2.4, -1.6, 90, 181, 270.5])
+def test_a_page_is_read_and_marked_however_it_lies(tmp_path, turn):
+    path = scan(tmp_path / "s.pdf", [(REFRESH, REFRESH_SPANS)], turn=turn)
+    doc = load_pdf(path, ocr=OcrOptions())
+    text = table_of(doc)
+    for row in ("| Refresh cycle time | tRFC1 | 8 Gb | 350 | ns |", "| Fine granularity | tRFC2 | 8 Gb | 260 | ns |"):
+        assert row in text
+    # each word where the picture shows it
+    src = pymupdf.open()
+    page = src.new_page(width=595, height=842)
+    page.insert_text((40, 60), LINE, fontsize=11)
+    draw(page, REFRESH, REFRESH_SPANS)
+    m = pymupdf.Matrix(200 / 72, 200 / 72).prerotate(turn)
+    pm = page.get_pixmap(matrix=m)
+    geom, found = doc.pages[1], 0
+    with pymupdf.open(str(path)) as shown:
+        assert (geom.width, geom.height) == pytest.approx((shown[0].rect.width, shown[0].rect.height), abs=0.1)
+    for word in ("tRFC1", "tRFC2", "granularity", "terminals:"):
+        r = page.search_for(word)[0]
+        want = pymupdf.Point((r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2) * m - pymupdf.Point(pm.x, pm.y)
+        for w in geom.words:
+            if w.text == word:
+                x0, y0, x1, y1 = geom.to_display((w.x0, w.y0, w.x1, w.y1))
+                assert abs((x0 + x1) / 2 * pm.width - want.x) < 12 and abs((y0 + y1) / 2 * pm.height - want.y) < 12, word    # 12 px = 4 pt
+                found += 1
+    assert found == 4
+
+
+def test_the_lean_of_a_page_is_measured():
+    d = pymupdf.open()
+    page = d.new_page()
+    for y in range(100, 700, 20):
+        page.insert_text((60, y), "The controller shall wait for the refresh cycle time.", fontsize=10)
+    for degrees in (0, 0.4, -1.2, 3.0, -4.6):
+        assert ocr._skew(ocr._raster(page, 100, degrees)[0]) == pytest.approx(degrees, abs=0.11)
+    assert ocr._skew(np.full((400, 400), 250, np.uint8)) == 0.0
+
+
+def test_a_box_that_ends_too_early_is_widened():
+    gray, k = small_numbers(np.random.default_rng(8), ("4-12", "99")), 300 / 72
+    r = pymupdf.get_text_length("4-12", "tiro", 7) * k
+    words = [[60 * k, 24 * k, 60 * k + 0.7 * r, 30.4 * k, "4-12"], [84 * k, 24 * k, 91 * k, 30.4 * k, "99"], [10, 10, 20, 20, "ns"]]
+    ocr._fit(gray, words, 241)
+    assert 60 * k + 0.93 * r <= words[0][2] < 84 * k - 2 and words[1][0] > words[0][2] and words[2] == [10, 10, 20, 20, "ns"]
+
+
+def test_a_second_reading_of_the_page_confirms_a_number():
+    second = [[100, 100, 160, 130, "350,"], [300, 100, 360, 130, "860"]]
+    left = ocr._compare([[102, 101, 158, 131, "350"], [301, 99, 362, 131, "350"], [600, 100, 660, 130, "7.8"]], second)
+    assert [(w[4], w[5]) for w in left] == [("350", ["350", "860"]), ("7.8", ["7.8", ""])], "read otherwise, or not at all: looked at again"
+
+
+def test_typewriter_print_is_read(tmp_path):
+    rng = np.random.default_rng(9)
+    d = pymupdf.open()
+    page = d.new_page(width=500, height=160)
+    lines = ["MIL-STD-1553B, paragraph 4.4.1.1: the RT shall respond", "within 4.0 to 12.0 us; no response time-out 14.0 us.",
+             "Peak-to-peak 18.0 V to 27.0 V, line-to-line; 1.0 MHz."]
+    for i, text in enumerate(lines):
+        page.insert_text((30, 40 + 26 * i), text, fontsize=10, fontname="cour")
+    pm = page.get_pixmap(dpi=300, colorspace=pymupdf.csGRAY)
+    a = np.frombuffer(pm.samples, np.uint8).reshape(pm.h, pm.stride)[:, :pm.w].astype(float)
+    a = np.clip(a * 0.9 + 12 + rng.normal(0, 4, a.shape), 0, 255).astype(np.uint8)
+    out = pymupdf.open()
+    new = out.new_page(width=500, height=160)
+    new.insert_image(new.rect, stream=pymupdf.Pixmap(pymupdf.csGRAY, pm.w, pm.h, a.tobytes(), False).tobytes("png"))
+    got = [w[4].strip(",;:.") for w in ocr._read(new)["words"]]
+    for word in ("MIL-STD-1553B", "4.4.1.1", "4.0", "12.0", "14.0", "18.0", "27.0", "1.0"):
+        assert word in got, word
