@@ -375,7 +375,7 @@ def create_app(cfg: Config, engine: Optional[RAGEngine] = None, warmup: bool = T
                 "buckets": e.store.buckets() if e else [], "roots": e.store.roots() if e else [],
                 "missing_documents": sum(b["missing"] for b in e.store.buckets()) if e else 0,
                 "models": {**{s: getattr(c, s).model for s in SERVICES}, "llm_fast": c.llm_fast.model},
-                "newer_library": newer_library(e), "stats": stats, "domains": domains, "error": state["error"],
+                "newer_library": newer_library(e), "feedback_shared": c.usage.share_feedback, "stats": stats, "domains": domains, "error": state["error"],
                 "allow_upload": c.server.allow_upload and not c.read_only,
                 "personal": personal_info(), "org": org.public_status(c),
                 "mirror": dict(mirrors.status(), read_only=c.read_only)}
@@ -1171,9 +1171,10 @@ def create_app(cfg: Config, engine: Optional[RAGEngine] = None, warmup: bool = T
         return cid
 
     @app.get("/api/chats", dependencies=guard)
-    def chats_list():
-        """This user's saved conversations (newest first): id, title, dates, number of questions."""
-        return {"chats": chat_store().list()}
+    def chats_list(q: str = ""):
+        """This user's saved conversations (newest first): id, title, dates, number of questions. ``q``: only those it stands
+        in, with the place."""
+        return {"chats": chat_store().search(q[:200]) if q.strip() else chat_store().list()}
 
     @app.get("/api/chats/{cid}", dependencies=guard)
     def chats_get(cid: str):
@@ -1207,7 +1208,7 @@ def create_app(cfg: Config, engine: Optional[RAGEngine] = None, warmup: bool = T
         """Where the usage log is written and, per user, how many questions and tokens it holds."""
         c: Config = state["cfg"]
         log_ = usage_log() or UsageLog(c.usage_log_dir, c.user_data_dir / "usage_local")
-        return {"enabled": c.usage.enabled, "dir": str(c.usage_log_dir), "custom": bool(c.usage.log_dir),
+        return {"enabled": c.usage.enabled, "share_feedback": c.usage.share_feedback, "dir": str(c.usage_log_dir), "custom": bool(c.usage.log_dir),
                 "user": current_user(), "machine": current_machine(), "file": str(log_.path),
                 "last_error": log_.last_error, **log_.summary()}
 
@@ -1555,7 +1556,24 @@ def create_app(cfg: Config, engine: Optional[RAGEngine] = None, warmup: bool = T
             raise HTTPException(400, str(exc))
         except OSError as exc:
             raise HTTPException(500, f"feedback could not be saved: {exc.__class__.__name__}")
-        return {"ok": True, "id": rec["id"], "summary": feedback_store().summary()}
+        c: Config = state["cfg"]
+        sent = False
+        if c.usage.share_feedback:
+            from techrag import feedback
+
+            try:
+                feedback.share(c.usage_log_dir, rec, current_user(), current_machine())
+                sent = True
+            except OSError as exc:      # the network folder is away: it stays on this computer
+                log.warning("feedback not shared: %s", exc.__class__.__name__)
+        return {"ok": True, "id": rec["id"], "shared": sent, "summary": feedback_store().summary()}
+
+    @app.get("/api/feedback/shared", dependencies=admin_guard)
+    def shared_feedback():
+        """What all users sent (usage.share_feedback), newest first."""
+        from techrag import feedback
+
+        return {"items": feedback.shared(state["cfg"].usage_log_dir)}
 
     @app.get("/api/feedback", dependencies=admin_guard)
     def list_feedback():

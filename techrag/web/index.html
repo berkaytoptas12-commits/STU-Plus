@@ -54,7 +54,7 @@
               <div class="row">
                 <button id="btn-personal-folder" data-i18n="personalFolder" data-i18n-title="personalFolderTitle"></button>
                 <button class="ghost" id="btn-personal-add" data-i18n="personalAdd"></button>
-                <input type="file" id="personal-file-input" accept=".pdf,.txt,.md,.html,.htm,.docx" multiple hidden>
+                <input type="file" id="personal-file-input" accept=".pdf,.txt,.md,.html,.htm,.docx,.xlsx,.xlsm" multiple hidden>
               </div>
               <div class="small muted personal-dir"><span data-i18n="personalDir"></span>: <code id="personal-dir"></code>
                 <a href="#" id="personal-change" data-i18n="personalChange"></a></div>
@@ -69,6 +69,7 @@
           <button type="button" id="btn-chat-new" data-i18n="newChat"></button>
           <button type="button" class="ghost small" id="btn-chat-clear" data-i18n="chatsClear"></button>
         </div>
+        <input type="search" id="chat-filter" class="doc-filter" autocomplete="off">
         <div class="row chat-export-row small"><span class="muted" data-i18n="exportChat"></span>
           <button type="button" class="ghost small chat-export" data-format="docx">Word</button>
           <button type="button" class="ghost small chat-export" data-format="pdf">PDF</button>
@@ -199,7 +200,7 @@
   <dialog id="dlg-feedback">
     <form method="dialog" class="dlg">
       <h2 data-i18n="fbTitle"></h2>
-      <p class="hint" data-i18n="fbHint"></p>
+      <p class="hint"><span data-i18n="fbHint"></span> <b id="fb-where"></b></p>
       <p class="small fb-question" id="fb-question"></p>
       <div class="fb-grid">
         <label><span data-i18n="fbValue"></span><input id="fb-value" maxlength="200"></label>
@@ -265,7 +266,7 @@
           </label>
           <div class="row">
             <button type="button" class="ghost" id="btn-add-files" data-i18n="chooseFiles"></button>
-            <input type="file" id="add-file-input" accept=".pdf,.txt,.md,.html,.htm,.docx" multiple hidden>
+            <input type="file" id="add-file-input" accept=".pdf,.txt,.md,.html,.htm,.docx,.xlsx,.xlsm" multiple hidden>
           </div>
         </details>
         <hr>
@@ -429,6 +430,7 @@
         <label class="wide"><input type="checkbox" id="usage-enabled"> <span data-i18n="usageEnabled"></span></label>
         <label class="wide"><span data-i18n="usageDir"></span>
           <div class="row"><input id="usage-dir"><button type="button" class="ghost" id="btn-pick-usage">…</button></div></label>
+        <label class="wide"><input type="checkbox" id="usage-share-feedback"> <span data-i18n="shareFeedback"></span></label>
         <div class="row">
           <button type="button" id="btn-usage-save" data-i18n="save"></button>
           <button type="button" class="ghost" id="btn-usage-open" data-i18n="openFolder"></button>
@@ -436,6 +438,10 @@
         </div>
         <p class="small" id="usage-me"></p>
         <div id="usage-table"></div>
+        <details class="adm-docs-box" id="usage-feedback-box" hidden>
+          <summary><span data-i18n="sharedFeedback"></span> <span class="small muted" id="usage-feedback-count"></span></summary>
+          <div class="small" id="usage-feedback"></div>
+        </details>
       </section>
       <div class="dlg-actions"><button type="button" data-close data-i18n="close"></button></div>
     </form>

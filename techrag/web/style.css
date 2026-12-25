@@ -529,3 +529,6 @@ button.btn-stop { background: var(--bad); border-color: var(--bad); }
 #org-admins-me code { font-family: var(--mono); }
 
 .body hr, .markdown hr { border: 0; border-top: 1px solid var(--border); margin: 10px 0; }
+.chat-found { display: block; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fb-item { padding: 8px 0; border-top: 1px solid var(--border); }
+.fb-answer { white-space: pre-wrap; max-height: 220px; overflow: auto; }

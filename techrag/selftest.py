@@ -59,6 +59,21 @@ def _ocr(tmp: Path) -> str:
     return f"{len(words)} words in a helper process"
 
 
+def _excel(tmp: Path) -> str:
+    """The reader of Excel workbooks is in the package."""
+    import openpyxl
+
+    from techrag.ingest.loaders import load_document
+
+    book = openpyxl.Workbook()
+    for row in (["Pin", "Signal"], [14, "RESET_n"]):
+        book.active.append(row)
+    book.save(tmp / "pins.xlsx")
+    text = " ".join(b.text for b in load_document(tmp / "pins.xlsx").blocks)
+    assert "| 14 | RESET_n |" in text, text
+    return "read"
+
+
 def run() -> dict:
     from fastapi.testclient import TestClient
 
@@ -105,6 +120,7 @@ def run() -> dict:
             checks["eval_questions"] = client.get("/api/eval").json()["sets"]["bundled"]
             assert checks["eval_questions"] > 0, "the example question set is not bundled"
         checks["ocr"] = _ocr(Path(tmp))
+        checks["excel"] = _excel(Path(tmp))
         from techrag import export
 
         turn = {"q": "DDR4 tRFC?", "final": {"answer": "tRFC **350 ns** [1].\n\n| a | b |\n|---|---|\n| 1 | ş |", "verification": {"status": "supported", "kept": 1},

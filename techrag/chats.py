@@ -33,6 +33,21 @@ def _now() -> str:
     return datetime.now().astimezone().isoformat(timespec="microseconds")   # orders two saves in one second
 
 
+def _plain(text: str) -> str:
+    """For a search: small letters, İ/I/ı/i alike (what is typed on another keyboard is found, too)."""
+    return str(text).replace("İ", "i").replace("I", "i").lower().replace("ı", "i")
+
+
+def _around(said: list[str], word: str, reach: int = 45) -> str:
+    for text in said[1:] + said[:1]:
+        flat = " ".join(re.sub(r"[*`#|]|\[\d+\]", " ", text).split())
+        at = _plain(flat).find(word)
+        if at >= 0:
+            a, b = max(0, at - reach), min(len(flat), at + len(word) + reach)
+            return ("…" if a else "") + flat[a:b] + ("…" if b < len(flat) else "")
+    return ""
+
+
 class ChatStore:
     def __init__(self, folder: Path):
         self.dir = Path(folder)
@@ -80,6 +95,23 @@ class ChatStore:
     def list(self) -> list[dict]:
         with _LOCK:
             return sorted(self._read_index(), key=lambda e: e.get("updated", ""), reverse=True)
+
+    def search(self, text: str) -> list[dict]:
+        """The conversations in which every word of ``text`` stands (questions, answers, title), newest first, each with the
+        place where it is found."""
+        words = _plain(text).split()
+        out = []
+        for e in self.list() if words else ():
+            chat = self.get(e["id"]) or {}
+            said = [chat.get("title") or ""]
+            for turn in chat.get("turns") or []:
+                if isinstance(turn, dict):
+                    final = turn.get("final") if isinstance(turn.get("final"), dict) else {}
+                    said += [str(turn.get("asked") or turn.get("q") or ""), str(final.get("answer") or "")]
+            whole = _plain("\n".join(said))
+            if all(w in whole for w in words):
+                out.append({**e, "found": _around(said, words[0])})
+        return out
 
     def get(self, cid: str) -> Optional[dict]:
         try:

@@ -286,7 +286,7 @@ def test_add_document_folder_flow(ui, tmp_path):
     simple_pdf(root / "PCIe" / "Base_Specification.pdf", "PCI Express Base Specification 5.0", "LTSSM training.")
     simple_pdf(root / "Haberleşme Arayüzleri" / "Özel Belge.pdf", "I2C bus notes", "Fast-mode is 400 kbit/s.")
     simple_pdf(root / "Kök Belge.pdf", "General notes", "Top level document.")
-    (root / "PCIe" / "notlar.xlsx").write_bytes(b"x")
+    (root / "PCIe" / "notlar.pptx").write_bytes(b"x")
     ui.once("dialog", lambda d: d.accept(str(root)))
     _admin(ui, "adm-library")
     ui.click("#btn-add-folder")

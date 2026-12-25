@@ -305,6 +305,7 @@ class UsageConfig:
     """Usage log (techrag/usage.py): one CSV per user - time, question, tokens."""
     enabled: bool = True
     log_dir: str = ""               # "" = <user settings folder>/usage; the admin can set a network folder
+    share_feedback: bool = False    # 👍/👎 with their corrections also go into that folder, for the admin to read
 
 
 @dataclass

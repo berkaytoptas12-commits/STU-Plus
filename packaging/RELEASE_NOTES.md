@@ -1,6 +1,29 @@
 
 ## STU Plus — Windows masaüstü uygulaması
 
+### 0.1.14 — donma giderildi, zor PDF'ler, yedek, Excel
+- **Önemli düzeltme, donma:** taranmış belge okunurken program 25 saniyeye kadar yanıt vermiyordu. Okuma artık ayrı
+  süreçlerde yapılıyor: program çalışmaya devam eder, sayfalar yan yana okunur.
+- **Önemli düzeltme, sessizce boş kalan belgeler:** üzerine lisans satırı basılmış taramalar ("Provided by IHS…") ve şeritler
+  halinde kaydedilmiş taramalar okunmuyor, raporda "sorunsuz" görünüyordu. Artık okunur. İçindeki yazı anlamsız harflerden
+  oluşan PDF'ler de fark edilir; mümkünse resminden okunur, değilse raporda yazar.
+- **Sayfadaki resim tablolar** da okunur; ona dayanan cevapta bu yazar.
+- **Denetim:** basınç, kütle, °F, süre, çevrim ve başka birimler artık denetlenir ("100 kPa" yerine "100 Pa" geçemez). Bir değer
+  kaynakta başka parametreye verilmişse ("tRCD 350 ns", kaynakta tRFC) ifade durdurulur.
+- **Doğru cümleler eleniyordu:** "14. pini", "3. saat çevrimi" gibi sıra sayılarında ve "eksi 40 °C" yazımında düzeltildi.
+- **Yedek:** kütüphane değiştirilmeden önce dizinin günde bir kopyası alınır. Bozulursa Admin › Ortak kütüphane › **Yedekler**'den
+  geri dönülür.
+- **Eski sürüm uyarısı:** kütüphaneyi daha yeni bir sürüm yazmışsa üst şeritte söylenir.
+- **Excel dosyaları** (.xlsx) kütüphaneye eklenebilir; cevap sayfa adını ve hücre aralığını gösterir.
+- **Sohbetlerde arama** kutusu.
+- **Kullanıcı bildirimleri:** isterseniz 👍 / 👎 ve düzeltmeler ortak klasörde toplanır ve Admin › Kullanım günlüğü'nde okunur
+  (varsayılan: kapalı; açıkken kullanıcıya söylenir).
+- Parolalı ve yarım inmiş dosyalar raporda adıyla söylenir. Dar pencerede "Süre" düğmesi taşmaz.
+- **Yapmanız gereken:** Admin › Ortak kütüphane › **Yeniden tara** (kişisel belgeler için **Yeniden indeksle**). Belgeler önce kısaca
+  kontrol edilir, yalnızca gerekenler yeniden işlenir. Birden çok yönetici varsa hepsi güncellensin.
+- Doğrulanan: testler (sahte model sunucusu, gerçek tarayıcı, yapay belgeler ve yapay taramalar). Gerçek model sunucusu,
+  gerçek taranmış standartlar ve gerçek ağ klasöründe iki bilgisayarla denenmedi.
+
 ### 0.1.13 — eğik ve daktilo taramalar, cevap tablosu düzeltmeleri
 - **Taranmış belgeler çok daha iyi okunur:** eğik, yan yatmış ve ters taranmış sayfalar düzeltilerek okunur; işaret yine
   sayfanın göründüğü yere konur. Eski MIL-STD'lerdeki daktilo yazısında yapay taramalarda okunan kelime oranı %83'ten %99'a

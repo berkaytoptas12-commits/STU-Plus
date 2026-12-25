@@ -160,9 +160,10 @@ const I18N = {
     topKCandErr: "Rerank'e giden aday sayısı ({0}), modele verilen pasaj sayısından (top k = {1}) küçük olamaz.",
     judgeOffHint: "Denetçi kapalı: ifadeler yalnızca sayı/birim ve atıf kontrolünden geçer, anlamsal olarak denetlenmez. Cevaplar daha hızlı gelir ama kaynakla desteklenmeyen bir ifade yakalanmayabilir; cevabın doğrulama kutusunda bu belirtilir.",
     advHint: "Bağlam uzunluğu sunucunun bildirdiğinden büyük girilirse sunucunun değeri kullanılır. VLM eşiği veya sayfa sınırı değişirse belgeler bir sonraki taramada yeniden işlenir (daha önce okunan sayfalar önbellekten gelir).",
-    fbUp: "Doğru / faydalı", fbDown: "Yanlış veya eksik — düzeltme ekle", fbSaved: "geri bildirim kaydedildi",
+    fbUp: "Doğru / faydalı", fbDown: "Yanlış veya eksik — düzeltme ekle", fbSaved: "geri bildirim kaydedildi", fbSent: "kaydedildi, yöneticinize de iletildi",
     fbTitle: "Cevap hakkında geri bildirim",
-    fbHint: "Doğru değeri ve nerede yazdığını biliyorsanız ekleyin; bilmiyorsanız boş bırakabilirsiniz. Kayıt yalnızca bu bilgisayarda, kullanıcı klasörünüzde tutulur; kütüphaneye yazılmaz. Dışa aktarılan maddeler bir mühendis belgeye karşı kontrol edene kadar doğrulanmış sayılmaz.",
+    fbHint: "Doğru değeri ve nerede yazdığını biliyorsanız ekleyin; bilmiyorsanız boş bırakabilirsiniz. Kütüphaneye bir şey yazılmaz; düzeltmeler bir mühendis belgeye karşı kontrol edene kadar doğrulanmış sayılmaz.",
+    fbLocal: "Kayıt yalnızca bu bilgisayarda, kullanıcı klasörünüzde tutulur.",
     fbValue: "Doğru değer", fbUnit: "Birim", fbParameter: "Parametre", fbDocument: "Belge (ad veya numara)", fbPage: "Sayfa (PDF sayfa no.)",
     fbNote: "Not", fbUnanswerable: "Kütüphanedeki belgeler bu soruyu cevaplamıyor (cevap vermemeliydi)", fbSend: "Gönder",
     fbHeading: "Cevap geri bildirimleri", fbSummary: "{0} kayıt: {1} 👍, {2} 👎 ({3} tanesinde doğru değer var) — {4} aday değerlendirme maddesi",
@@ -179,6 +180,10 @@ const I18N = {
     exApprove: "Doğru, onayla", exSave: "Kaydet", exReject: "Sil", exApproved: "✓ onaylı", exDraft: "taslak", exNone: "Henüz soru yok. “Taslak üret” ile başlayın.",
     exportWord: "Cevabı kaynaklarıyla Word dosyası olarak kaydet", exportPdf: "Cevabı kaynaklarıyla PDF olarak kaydet", exportChat: "Kaydet:",
     exportRunning: "Dosya hazırlanıyor…", exportDone: "Dosya hazır.", exportEmpty: "Bu sohbette kaydedilecek cevap yok.",
+    chatsNotFound: "Bu kelimelerin geçtiği sohbet yok.", chatFilter: "Sohbetlerde ara…",
+    shareFeedback: "Kullanıcıların 👍 / 👎 bildirimlerini ve düzeltmelerini de bu klasörde topla (adlarıyla; kullanıcıya formda söylenir)",
+    sharedFeedback: "Kullanıcı bildirimleri", sharedFeedbackNone: "Henüz bildirim yok.", fbCorrection: "Düzeltme", fbAnswer: "Verilen cevap", fbPageShort: "s. {0}",
+    fbNotInDocs: "belgeler bu soruyu cevaplamıyor", fbShared: "Bu bildirim adınızla birlikte yöneticinize de gider.",
     exMaking: "Taslak yazılıyor: {0}/{1}", exMade: "{0} taslak hazır ({1} parçaya bakıldı). Kullanılamayan taslaklar gösterilmez.", exNothing: "Yeni taslak çıkmadı: {0} parçaya bakıldı, hiçbirinden denetimden geçen bir soru yazılamadı.",
     evalNotBenchmark: "Doğrulanmış benchmark değil: maddelerin beklenen değerleri belgelerinize karşı bir uzman tarafından kontrol edilmedi; sayılar göstergedir.",
     evalBenchmark: "Tüm maddeler uzman tarafından belgelere karşı doğrulanmış.",
@@ -593,9 +598,10 @@ const I18N = {
     topKCandErr: "The reranker candidates ({0}) cannot be fewer than the passages given to the model (top k = {1}).",
     judgeOffHint: "Judge off: statements pass only the number/unit and citation checks and are not checked for meaning. Answers come faster, but a statement the sources do not support may go unnoticed; the answer's verification box says so.",
     advHint: "A context length larger than the server reports is capped at the server's value. Changing the VLM threshold or page limit re-processes documents on the next scan (pages read before come from the cache).",
-    fbUp: "Correct / helpful", fbDown: "Wrong or incomplete — add a correction", fbSaved: "feedback saved",
+    fbUp: "Correct / helpful", fbDown: "Wrong or incomplete — add a correction", fbSaved: "feedback saved", fbSent: "saved, and sent to your administrator",
     fbTitle: "Feedback on the answer",
-    fbHint: "Add the correct value and where it is written if you know it; otherwise leave the fields empty. Feedback is kept only on this computer, in your user folder; nothing is written into the library. Exported items count as verified only after an engineer checks them against the document.",
+    fbHint: "Add the correct value and where it is written if you know it; otherwise leave the fields empty. Nothing is written into the library; corrections count as verified only after an engineer checks them against the document.",
+    fbLocal: "Feedback is kept only on this computer, in your user folder.",
     fbValue: "Correct value", fbUnit: "Unit", fbParameter: "Parameter", fbDocument: "Document (name or number)", fbPage: "Page (PDF page no.)",
     fbNote: "Note", fbUnanswerable: "The library's documents do not answer this question (it should not have answered)", fbSend: "Send",
     fbHeading: "Answer feedback", fbSummary: "{0} entries: {1} 👍, {2} 👎 ({3} with the correct value) — {4} candidate evaluation items",
@@ -612,6 +618,10 @@ const I18N = {
     exApprove: "Right, approve", exSave: "Save", exReject: "Delete", exApproved: "✓ approved", exDraft: "draft", exNone: "No questions yet. Start with “Draft questions”.",
     exportWord: "Save the answer with its sources as a Word file", exportPdf: "Save the answer with its sources as a PDF", exportChat: "Save:",
     exportRunning: "Preparing the file…", exportDone: "The file is ready.", exportEmpty: "This conversation has no answer to save.",
+    chatsNotFound: "No conversation holds these words.", chatFilter: "Search conversations…",
+    shareFeedback: "Also collect the users' 👍 / 👎 and corrections in this folder (with their names; the form tells the user)",
+    sharedFeedback: "Users' feedback", sharedFeedbackNone: "No feedback yet.", fbCorrection: "Correction", fbAnswer: "The answer given", fbPageShort: "p. {0}",
+    fbNotInDocs: "the documents do not answer this", fbShared: "This feedback also goes to your administrator, with your name.",
     exMaking: "Writing drafts: {0}/{1}", exMade: "{0} draft(s) ready ({1} passages looked at). Unusable drafts are not shown.", exNothing: "No new draft: {0} passages were looked at, none gave a question that passed the checks.",
     evalNotBenchmark: "Not a validated benchmark: the items' expected values were not checked against your documents by an expert; the numbers are indicative.",
     evalBenchmark: "All items are expert-verified against the documents.",
@@ -914,6 +924,8 @@ function applyI18n() {
   $("#question").placeholder = t("placeholder");
   $("#doc-filter").placeholder = t("filterPh");
   $("#adm-doc-filter").placeholder = t("admDocFilter");
+  $("#chat-filter").placeholder = t("chatFilter");
+  $("#chat-filter").setAttribute("aria-label", t("chatFilter"));
   $$(".lang").forEach((b) => b.classList.toggle("active", b.dataset.lang === LANG));
 }
 
@@ -2069,6 +2081,7 @@ function renderFinal(el, ev, opts = {}) {
   });
   const fbCtx = { question: ev.merged_question || opts.asked || "", answer: text,
     verification_status: (ev.verification || {}).status || "", sources: (el._sources || []).filter((s) => s.cited) };
+  if ((state.info || {}).feedback_shared) $(".btn-fb-up", acts).title = `${t("fbUp")} — ${t("fbShared")}`;
   $(".btn-fb-up", acts).addEventListener("click", () => sendFeedback(el, fbCtx, "up"));
   $(".btn-fb-down", acts).addEventListener("click", () => openFeedback(el, fbCtx));
   return text;
@@ -2124,10 +2137,12 @@ async function openConv(id) {
 }
 async function renderChats() {
   const box = $("#chat-list");
+  const q = $("#chat-filter").value.trim();
   let list = [];
-  try { list = (await getJSON("/api/chats")).chats || []; }
+  try { list = (await getJSON("/api/chats" + (q ? `?q=${encodeURIComponent(q)}` : ""))).chats || []; }
   catch (e) { box.innerHTML = `<p class="small bad">${esc(e.message)}</p>`; return; }
-  if (!list.length) { box.innerHTML = `<p class="muted small">${esc(t("chatsNone"))}</p>`; return; }
+  if (q !== $("#chat-filter").value.trim()) return;     // typed on meanwhile: the later answer counts
+  if (!list.length) { box.innerHTML = `<p class="muted small">${esc(t(q ? "chatsNotFound" : "chatsNone"))}</p>`; return; }
   box.innerHTML = "";
   for (const c of list) {
     const row = document.createElement("div");
@@ -2137,6 +2152,7 @@ async function renderChats() {
       <button type="button" class="ghost icon small chat-del" title="${esc(t("chatsDelete"))}" aria-label="${esc(t("chatsDelete"))}">🗑</button>`;
     $(".chat-title", row).textContent = c.title || "—";
     $(".chat-title", row).title = c.title || "";
+    if (c.found) { const f = document.createElement("span"); f.className = "chat-found"; f.textContent = c.found; $(".chat-text", row).append(f); }
     row.addEventListener("click", (e) => { if (!e.target.closest(".chat-del")) openConv(c.id); });
     $(".chat-del", row).addEventListener("click", async () => {
       if (!confirm(t("chatsDeleteConfirm", c.title || ""))) return;
@@ -2716,10 +2732,10 @@ function svcCard(svc) {
 async function sendFeedback(el, ctx, rating, extra = {}) {
   const st = $(".fb-state", el);
   try {
-    await postJSON("/api/feedback", Object.assign({ rating }, ctx, extra));
+    const r = await postJSON("/api/feedback", Object.assign({ rating }, ctx, extra));
     $(".btn-fb-up", el).classList.toggle("chosen", rating === "up");
     $(".btn-fb-down", el).classList.toggle("chosen", rating === "down");
-    st.textContent = t("fbSaved");
+    st.textContent = t(r.shared ? "fbSent" : "fbSaved");
     return true;
   } catch (e) {
     st.textContent = `${t("errorPrefix")}: ${e.message}`;
@@ -2734,6 +2750,7 @@ function openFeedback(el, ctx) {
   $("#fb-unanswerable").checked = false;
   $("#fb-status").textContent = "";
   $$("#dlg-feedback [data-i18n]").forEach((x) => { x.textContent = t(x.dataset.i18n); });
+  $("#fb-where").textContent = t((state.info || {}).feedback_shared ? "fbShared" : "fbLocal");
   d.showModal();
 }
 async function submitFeedback(e) {
@@ -3733,7 +3750,9 @@ async function loadUsage() {
   try {
     const u = await getJSON("/api/usage");
     $("#usage-enabled").checked = u.enabled;
+    $("#usage-share-feedback").checked = !!u.share_feedback;
     $("#usage-dir").value = u.custom ? u.dir : "";
+    loadSharedFeedback(!!u.share_feedback);
     $("#usage-dir").placeholder = u.custom ? "" : u.dir;
     $("#usage-me").textContent = t("usageMe", u.user, u.machine, u.file);
     $("#btn-usage-open").hidden = !(state.info && state.info.desktop);
@@ -3747,9 +3766,24 @@ async function loadUsage() {
       + ((u.errors || []).length ? `<ul class="small bad">${u.errors.map((e) => `<li>${esc(e)}</li>`).join("")}</ul>` : "");
   } catch (e) { $("#usage-status").textContent = `${t("errorPrefix")}: ${e.message}`; }
 }
+async function loadSharedFeedback(on) {
+  const box = $("#usage-feedback");
+  let items = [];
+  try { items = (await getJSON("/api/feedback/shared")).items || []; } catch { /* the folder is away: the list stays empty */ }
+  $("#usage-feedback-box").hidden = !on && !items.length;
+  $("#usage-feedback-count").textContent = items.length ? `(${items.length})` : "";
+  box.innerHTML = items.length ? items.map((f) => {
+    const c = f.correction || {};
+    const fix = [[c.value, c.unit].filter(Boolean).join(" "), c.parameter, c.document, c.page ? t("fbPageShort", c.page) : ""].filter(Boolean).join(" · ");
+    return `<div class="fb-item"><div>${f.rating === "up" ? "👍" : "👎"} <b>${esc(f.question || "")}</b></div>
+      <div class="muted">${esc(f.user || "")} · ${esc(fmtTime(f.created_at))}${f.unanswerable ? ` · ${esc(t("fbNotInDocs"))}` : ""}</div>
+      ${fix ? `<div>${esc(t("fbCorrection"))}: ${esc(fix)}</div>` : ""}${c.note ? `<div>${esc(c.note)}</div>` : ""}
+      <details><summary>${esc(t("fbAnswer"))}</summary><div class="fb-answer">${esc(f.answer || "")}</div></details></div>`;
+  }).join("") : `<p class="muted">${esc(t("sharedFeedbackNone"))}</p>`;
+}
 async function saveUsage() {
   try {
-    const r = await postJSON("/api/settings", { usage: { enabled: $("#usage-enabled").checked, log_dir: $("#usage-dir").value.trim() } }, "PUT");
+    const r = await postJSON("/api/settings", { usage: { enabled: $("#usage-enabled").checked, share_feedback: $("#usage-share-feedback").checked, log_dir: $("#usage-dir").value.trim() } }, "PUT");
     await loadUsage();
     $("#usage-status").textContent = r.error ? `${t("errorPrefix")}: ${r.error}` : t("usageSaved");
   } catch (e) { $("#usage-status").textContent = `${t("errorPrefix")}: ${e.message}`; }
@@ -4016,6 +4050,8 @@ function bind() {
     exportTurns(b, b.dataset.format, state.conv.title || "", turns, $("#chat-export-status"));
   }));
   $("#btn-backup").addEventListener("click", backupNow);
+  let chatTimer = null;
+  $("#chat-filter").addEventListener("input", () => { clearTimeout(chatTimer); chatTimer = setTimeout(renderChats, 250); });
   $$(".side-tab").forEach((b) => b.addEventListener("click", () => showSide(b.dataset.side)));
   $("#btn-pending-cancel").addEventListener("click", () => setPending(null));
   $$("dialog [data-close]").forEach((b) => b.addEventListener("click", () => b.closest("dialog").close("cancel")));

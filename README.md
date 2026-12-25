@@ -54,6 +54,7 @@ flowchart TB
 | Revizyon / belge türü karışması | Kimlik alanları ayrıdır: standart, doküman serisi (JESD79-5, "PCI Express Base", "PCI Express CEM"), sürüm, revizyon, tür. Yalnızca **aynı serinin aynı sürümünün** eski revizyonu yenisiyle geçersiz olur; Base ile CEM veya bir tasarım kılavuzu birbirinin revizyonu sayılmaz. Guide/appnote "bilgilendirici, spesifikasyonu geçersiz kılmaz" diye işaretlenir. Errata/ECN yalnızca ilgili serinin ilgili sürümüne bağlanır ve mümkünse maddeye (§4.2.6.3) bağlanır. Eski bir revizyonu soruda açıkça adlandırırsanız (ör. "JESD79-4B") o revizyon kullanılır. Kaynaklar farklı değer veriyorsa model çelişkiyi iki atıfla belirtmek zorundadır. |
 | Tablo hücresinin yanlış okunması (min/max yer değişimi, yanlış birim, yanlış satır) | VLM yalnızca yapı önerir. Her değer, PDF metin katmanında **parametre satırı ile sütun başlığının (ve çok seviyeli başlıkta grup başlığının) kesiştiği tek hücrede** bulunmalı; birim satırda/başlıkta yazmalı; koşullar (8 Gb, DDR4-3200 …) sayfada ve gerekiyorsa aynı satırda olmalı. Sayfada başka yerde geçen aynı sayı kabul edilmez; iki eşit aday varsa belirsizdir. Aynı koşulu taşıyan başka bir parametrenin değeri de kabul edilmez ("8 Gb" hem tRFC1 hem tRFC2 satırında yazar). Doğrulanamayan satır **cevapta kullanılmaz** (araçla da geri alınamaz). `max(10 ns, 4 tCK)` gibi ifadeler tek sayıya indirgenmez; bilinmeyen birimler ve "1,200" gibi belirsiz sayı biçimleri SI değerine çevrilmez. |
 | Tablonun biçimi (birleşik hücre, iki katlı başlık, yan sayfa) | Çizgili her PDF tablosunun **hangi hücresinin sayfada nerede durduğu** indekse yazılır; değer aranmaz, kendi hücresinden bilinir. Birkaç satıra yayılan ad (tRFC1 → 4 Gb / 8 Gb / 16 Gb) her satıra, iki katlı başlık tek ada ("DDR4-3200 / Min") yazılır; tablonun içine basılmış ad üst satıra alınır. Sonraki sayfada başlıksız süren tablo önceki sayfanın başlığını alır: yalnızca tablo sayfanın sonunda bitip yenisinin başında sürüyorsa, sütunları aynıysa ve arada yeni bir tablo adı yoksa. Yan (`/Rotate`) sayfalarda tablo ile metin aynı yönde karşılaştırılır. Çizgisiz tablolarda ve eski indekslerde kelime konumlarıyla aranır. |
+| Değer doğru, parametre yanlış ("tRCD 350 ns", kaynakta tRFC) | Cevap bir değeri sembolüyle veriyorsa kaynağa bakılır: o değer kaynakta geçtiği her yerde başka bir parametreye aitse ifade durdurulur. Emin olunamayan yerde karar denetçinindir. |
 | Çizgisiz tabloda başka parametrenin değeri | Hücre sınırı çizilmemiş tablolarda değerin yanındaki ad okunur: değer başka bir parametrenin satırındaysa kabul edilmez, hangisine ait olduğu belli değilse "doğrulanmadı" kalır. |
 | Taranmış (resim) sayfa | Metin katmanı olmayan sayfalar program içindeki OCR ile okunur (bilgisayarın kendisinde, internet ve model gerekmez). Tablo çizgileri resimden bulunur, her hücre ayrı okunur. İçinde rakam olan her kelime iki kez daha, farklı büyüklükte okunur; okumalar tutmuyorsa değer yerine **[?]** yazılır, **tahmin edilmez** ve hiçbir ifadeyi doğrulayamaz. Ondalık noktası görülüp okunmayan sayı da böyledir. Eğik (5 dereceye kadar), yan yatmış ya da ters taranmış sayfa önce düzeltilir; işaret yine sayfanın göründüğü yere konur. Taranmış sayfaya dayanan cevapta bu ayrıca yazar. OCR yine de yanılabilir: değeri sayfadan kontrol edin. |
 | VLM birleştirmesinde veri kaybı | Birleştirme **tablo bazındadır**: yalnızca doğrulanmış ve içerik + konum + başlıkla güvenilir eşleşen PDF tablosu değiştirilir. Doğrulanmayan VLM tablosu hiçbir şeyin yerine geçmez; orijinal PDF metni kanıt olarak kalır, VLM sürümü yalnızca aramada kullanılır. Arama böyle bir tabloyu bulursa model sayfanın PDF metnini alır, eşleşmeyen VLM tablosu da yanına **atıf yapılamaz bir okuma yardımı** olarak eklenir (hangi değerin hangi satır/sütuna ait olduğunu görmek için). Doğrulama, denetçi ve kanıt konumu yalnızca PDF metnine bakar; yalnızca okuma yardımında geçen bir değer "doğrulanamadı" sayılır. Gösterilen rerank puanı da modele verilen metnin puanıdır. |
@@ -403,6 +404,15 @@ ve ne zamandan beri yazdığı söylenir. Soru sormak etkilenmez. Bunun için in
 da ağdan koparsa bir dakika sonra geçersiz sayılır, elle silmek gerekmez. 0.1.12'den eski sürümler bu dosyayı tanımaz:
 yöneticilerin hepsi güncellemelidir.
 
+**Yedekler:** ortak kütüphane değiştirilmeden önce dizinin (`index.sqlite`) günde en çok bir kopyası kütüphanedeki `yedek`
+klasörüne alınır; son iki kopya saklanır. Bozuk bir dizin yedeklenmez, iyi kopyaların üzerine yazmaz. Dizin okunamaz hale
+gelirse program bunu adıyla söyler; **Admin › Ortak kütüphane › Yedekler**'den bir kopyaya dönülür. O tarihten sonra eklenen
+belgeler sonraki taramada yeniden işlenir; önceki dizin silinmez, `index-onceki-…` adıyla kalır.
+
+**Sürüm uyarısı:** kütüphane onu en son yazan program sürümünü saklar. Daha eski bir sürümle açan kullanıcı üst şeritte uyarılır.
+İleride bir sürüm eski sürümlerin yazmasını engellemek zorunda kalırsa eski sürüm soru sormaya devam eder, indekslemez.
+0.1.14'ten eski sürümler bu notu tanımaz ve uyarmaz.
+
 Embedding modeli değiştiyse tam yeniden indeksleme gerekir (uygulama bunu söyler). Model sunucusu hız sınırına
 takılırsa (HTTP 429/503) `Retry-After` beklemesine uyulur; servis başına en fazla 3 deneme, en fazla 60 sn
 bekleme (`max_retries`, `max_retry_wait`). Eşzamanlılık sınırlıdır (`embedding.concurrency`,
@@ -482,9 +492,21 @@ işlenmez (mevcut tablolar korunur), yeni/değişen belgelere ve yeniden indeksl
 * Standart/sürüm kalıpları `techrag/resources/domains.yaml` içindedir (koleksiyon klasörleri, desenler,
   kısaltma sözlüğü, Türkçe→İngilizce terimler). Yeni bir standart ailesi bir YAML bloğu ile eklenir.
 * **Taranmış PDF'ler** program içindeki OCR ile okunur: kelimeler ve tablo hücreleri sayfadaki yerleriyle indekse girer, atıflar
-  işaretlenir. Sayfa başına birkaç saniye sürer (yoğun tabloda yarım dakikaya kadar); okunan sayfa önbelleğe yazılır, ikinci
-  kez okunmaz. Yalnızca İngilizce metin tanınır. Okunamayan sayfalar kalite raporunda ve ilgili cevapta yazar.
-  Daha önce boş kalmış ya da eski bir OCR sürümüyle okunmuş belgeleri bir sonraki **Yeniden tara** kendisi bulur. İstemezseniz: `chunking.ocr: false`.
+  işaretlenir. Okuma ayrı ve düşük öncelikli yardımcı süreçlerde yapılır (en çok dört, işlemcinin yarısı kadar); bu sırada
+  program kullanılabilir. Sık yazılı bir sayfa yaklaşık 20 saniye sürer, sayfalar yan yana okunur; okunan sayfa önbelleğe
+  yazılır, ikinci kez okunmaz. Yalnızca İngilizce metin tanınır. İstemezseniz: `chunking.ocr: false`.
+  Şunlar da taranmış sayılır ve okunur: üzerine lisans satırı ya da sayfa damgası basılmış taramalar ("Provided by IHS…"),
+  şeritler halinde kaydedilmiş taramalar, harfleri çizim olarak konmuş sayfalar, yazısı ekranda düzgün ama içi anlamsız
+  karakterlerden oluşan sayfalar (yalnızca OCR daha iyi okuyorsa). Başka bir programın OCR'ından geçmiş sayfada o yazı
+  kullanılır ve OCR diye işaretlenir; rakamları harflerle karışmışsa ("l2.O") sayfa yeniden okunur.
+* **Resim olarak konmuş tablo ve yazılar:** yazılı bir sayfadaki yeterince büyük ve net resmin içindeki yazı da okunur, sayfanın
+  metnine "[Read from a picture…]" notuyla eklenir; ona dayanan cevapta bu yazar. Her sayfada yinelenen logolar okunmaz.
+* **Excel dosyaları** (`.xlsx`, `.xlsm`): her görünür sayfa bir bölüm olur, dolu alanlar tablo olarak okunur; kaynakta yeri yazar
+  ("Pinler!A4:E28"). Değerler Excel'in gösterdiği gibi alınır (yüzde, birimli sayı biçimi, tarih), birleşik hücre kapsadığı her
+  satırda sayılır, hücre notları eklenir. Formül hesaplanmaz, Excel'in kaydettiği sonuç okunur. Gizli sayfa, satır ve sütunlar
+  alınmaz; dosya başına en çok 20.000 satır. Eski `.xls` biçimi okunmaz.
+* Daha önce indekslenmiş belgeler bir sonraki **Yeniden tara**'da kısaca kontrol edilir (sayfalarında bunlardan biri var mı);
+  yalnızca gerekenler yeniden işlenir.
 * Orijinal PDF'ler değiştirilmez: vurgular yalnızca arayüz katmanında çizilir, PDF'e annotation yazılmaz.
 
 **0.5 ve öncesiyle oluşturulmuş kütüphane:** açılışta indeks şeması 5'e yükseltilir — yalnızca iki yeni tablo
@@ -660,7 +682,8 @@ Sekmeler:
   indekslense ya da kütüphane değişse de başka bir belgenin sayfası açılmaz; belge artık yoksa bu yazar. Her soru, sonuçlandığında (cevap, netleştirme, hata veya
   durdurma) o sohbete kaydedilir. Sohbetler yalnızca bu bilgisayarda, kullanıcının kendi ayarlar klasöründe
   (`%APPDATA%\STUPlus\chats`) tutulur; ortak kütüphaneye ve kullanım günlüğüne yazılmaz. 🗑 ile tek tek,
-  "Tümünü sil" ile hepsi silinir.
+  "Tümünü sil" ile hepsi silinir. Üstteki kutu sohbetlerde arar: soruların ve cevapların içinde geçen kelimeler (hepsi birden) bulunur,
+  geçtiği yer satırın altında görünür.
 * **Kaynaklar sekmesi:** iki bölümdür: **Ortak** (ortak kütüphanenin bucket'ları) ve **Kişisel** (kendi
   dosyalarınız; bkz. 3.5). Belgeler bucket başlıkları altında gruplanır; bucket'lar başlangıçta kapalıdır,
   başlığa tıklayınca açılır, yanında belge sayısı görünür. Üstteki arama kutusu belge ve bucket adına göre
@@ -722,10 +745,12 @@ Sekmeler:
   Dosya bu bilgisayarda hazırlanır, modele yeniden sorulmaz. Lisanslı standartlardan alıntı içerir: paylaşırken buna dikkat edin.
 * **Geri bildirim:** her cevabın altında 👍 (doğru/faydalı, hemen kaydedilir) ve 👎 (yanlış/eksik). 👎 kısa bir
   form açar: doğru değer, birim, parametre, belge, sayfa, not ve "belgeler bu soruyu cevaplamıyor". Kayıtlar
-  yalnızca bu bilgisayarda kullanıcı klasöründe (`%APPDATA%\STUPlus\feedback.json`) tutulur;
+  bu bilgisayarda kullanıcı klasöründe (`%APPDATA%\STUPlus\feedback.json`) tutulur;
   kütüphaneye yazılmaz (salt okunur paylaşılan kütüphanede de çalışır). Kaynak metni, kütüphane yolu, sunucu
   adresi veya anahtar saklanmaz. **Admin › Değerlendirme** sekmesinden aday değerlendirme maddeleri olarak dışa
-  aktarılabilir.
+  aktarılabilir. **Admin › Kullanım günlüğü**'ndeki kutu açılırsa bildirimler ayrıca, kullanıcı ve
+  bilgisayar adıyla, günlük klasöründeki `geri-bildirim` klasörüne yazılır ve yönetici onları aynı sekmede okur (varsayılan:
+  kapalı). Açıkken bildirim formu bunu kullanıcıya söyler.
 
 ### PDF'de kanıt vurgulama
 
@@ -921,6 +946,9 @@ doğrulama, hücre eşleştirme, konum, geçiş) sınar, gerçek bir modelin do�
 | "Model cevap yazamadı: uzunluk sınırı…" / "Model boş cevap verdi" / "Cevap yarıda kesildi" | Teknik arıza; bilginin belgelerde olmadığı anlamına **gelmez**. Düşünme de cevabın uzunluk sınırından (`llm.max_tokens`, varsayılan 4096) kullanır; düşünme açıkken sınıra ek yer eklenir (`llm.thinking_tokens`, varsayılan 4096; sunucu bağlam uzunluğunu bildiriyorsa ve yer varsa). Yine dolarsa uygulama kendiliğinden düşünmeden bir kez daha sorar ve bunu cevabın altında yazar. Yine olmazsa soruyu daraltın, düşünmeyi kapatın ya da model sunucusunun günlüğüne bakın. |
 | "Modelin düşünmesi uzunluk sınırını doldurdu" notu | Cevap düşünmeden yazıldı; denetimden yine geçti. Karşılaştırma gibi zor sorularda sık oluyorsa Admin › Ayarlar › Gelişmiş › "Düşünme için ek yer" değerini büyütün. |
 | "Ortak kütüphaneye şu anda … yazıyor" | Başka bir yönetici indeksliyor. Bitince yeniden deneyin. O bilgisayar kapandıysa bir dakika bekleyin. |
+| "Kütüphanenin dizin dosyası bozulmuş" | Admin › Ortak kütüphane › Yedekler'den son kopyaya dönün, sonra **Yeniden tara**. Belgelerin kendisi etkilenmez. |
+| "Bu kütüphaneyi daha yeni bir sürüm hazırlamış" | Programın yeni sürümünü kurun. O zamana kadar soru sorabilirsiniz; bazı bilgiler eksik görünebilir. |
+| Belge raporda "parolayla korunuyor" ya da "sonu eksik" | Parolasız bir kopyasını koyun; yarım inmiş dosyayı yeniden indirin. |
 | Değer yerine `[?]` görünüyor | Taranmış sayfadaki sayı güvenle okunamadı. Atfa tıklayıp sayfaya kendiniz bakın. |
 | "Cevap uzunluk sınırında kesildi" notu | Görünen ifadeler doğrulanmıştır ama cevabın sonu eksik olabilir. Soruyu bölün ya da düşünmeyi kapatın. |
 | "Soru aramaya hazırlanamadı" notu | Soruyu İngilizceye çevirip arama terimlerini çıkaran adım yanıt vermedi; arama yalnızca yazdığınız kelimelerle yapıldı. "Bulunamadı" cevabı bu yüzden yanlış olabilir: soruyu yeniden sorun. Sık oluyorsa hızlı model (yoksa sohbet modeli) sunucusunu kontrol edin. Değerlendirme bu durumda soruyu "hata" sayar. |
@@ -970,7 +998,8 @@ girerek açıyorsa model sunucuları için **"Sistem proxy ayarlarını kullan"*
   böyle bir sütunun değeri doğrulanmaz). Yanlış okunmuş bir ölçü değeri çıkmadı; ayarlama sırasında 600 sayıda bir görüldü
   (85 → 35), gerçek belgelerde de görülebilir. Gerçek, kötü taranmış bir standartla denenmedi: soluk baskı, el yazısı, damga ve
   çok küçük yazıda daha çok `[?]` ve yanlış harf beklenir. Çizgileri taramada kaybolmuş bir tablo, tablo olarak değil düz metin
-  olarak alınır. Türkçe harfler tanınmaz. Metin katmanı zaten olan (başka programın OCR'ından geçmiş) sayfalar yeniden okunmaz.
+  olarak alınır. Türkçe harfler tanınmaz. Bozuk yazı katmanı, içinde gündelik hiçbir kelime olmayan ya da anlamsız karakterlerden oluşan sayfalarda fark edilir; tek
+  tük yanlış harfler fark edilmez.
 * Yazma kilidi, bir bilgisayardaki ayrı programlarla ve bir ağ klasörü taklidiyle test edildi; gerçek bir ağ paylaşımında iki
   bilgisayarla denenmedi.
 * Yazıyla yazılmış sayılar yalnızca bir birimden önce geldiklerinde sayı sayılır ("iki aygıt", "bir saniye" kelime kalır);
@@ -1062,12 +1091,14 @@ techrag/
   retrieval.py     varlık kapsamı (sessiz genişletme yok), BM25+vektör+RRF+rerank, standart başına kanıt
   crossref.py      bir başvurunun hangi belgeyi gösterdiği ("Table 4-12 of JESD79-5")
   gaps.py          kaynakların gönderdiği ama yüklü olmayan standartlar (cevapta ve kütüphane genelinde)
+  backup.py        ortak kütüphanenin dizininin yedekleri ve geri yükleme
   export.py        cevabı ya da sohbeti kaynaklarıyla Word / PDF dosyası olarak yazma
   liblock.py       ortak kütüphaneye aynı anda tek bilgisayarın yazması
   figures.py       şekillerin adlarından dizini: bir şekli bulma, "Figure 27" başvurusu, ilgili şekiller
   query.py         planlayıcı;  domains.py  koleksiyon/standart varlıkları, TR->EN terimler
   clarify.py       netleştirici sorular (eksik koşul, yalnız indeksten seçenekler, bekleyen soruyla birleştirme)
-  ingest/          loaders, ocr (taranmış sayfalar), cleaning, structure, chunker, metadata (seri/sürüm/revizyon), vlm (hücre doğrulama),
+  ingest/          loaders, pagekind (sayfanın yazısına güvenilir mi), ocr ve ocrpool (taranmış sayfalar, ayrı süreçlerde),
+                   excel, cleaning, structure, chunker, metadata (seri/sürüm/revizyon), vlm (hücre doğrulama),
                    sources (belge klasörü tarama, bucket'lar, değişiklik planı),
                    pipeline (artımlı senkronizasyon, tablo bazında birleştirme, eski indeks geçişi, yeniden deneme),
                    quality (kalite raporu kayıtları, gizli bilgi temizliği)

@@ -63,3 +63,27 @@ def test_the_list_is_rebuilt_when_the_index_is_lost(tmp_path):
     store.save("e" * 24, _conv("ikinci"))
     assert {c["id"] for c in store.list()} == {"d" * 24, "e" * 24}
     assert json.loads((tmp_path / "chats" / ("e" * 24 + ".json")).read_text(encoding="utf-8"))["turns"][0]["q"] == "ikinci"
+
+
+def test_conversations_are_searched_by_what_was_asked_and_answered(tmp_path):
+    from techrag.chats import ChatStore
+
+    s = ChatStore(tmp_path)
+    turn = lambda q, a: {"q": q, "final": {"answer": a}}  # noqa: E731
+    s.save("a" * 12, {"title": "DDR5 yenileme", "turns": [turn("tRFC nedir?", "En az **295 ns** [1] beklenir. İletişim kesilmez.")]})
+    s.save("b" * 12, {"title": "MIL-STD-1553", "turns": [turn("Yanıt süresi nedir?", "4.0 ile 12.0 us arasındadır [1]."), {"q": "Peki kablo?", "cancelled": True}]})
+    ids = lambda q: [c["id"][0] for c in s.search(q)]  # noqa: E731
+    assert ids("trfc") == ["a"] and ids("295 beklenir") == ["a"] and ids("1553") == ["b"] and ids("kablo") == ["b"] and ids("nedir") == ["b", "a"]
+    assert ids("ILETISIM kesilmez") == [] and ids("iletişim") == ids("İLETİŞİM") == ids("ıletişim") == ["a"], "both kinds of i"
+    assert ids("olmayan") == [] == ids("   ") and s.search("295")[0]["found"] == "En az 295 ns beklenir. İletişim kesilmez."
+
+
+def test_the_search_of_the_page(engine, cfg):
+    from fastapi.testclient import TestClient
+
+    from techrag.server import create_app
+
+    with TestClient(create_app(cfg, engine, warmup=False), base_url="http://127.0.0.1") as c:
+        c.put("/api/chats/" + "c" * 12, json={"title": "x", "turns": [{"q": "tREFI?", "final": {"answer": "7.8 us"}}]})
+        assert len(c.get("/api/chats", params={"q": "7.8 trefi"}).json()["chats"]) == 1 and c.get("/api/chats?q=yok").json()["chats"] == []
+        assert len(c.get("/api/chats").json()["chats"]) == 1

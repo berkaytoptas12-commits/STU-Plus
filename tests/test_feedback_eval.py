@@ -213,3 +213,37 @@ def test_bundled_question_set_fits_the_library_and_downloads(client):
     assert all(i.status == "draft" for i in items), "nobody checked them against the documents yet"
     r = client.get("/api/eval/questions")
     assert r.status_code == 200 and "a818-01" in r.text and "attachment" in r.headers["content-disposition"]
+
+
+def test_feedback_reaches_the_admin_only_when_it_is_turned_on(cfg, engine, tmp_path):
+    from fastapi.testclient import TestClient
+
+    from techrag.server import create_app
+
+    shared = tmp_path / "ag" / "gunluk"
+    cfg.usage.log_dir = str(shared)
+    body = {"rating": "down", "question": "tRFC?", "answer": "350 ns", "correction": {"value": "295", "unit": "ns", "page": 5, "note": "yanlış belge"}}
+    with TestClient(create_app(cfg, engine, warmup=False), base_url="http://127.0.0.1") as c:
+        r = c.post("/api/feedback", json=body).json()
+        assert r["shared"] is False and not (shared / "geri-bildirim").exists() and not c.get("/api/info").json()["feedback_shared"]
+        cfg.usage.share_feedback = True
+        assert c.post("/api/feedback", json=body).json()["shared"] is True and c.get("/api/info").json()["feedback_shared"]
+        files = list((shared / "geri-bildirim").iterdir())
+        assert len(files) == 1 and files[0].suffix == ".jsonl"
+        (shared / "geri-bildirim" / "ayse.jsonl").write_text('{"rating": "up", "question": "VDD?", "user": "ayse", "created_at": "2099-01-01"}\n{"cut o', encoding="utf-8")
+        items = c.get("/api/feedback/shared").json()["items"]
+        assert [i["question"] for i in items] == ["VDD?", "tRFC?"] and items[1]["correction"]["note"] == "yanlış belge" and items[1]["user"]
+        assert c.get("/api/feedback").json()["summary"]["total"] == 2, "the user's own list is as before"
+        cfg.usage.log_dir = str(files[0] / "no-folder")         # the network is away
+        assert c.post("/api/feedback", json=body).json()["shared"] is False
+
+
+def test_the_shared_feedback_is_the_admins(cfg, engine, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from techrag import admins
+    from techrag.server import create_app
+
+    monkeypatch.setattr(admins, "is_admin", lambda *a: False)
+    with TestClient(create_app(cfg, engine, warmup=False), base_url="http://127.0.0.1") as c:
+        assert c.get("/api/feedback/shared").status_code == 403

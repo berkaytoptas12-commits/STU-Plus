@@ -1,5 +1,6 @@
 """Answer feedback: 👍 / 👎 with an optional correction (correct value, unit, document, page), kept per user in the
-user data folder - never in the library, so it also works with a shared read-only library.
+user data folder - never in the library, so it also works with a shared read-only library. When the admin turned it on
+(usage.share_feedback) a copy goes into the usage log's folder with the user's name, and the form says so.
 
 Each record holds the question, the answer as shown, its verification status and the cited sources (document
 title, file name, revision, pages): no server address, API key or library path. Feedback can be exported as
@@ -124,6 +125,39 @@ class FeedbackStore:
                 "down": sum(1 for d in items if d.get("rating") == "down"),
                 "with_correction": sum(1 for d in items if (d.get("correction") or {}).get("value")),
                 "candidates": len(candidate_items(items))}
+
+
+# ------------------------------------------------------------------------------ for the admin
+
+SHARED_DIR = "geri-bildirim"        # in the usage log's folder: <user>.jsonl, a line per feedback
+
+
+def share(folder: Path, record: dict, user: str, machine: str) -> None:
+    """Also write a feedback into the folder the admin reads. Every computer appends only to its own user's file."""
+    d = Path(folder) / SHARED_DIR
+    d.mkdir(parents=True, exist_ok=True)
+    name = re.sub(r'[<>:"/\\|?*\x00-\x1f]+', "_", user).strip(" .") or "kullanici"
+    with _lock, open(d / f"{name}.jsonl", "a", encoding="utf-8") as fh:
+        fh.write(json.dumps({**record, "user": user, "machine": machine}, ensure_ascii=False) + "\n")
+
+
+def shared(folder: Path, limit: int = 300) -> list[dict]:
+    """What the users sent, newest first."""
+    out = []
+    d = Path(folder) / SHARED_DIR
+    for p in d.glob("*.jsonl") if d.is_dir() else ():
+        try:
+            lines = p.read_text(encoding="utf-8").splitlines()
+        except OSError:
+            continue
+        for line in lines[-limit:]:
+            try:
+                r = json.loads(line)
+            except ValueError:      # a line cut off by a lost connection
+                continue
+            if isinstance(r, dict):
+                out.append(r)
+    return sorted(out, key=lambda r: str(r.get("created_at") or ""), reverse=True)[:limit]
 
 
 # ------------------------------------------------------------------------------ export

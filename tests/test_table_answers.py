@@ -263,3 +263,16 @@ def test_two_parameters_that_changed_their_values():
     (PAIRS, "tRFC boyunca komut verilemez, 7.8 us'de bir yenileme gerekir [1].")])
 def test_the_check_of_parameters_stops_nothing_right(source, claim):
     assert codes(source, claim) == []
+
+
+@pytest.mark.parametrize("text,want", [
+    ("J3'ün 14. pini SIG_14'tür [1].", 1), ("Yanıt 3. saat çevriminde gelir [1]. Sonra 2. Adım başlar [1].", 2), ("Bu 5. nesildir [1].", 1),
+    ("Değer 350. Ayrıca beklenir [1].", 2), ("CL 14. tRCD 13.75 ns [1].", 2), ("Bölüm 4.2. komutu verilir [1].", 2), ("Değer 1.25. bu yeter [1].", 2)])
+def test_turkish_ordinals_do_not_end_a_sentence(text, want):
+    from techrag.verify import split_sentences
+
+    assert len(split_sentences(text)) == want
+
+
+def test_a_statement_with_an_ordinal_is_kept_whole():
+    assert codes("| Pin | Sinyal | Gerilim |\n|---|---|---|\n| 14 | SIG_14 | 3.3 V |", "J3 konnektörünün 14. pini SIG_14 sinyalidir, 3.3 V'tur [1].") == []

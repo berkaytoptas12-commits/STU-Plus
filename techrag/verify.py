@@ -68,11 +68,16 @@ _REFERENCE = re.compile(r"(?:section|sec\.|§|clause|chapter|bölüm\w*|madde\w*
                         r"figure|fig\.|şekil\w*|page|sayfa\w*|p\.|pp\.)\s*$", re.I)
 
 
+_ORDINAL = re.compile(r"(?<![\w.,/-])\d{1,3}\.$")
+_COUNTED = re.compile(r"(?![a-zçğıöşü]\d*[A-Z])[a-zçğıöşü]|(?:Adım|Aşama|Bölüm|Madde|Nesil|Sınıf|Satır|Sütun|Pin|Kanal|Faz|Bit|Bayt|Katman|Gün|Yıl|Revizyon|Sürüm)")
+
+
 def split_sentences(text: str) -> list[str]:
-    """Sentence split that tolerates lowercase symbol starts (tRFC, nCK) and common abbreviations."""
+    """Sentence split that tolerates lowercase symbol starts (tRFC, nCK), common abbreviations and Turkish ordinals ("14. pini",
+    "3. saat çevriminde": cut there, the first half was a statement without a source and was taken out)."""
     out: list[str] = []
     for part in _SENT_SPLIT.split(text):
-        if out and _ABBREV.search(out[-1]):
+        if out and (_ABBREV.search(out[-1]) or _ORDINAL.search(out[-1]) and _COUNTED.match(part)):
             out[-1] += " " + part
         else:
             out.append(part)

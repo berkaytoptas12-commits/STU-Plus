@@ -121,7 +121,7 @@ class JsApi:
     def pick_files(self):
         r = self._window.create_file_dialog(
             _dialog("OPEN"), allow_multiple=True,
-            file_types=("Documents (*.pdf;*.docx;*.md;*.txt;*.html;*.htm)", "All files (*.*)"))
+            file_types=("Documents (*.pdf;*.docx;*.xlsx;*.xlsm;*.md;*.txt;*.html;*.htm)", "All files (*.*)"))
         return list(r) if r else []
 
 

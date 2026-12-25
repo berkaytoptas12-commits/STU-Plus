@@ -11,7 +11,7 @@ from typing import Callable, Optional
 
 from techrag.geometry import PageGeom, TableGrid, Word, row_key, superscript_lines
 
-SUPPORTED_SUFFIXES = {".pdf", ".txt", ".md", ".markdown", ".html", ".htm", ".docx"}
+SUPPORTED_SUFFIXES = {".pdf", ".txt", ".md", ".markdown", ".html", ".htm", ".docx", ".xlsx", ".xlsm"}
 
 TABLE_KIND = "table"
 TEXT_KIND = "text"
@@ -83,6 +83,8 @@ def load_document(path: Path, extract_tables: bool = True, ocr: Optional[OcrOpti
         return load_html(path)
     if suffix == ".docx":
         return load_docx(path)
+    if suffix in (".xlsx", ".xlsm"):
+        return load_excel(path)
     raise ValueError(f"Unsupported file type: {path}")
 
 
@@ -738,3 +740,12 @@ def load_docx(path: Path) -> LoadedDocument:
                 )
                 blocks.append(Block(1, md, TABLE_KIND))
     return LoadedDocument(path, title_from_path(path), blocks, 1, toc, warnings=warnings)
+
+
+def load_excel(path: Path) -> LoadedDocument:
+    """A workbook (techrag.ingest.excel): a sheet is a page and a section."""
+    from techrag.ingest import excel
+
+    blocks, outline, sheets, warnings = excel.read(path)
+    return LoadedDocument(path, title_from_path(path), [Block(n, text, TABLE_KIND if kind == "table" else TEXT_KIND) for n, kind, text in blocks],
+                          sheets, outline, warnings=warnings)

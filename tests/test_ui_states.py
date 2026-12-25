@@ -571,3 +571,37 @@ def test_the_banner_names_a_damaged_index_and_an_old_app(ui):  # noqa: F811
     ui.route("**/api/info", lambda r: r.fulfill(json={**info, "newer_library": "9.1.0"}))
     ui.evaluate("() => loadInfo()")
     assert "9.1.0" in ui.inner_text("#banner") and "yöneticinizden" in ui.inner_text("#banner")
+
+
+def test_conversations_can_be_searched(ui):  # noqa: F811
+    _ask(ui, Q)
+    ui.wait_for_selector(".msg.assistant .msg-actions:not([hidden])")
+    ui.click('.side-tab[data-side="side-chats"]')
+    ui.wait_for_selector("#chat-list .chat-item")
+    ui.fill("#chat-filter", "refresh cycle")
+    ui.wait_for_selector("#chat-list .chat-found")
+    assert "refresh cycle" in ui.inner_text(".chat-found").lower()
+    ui.fill("#chat-filter", "böyle bir şey yok")
+    ui.wait_for_function("() => /sohbet yok/.test(document.querySelector('#chat-list').textContent)")
+    ui.fill("#chat-filter", "")
+    ui.wait_for_selector("#chat-list .chat-item")
+
+
+def test_the_user_is_told_where_feedback_goes(ui):  # noqa: F811
+    _ask(ui, Q)
+    ui.click(".msg.assistant .btn-fb-down")
+    assert "yalnızca bu bilgisayarda" in ui.inner_text("#dlg-feedback")
+    ui.evaluate("() => document.querySelector('#dlg-feedback').close()")
+    _admin(ui, "adm-usage")
+    ui.check("#usage-share-feedback")
+    ui.click("#btn-usage-save")
+    ui.wait_for_selector("#usage-feedback-box:not([hidden])")
+    ui.evaluate("async () => { document.querySelector('#dlg-admin').close(); await loadInfo(); }")
+    ui.click(".msg.assistant .btn-fb-down")
+    where = ui.inner_text("#dlg-feedback")
+    assert "yöneticinize de gider" in where and "yalnızca bu bilgisayarda" not in where
+    ui.fill("#fb-note", "Belge eski")
+    ui.click("#btn-fb-send")
+    ui.wait_for_function("() => /yöneticinize de iletildi/.test(document.querySelector('.msg.assistant .fb-state').textContent)")
+    _admin(ui, "adm-usage")
+    ui.wait_for_function("() => /Belge eski/.test(document.querySelector('#usage-feedback').textContent)")
