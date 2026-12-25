@@ -49,6 +49,10 @@ def _table_text(line: str) -> bool:
     return len(words) >= 2 or bool(_TABLE_CAPTION.match(line)) or bool(_TABLE_WORD.fullmatch(line.strip()))
 
 
+# "Interface 22 shall provide:" as the last line of a page is a statement, whatever other pages end with.
+_DEMANDS = re.compile(r"\b(?:shall|must|should|may|is|are)\b", re.I)
+
+
 def _has_value(line: str) -> bool:
     """"VREF level 3 0.6 V" differs from the line on the next page only by its numbers, but is no page footer."""
     return bool(find_quantities(line) or table_quantities(line))
@@ -61,6 +65,7 @@ def remove_headers_footers(blocks: list[Block], n_pages: int, edge_lines: int = 
       page edge on many pages ("PCI Express Base Specification, Rev. 5.0", "Chapter 4 Physical Layer").
     * The very first/last line of a page is also removed when it only differs by numbers across pages
       ("Page 12 of 300", "JESD79-4C Page 23") or is a bare page number.
+    * Never a line that stands as often inside pages: an item of a list that comes back in every chapter is content.
     """
     if n_pages < 4:
         return blocks
@@ -73,6 +78,8 @@ def remove_headers_footers(blocks: list[Block], n_pages: int, edge_lines: int = 
     edges: dict[int, list[tuple[int, int, bool]]] = {}  # page -> [(block, line, is_first_or_last)]
     exact: Counter = Counter()
     numeric: Counter = Counter()
+    inside: Counter = Counter()             # the same of the lines that stand further in
+    inside_numeric: Counter = Counter()
     for page, idxs in by_page.items():
         lines = [(bi, li) for bi in idxs for li in range(len(split[bi]))]
         if not lines:
@@ -81,6 +88,8 @@ def remove_headers_footers(blocks: list[Block], n_pages: int, edge_lines: int = 
         cand = list(dict.fromkeys(lines[:edge_lines] + lines[-edge_lines:]))
         edges[page] = [(bi, li, (bi, li) in outer) for bi, li in cand]
         exact.update({_exact_key(split[bi][li]) for bi, li in cand} - {""})
+        inside.update({_exact_key(split[bi][li]) for bi, li in lines[edge_lines:-edge_lines]} - {""})
+        inside_numeric.update({_number_key(split[bi][li]) for bi, li in lines if (bi, li) not in outer} - {""})
         numeric.update({_number_key(split[bi][li]) for bi, li in outer
                         if len(split[bi][li].split()) <= 10} - {""})
 
@@ -92,10 +101,12 @@ def remove_headers_footers(blocks: list[Block], n_pages: int, edge_lines: int = 
             line = split[bi][li]
             if _table_text(line):
                 continue
-            if exact[_exact_key(line)] >= threshold:
+            key = _exact_key(line)
+            if exact[key] >= threshold and inside[key] < exact[key]:      # (one that stands as often inside pages is content)
                 drop[bi].add(li)
             elif is_outer and (_number_key(line) == "#" or
-                               (numeric[_number_key(line)] >= threshold and not _has_value(line))):
+                               (numeric[_number_key(line)] >= threshold and not _has_value(line) and not _DEMANDS.search(line)
+                                and inside_numeric[_number_key(line)] < numeric[_number_key(line)])):
                 drop[bi].add(li)
 
     out = []

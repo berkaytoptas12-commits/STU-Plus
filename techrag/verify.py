@@ -38,7 +38,7 @@ _NUMBER = re.compile(r"(?<![\w.,])(0x[0-9a-fA-F]+|\d+(?:[.,]\d+)*)")
 _LIST_MARKER = re.compile(r"^(\s*(?:[-*•]|\d+[.)])\s+)")
 _SENT_SPLIT = re.compile(r"(?<=[.!?])\s+(?=\S)")
 _ABBREV = re.compile(r"(?:\b(?:e\.g|i\.e|figs?|nos?|approx|min|max|typ|vs|cf|sec|eq|rev|ref|vol|pp|ch|etc|incl|resp|"
-                     r"ca|örn|vb|bkz|yy|max|nom)\.|(?<![\w.])(?<!\d )[A-Za-z]\.)$", re.I)
+                     r"ca|örn|vb|bkz|yy|max|nom)\.|(?<![\w.°])(?<!\d )(?<!° )[A-Za-z]\.)$", re.I)
 # Openers. A pleasantry followed by nothing technical is framing; after a lead-in or an affirmation
 # ("Sure, ...", "Kısaca: ...") the rest of the sentence is checked like any statement.
 _PLEASANTRY = re.compile(r"^(?:merhaba|selam|hello|hi|thanks|thank you|teşekkür\w*|umarım|i hope|hope this|"

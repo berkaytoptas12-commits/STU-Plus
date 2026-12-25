@@ -196,6 +196,17 @@ class LibraryView:
         own = self.personal.figure_texts() if self.personal is not None else []
         return self.shared.figure_texts() + [(d + PERSONAL_OFFSET, *rest) for d, *rest in own]
 
+    def doc_chunks(self, doc_id: int) -> list[ChunkRow]:
+        store, i = self._route(doc_id)
+        return self._chunks(store, store.doc_chunks(i)) if store is not None else []
+
+    def chunks_with_words(self, words: Sequence[str], doc_ids: Optional[Sequence[int]] = None, limit: int = 600) -> list[ChunkRow]:
+        shared, own = _split(doc_ids)
+        out = self._chunks(self.shared, self.shared.chunks_with_words(words, shared, limit)) if shared is None or shared else []
+        if self.personal is not None and (own is None or own):
+            out += self._chunks(self.personal, self.personal.chunks_with_words(words, own, limit))
+        return out
+
     def doc_sections(self, doc_id: int) -> list[str]:
         store, i = self._route(doc_id)
         return store.doc_sections(i) if store is not None else []

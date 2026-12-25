@@ -18,7 +18,8 @@ TEXT_KIND = "text"
 # Raised when documents are read better than before: the next scan then processes them again (chunks whose text did not
 # change keep their embedding). 2: table cells as printed, with their places; merged cells; turned pages.
 # 3: scanned pages; a value of an unruled table must stand in its own parameter's row.
-READER_VERSION = 3
+# 4: statements at the edge of a page are no longer taken for its header or footer (techrag.ingest.cleaning).
+READER_VERSION = 4
 
 
 @dataclass
@@ -257,13 +258,14 @@ def _starts_page(table: PdfTable, words, height: float) -> bool:
 
 def _columns(grid: TableGrid) -> list[float]:
     """The left edges of a table's columns."""
-    return sorted({round(c[0]) for row in grid.rows for c in row if c})
+    return sorted({round(c[0]) for row in grid.rows or [[c for col in grid.head for c in col]] for c in row if c})
 
 
-def _read_table(table, marks=(), page: int = 0, matrix=None, words=()) -> Optional[PdfTable]:
+def _read_table(table, marks=(), page: int = 0, matrix=None, words=(), lone_header: bool = False) -> Optional[PdfTable]:
     """A table as Markdown: a label merged over several rows stands in each of them, a header of two levels is joined
     ("DDR4-3200 / Min", as the vision model writes it) and a title printed as the first row goes above the table.
-    ``matrix``: from the turned page, on which tables are measured, to the space of its words."""
+    ``matrix``: from the turned page, on which tables are measured, to the space of its words. ``lone_header``: a single row
+    counts, too - the header of a table whose rows are all overleaf."""
     try:
         raw = table.extract()
     except Exception:
@@ -280,7 +282,7 @@ def _read_table(table, marks=(), page: int = 0, matrix=None, words=()) -> Option
         rects, at = None, None
     keep = [i for i, row in enumerate(raw) if any(c not in (None, "") for c in row)]
     texts = [[_cell(c) for c in raw[i]] for i in keep]
-    if len(texts) < 2 or max(len(r) for r in texts) < 2:
+    if len(texts) < (1 if lone_header else 2) or max(len(r) for r in texts) < 2:
         return None
     width = max(len(r) for r in texts)
     if at is None:
@@ -490,12 +492,16 @@ def load_pdf(path: Path, extract_tables: bool = True, ocr: Optional[OcrOptions] 
                 found = page.find_tables()
                 words = page.get_text("words")
                 ruled = [t for t in (_read_table(t, marks, page_no, back, words) for t in found.tables) if t]
+                lowest = max(found.tables, key=lambda t: t.bbox[3], default=None)
                 if ruled and not page.rotation:
                     ruled.sort(key=lambda t: t.bbox[1])
                     height = page.rect.height
                     if carried and _starts_page(ruled[0], words, height):
                         ruled[0] = _continued(ruled[0], carried) or ruled[0]
                     before = ruled[-1] if _ends_page(ruled[-1], words, height) else None
+                if lowest is not None and len(lowest.rows) == 1 and not page.rotation:      # the header alone at the foot of a page
+                    alone = _read_table(lowest, marks, page_no, back, words, lone_header=True)
+                    before = alone if alone and _ends_page(alone, words, page.rect.height) else before
                 tables = [(t.bbox, t.markdown) for t in ruled]
                 if page_no in geoms:
                     geoms[page_no].tables = [t.grid for t in ruled if t.grid and _placed(t.grid, geoms[page_no])]

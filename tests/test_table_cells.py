@@ -203,6 +203,15 @@ def test_a_table_that_goes_on_overleaf_keeps_its_header(tmp_path, above):
     assert [(r["page"], r["quote"]) for r in rec["regions"] if r["role"] == "header"] == [(1, "Max")]
 
 
+def test_a_header_alone_at_the_foot_of_a_page_goes_with_the_rows_overleaf(tmp_path):
+    """The first row of values was read as the names of the columns: "tREFI 7.8" lost its "Max"."""
+    doc = load_pdf(pdf(tmp_path, (FIRST[:1], None, 780), (MORE, None)))
+    text = table_of(doc, 2)
+    assert text.startswith("| Parameter | Symbol | Min | Max | Unit |") and "| Refresh interval | tREFI | - | 7.8 | us |" in text
+    rec = locate(doc, "tREFI en fazla 7.8 us'dir [1].", page=2)
+    assert [(r["page"], r["quote"]) for r in rec["regions"] if r["role"] == "header"] == [(1, "Max")]
+
+
 @pytest.mark.parametrize("other", [
     [["Signal", "Type", "Function", "Bank", "Note"], ["CK_t", "Input", "Clock", "-", "-"]],      # words
     [["7", "6", "5", "4", "3"], ["RFU", "MR", "OP", "BL", "CL"]]])                              # a register's bits

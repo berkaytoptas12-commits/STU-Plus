@@ -13,6 +13,7 @@
     <div class="brand"><span class="brand-name">STU Plus</span> <span class="muted small" id="lib-info"></span></div>
     <div class="top-actions">
       <button class="ghost" id="btn-new-chat" data-i18n="newChat"></button>
+      <button class="ghost" id="btn-tools" aria-controls="tools" aria-expanded="false" data-i18n="toolsBtn" data-i18n-title="toolsTitle"></button>
       <span class="admin-wrap" id="admin-wrap"><button class="ghost" id="btn-admin" data-i18n="admin"></button></span>
       <button class="ghost" id="btn-settings" data-i18n="settings"></button>
       <button class="ghost" id="btn-toggle-right" aria-controls="viewer-panel" data-i18n="toggleRight"></button>
@@ -86,6 +87,40 @@
       </div>
     </aside>
 
+    <section class="panel tools" id="tools" hidden>
+      <div class="panel-head tools-head">
+        <div class="side-tabs" role="tablist">
+          <button type="button" class="tool-tab active" role="tab" data-tool="tool-lookup" data-i18n="toolLookup"></button>
+          <button type="button" class="tool-tab" role="tab" data-tool="tool-compare" data-i18n="toolCompare"></button>
+          <button type="button" class="tool-tab" role="tab" data-tool="tool-req" data-i18n="toolReq"></button>
+        </div>
+        <button type="button" class="ghost small" id="btn-tools-close" data-i18n="toolsClose"></button>
+      </div>
+      <div class="tool-page" id="tool-lookup" role="tabpanel">
+        <form class="row" id="lookup-form"><input type="search" id="lookup-q" class="grow" autocomplete="off" maxlength="120"><button type="submit" data-i18n="toolFind"></button></form>
+        <p class="hint" data-i18n="toolLookupHint"></p>
+        <div class="tool-out" id="lookup-out" role="status"></div>
+      </div>
+      <div class="tool-page" id="tool-compare" role="tabpanel" hidden>
+        <div class="row tool-docs"><label><span data-i18n="toolOld"></span><select id="revs-a"></select></label>
+          <label><span data-i18n="toolNew"></span><select id="revs-b"></select></label></div>
+        <div class="row"><button type="button" id="btn-compare" data-i18n="toolDoCompare"></button>
+          <button type="button" class="ghost" id="btn-compare-xlsx" data-i18n="toolExcel" hidden></button><span class="small muted" id="revs-status" role="status"></span></div>
+        <p class="hint" data-i18n="toolCompareHint"></p>
+        <div class="tool-out" id="revs-out"></div>
+      </div>
+      <div class="tool-page" id="tool-req" role="tabpanel" hidden>
+        <div class="row tool-docs"><label><span data-i18n="toolDoc"></span><select id="req-doc"></select></label></div>
+        <div class="row small"><label><input type="checkbox" class="req-kind" value="must" checked> <span data-i18n="reqMust"></span></label>
+          <label><input type="checkbox" class="req-kind" value="never" checked> <span data-i18n="reqNever"></span></label>
+          <label><input type="checkbox" class="req-kind" value="should"> <span data-i18n="reqShould"></span></label></div>
+        <div class="row"><button type="button" id="btn-req" data-i18n="toolList"></button>
+          <button type="button" class="ghost" id="btn-req-xlsx" data-i18n="toolMatrix" hidden></button><span class="small muted" id="req-status" role="status"></span></div>
+        <p class="hint" data-i18n="toolReqHint"></p>
+        <input type="search" id="req-filter" class="doc-filter" autocomplete="off" hidden>
+        <div class="tool-out" id="req-out"></div>
+      </div>
+    </section>
     <section class="panel chat">
       <div class="messages" id="messages">
         <div class="empty" id="empty-state">

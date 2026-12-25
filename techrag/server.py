@@ -138,6 +138,14 @@ class EvalRequest(BaseModel):
     mode: str = ""                    # which chat model answers: "fast" | "deep"/""
 
 
+class PlaceRequest(BaseModel):
+    page: int = Field(ge=1)
+    text: str = Field(default="", max_length=4000)
+    value: str = Field(default="", max_length=300)
+    header: str = Field(default="", max_length=300)
+    cells: list[str] = Field(default=[], max_length=80)
+
+
 class BackupRequest(BaseModel):
     name: str = Field(max_length=60)
 
@@ -1097,6 +1105,77 @@ def create_app(cfg: Config, engine: Optional[RAGEngine] = None, warmup: bool = T
             raise HTTPException(409, "indexing is running; remove the document when it has finished")
         entry = e.shared.exclude_document(doc_id)
         return {"ok": True, "title": entry["title"], "path": entry["rel_path"]}
+
+    # ----------------------------------------------------------------- tools
+    # What the documents say, without a model (techrag.facts): a parameter, the requirements, two documents side by side.
+    def _tool_doc(doc_id: int):
+        d = eng().store.document(doc_id)
+        if d is None:
+            raise HTTPException(404, "document not found")
+        return d
+
+    def _name_of(d) -> str:
+        return f"{d.title}{f' rev {d.revision}' if d.revision and d.revision.lower() not in d.title.lower() else ''}"
+
+    def _requirements(doc_id: int, kinds: str) -> list:
+        from techrag import facts
+
+        st = eng().store
+        wanted = set(kinds.split(",")) if kinds else {facts.MUST, facts.NEVER, facts.SHOULD}
+        return [r for r in facts.requirements(st.doc_chunks(doc_id), lambda p: st.page_geom(doc_id, p)) if r.kind in wanted]
+
+    def _compared(a: int, b: int) -> dict:
+        from techrag import facts
+
+        st = eng().store
+        return facts.compare(st.doc_chunks(a), st.doc_chunks(b), lambda p: st.page_geom(a, p), lambda p: st.page_geom(b, p))
+
+    def _xlsx(data: bytes, name: str) -> Response:
+        from urllib.parse import quote
+
+        from techrag.export import file_name
+
+        return Response(data, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(file_name(name, 'xlsx'))}"})
+
+    @app.get("/api/tools/lookup", dependencies=guard)
+    def tool_lookup(q: str, doc: list[int] = Query(default=[])):
+        from techrag import facts
+
+        return facts.lookup(eng().store, q[:120], doc or None)
+
+    @app.get("/api/tools/requirements/{doc_id}", dependencies=guard)
+    def tool_requirements(doc_id: int, kinds: str = "", format: str = "json", lang: str = "tr"):
+        from dataclasses import asdict
+
+        d = _tool_doc(doc_id)
+        found = _requirements(doc_id, kinds)
+        if format == "xlsx":
+            from techrag import sheets
+
+            return _xlsx(sheets.matrix(_name_of(d), found, lang), f"{_name_of(d)} - {'uygunluk matrisi' if lang == 'tr' else 'compliance matrix'}")
+        return {"document": _name_of(d), "items": [asdict(r) for r in found]}
+
+    @app.get("/api/tools/compare", dependencies=guard)
+    def tool_compare(a: int, b: int, format: str = "json", lang: str = "tr"):
+        old, new = _tool_doc(a), _tool_doc(b)
+        if a == b:
+            raise HTTPException(400, "two different documents are needed")
+        d = _compared(a, b)
+        if format == "xlsx":
+            from techrag import sheets
+
+            return _xlsx(sheets.differences(_name_of(old), _name_of(new), d, lang), f"{_name_of(old)} - {_name_of(new)}")
+        return {"old": _name_of(old), "new": _name_of(new), **d}
+
+    @app.post("/api/documents/{doc_id}/place", dependencies=guard)
+    def document_place(doc_id: int, req: PlaceRequest):
+        """Where a sentence or a table value stands on a page, to mark it."""
+        from techrag import facts
+
+        d = _tool_doc(doc_id)
+        rects = facts.places(eng().store.page_geom(doc_id, req.page), req.text, req.value, req.header, req.cells)
+        return {"sha256": d.sha256, "n_pages": d.n_pages, "regions": [{"doc_id": doc_id, "page": req.page, "rects": rects}] if rects else []}
 
     # --------------------------------------------------------------- backups
     @app.get("/api/library/backups", dependencies=admin_guard)

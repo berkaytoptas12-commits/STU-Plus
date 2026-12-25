@@ -1219,6 +1219,26 @@ class Store:
                                f" WHERE chunks_fts MATCH 'text : (figure OR fig OR şekil)'{evidence}").fetchall()
         return sorted((r[0], r[1] or 1, r[2] or r[1] or 1, r[3]) for r in rows)
 
+    def doc_chunks(self, doc_id: int) -> list[ChunkRow]:
+        """All passages of a document that may be cited, in reading order."""
+        with self.connect() as con:
+            rows = con.execute(f"{self._CHUNK_SELECT} WHERE c.doc_id=? ORDER BY c.ordinal", (doc_id,)).fetchall()
+        return [c for c in map(self._chunk, rows) if c.evidence]
+
+    def chunks_with_words(self, words: Sequence[str], doc_ids: Optional[Sequence[int]] = None, limit: int = 600) -> list[ChunkRow]:
+        """The passages in which every word stands, also as the beginning of one ("tRFC" finds tRFC1), by document and place."""
+        parts = [p for w in words for p in re.findall(r"\w+", _lower(w).replace("_", " "))]
+        if not parts:
+            return []
+        sql = "SELECT c.id FROM chunks_fts JOIN chunks c ON c.id=chunks_fts.rowid WHERE chunks_fts MATCH ?"
+        params: list = [" AND ".join(f'"{p}"*' for p in parts)]
+        if doc_ids is not None:
+            sql += f" AND c.doc_id IN ({','.join('?' * len(doc_ids)) or 'NULL'})"
+            params += list(doc_ids)
+        with self.connect() as con:
+            ids = [r[0] for r in con.execute(sql + " ORDER BY bm25(chunks_fts, 1.0, 0.6, 0.3) LIMIT ?", [*params, limit])]
+        return sorted((c for c in self.chunks_by_ids(ids).values() if c.evidence), key=lambda c: (c.doc_id, c.ordinal))
+
     def doc_sections(self, doc_id: int) -> list[str]:
         """The section paths of one document, in reading order."""
         with self.connect() as con:

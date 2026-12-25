@@ -191,3 +191,29 @@ def test_an_upgrade_does_not_retire_a_revision_for_a_missing_file(cfg, engine, s
     engine.store.set_missing([d.id for d in engine.store.documents() if "JESD79-4D" in d.path])
     migrate_index(cfg, engine.store)
     assert not old().superseded_by
+
+
+def test_a_statement_at_the_edge_of_a_page_is_no_header_or_footer():
+    """"Interface 22 shall provide:" as the last line of a page differs from others only by its number, and the first item of a
+    list that comes back in every chapter stands at the top of some pages: both were taken for running lines and lost."""
+    from techrag.ingest.cleaning import remove_headers_footers
+    from techrag.ingest.loaders import Block
+
+    blocks = []
+    for n in range(1, 13):
+        middle = [f"Paragraph {n}{i} of this page is ordinary text." for i in range(8)]
+        if n % 3 == 0:
+            lines = ["a) a power-on self test;", *middle, f"Interface {n} shall provide:"]
+        else:
+            lines = [*middle[:4], f"Interface {n} shall provide:", "a) a power-on self test;", *middle[4:]]
+        blocks.append(Block(n, "\n".join(["ACME BUS STANDARD", *lines, f"ACME Page {n}"])))
+    text = "\n".join(b.text for b in remove_headers_footers(blocks, 12))
+    assert "ACME" not in text and text.count("a) a power-on self test;") == 12
+    assert all(f"Interface {n} shall provide:" in text for n in range(1, 13))
+
+
+@pytest.mark.parametrize("text,n", [("The limit is 85 °C. The fan starts at 70 °C.", 2), ("At 85° C. The fan starts.", 2), ("See Table A. The value is 5 V.", 1)])
+def test_a_temperature_ends_a_sentence(text, n):
+    from techrag.verify import split_sentences
+
+    assert len(split_sentences(text)) == n
