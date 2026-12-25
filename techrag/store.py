@@ -23,11 +23,26 @@ from typing import Iterable, Iterator, Optional, Sequence
 
 import numpy as np
 
+from techrag import __version__
 from techrag.liblock import LibraryBusy, LibraryLock
 
 log = logging.getLogger("techrag.store")
 
+
+def version_key(text: str) -> tuple[int, ...]:
+    return tuple(int(x) for x in re.findall(r"\d+", str(text))[:3])
+
+
+class LibraryNewer(PermissionError):
+    """The library needs a later version of the app to be written."""
+
+    def __init__(self, needed: str):
+        super().__init__(f"this library needs version {needed} or later to be changed; this is {__version__}")
+        self.needed = needed
+
 SCHEMA_VERSION = "5"
+# The oldest version of the app that may write an index written by this one. To be raised when an older one would do harm.
+MIN_WRITER = "0.1.12"       # 0.1.12: the lock that keeps two computers from writing at once
 # Documents ingested with this format carry metadata["index_format"]; older ones lack page geometry and
 # cell-level table grounding (see Store.legacy_documents / `techrag migrate`).
 INDEX_FORMAT = 3
@@ -406,7 +421,7 @@ class Store:
             self._ready = False
             try:
                 self._open()
-            except LibraryBusy as exc:      # it is only read meanwhile; its own first write opens it properly
+            except (LibraryBusy, LibraryNewer) as exc:      # it is only read meanwhile; its own first write opens it properly
                 log.warning("%s", exc)
         self._read_columns()
 
@@ -487,6 +502,7 @@ class Store:
         # Write-ahead logging needs shared memory, which a network share does not have: there the plain journal is the
         # one SQLite supports.
         mode = "DELETE" if is_network(self.db_path) else "WAL"
+        self._check_writer()
         with self.lock.hold(), self.connect() as con:
             try:
                 con.execute(f"PRAGMA journal_mode={mode}")
@@ -499,7 +515,22 @@ class Store:
             # a run still 'running' when the library is opened was cut off (the app was closed meanwhile)
             con.execute("UPDATE ingest_runs SET status='interrupted' WHERE status='running'")
             self._relink_published_quality(con)
+            for key, own in (("app_version", __version__), ("min_writer", MIN_WRITER)):     # (only upwards; an unchanged file is not copied again)
+                row = con.execute("SELECT value FROM meta WHERE key=?", (key,)).fetchone()
+                if row is None or version_key(row["value"]) < version_key(own):
+                    con.execute("INSERT INTO meta(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (key, own))
         self._ready = True
+
+    def _check_writer(self) -> None:
+        """An index written by a later version may need more than this one knows: it is read, not written."""
+        if not self.db_path.is_file():
+            return
+        with self.connect() as con:
+            if not con.execute("SELECT 1 FROM sqlite_master WHERE name='meta'").fetchone():
+                return
+            row = con.execute("SELECT value FROM meta WHERE key='min_writer'").fetchone()
+        if row and version_key(row["value"]) > version_key(__version__):
+            raise LibraryNewer(row["value"])
 
     def _writable(self) -> None:
         if self.read_only:

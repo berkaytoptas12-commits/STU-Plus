@@ -25,13 +25,13 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from techrag import __version__, admins, askctx, mirror, org, readers, tls
+from techrag import __version__, admins, askctx, backup, mirror, org, readers, tls
 from techrag.api import APIClient, check_service, configure_tls, current_tls, error_code, normalize_base_url
 from techrag.config import (APP_TITLE, PERSONAL_INDEX_DIR, Config, ServiceConfig, _apply_env, apply_dict, resource_path, same_path,
                             usable)
 from techrag.liblock import LibraryBusy, release_all
 from techrag.engine import RAGEngine
-from techrag.store import Store
+from techrag.store import LibraryNewer, Store, version_key
 from techrag.ingest.loaders import SUPPORTED_SUFFIXES
 from techrag.ingest.pipeline import IngestStopped, WriteGate
 from techrag.settings import MASK, load_user_settings, public_settings, settings_path, update_settings
@@ -138,6 +138,10 @@ class EvalRequest(BaseModel):
     mode: str = ""                    # which chat model answers: "fast" | "deep"/""
 
 
+class BackupRequest(BaseModel):
+    name: str = Field(max_length=60)
+
+
 class ExportRequest(BaseModel):
     format: str = Field(pattern="^(docx|pdf)$")
     title: str = Field(default="", max_length=400)
@@ -212,6 +216,15 @@ def ui_theme(cfg: Config) -> str:
     return theme if theme in UI_THEMES else "dark"
 
 
+def newer_library(engine: Optional[RAGEngine]) -> str:
+    """The version that wrote the shared library, when it is later than this one: this app is out of date."""
+    try:
+        wrote = engine.shared.get_meta("app_version", "") if engine else ""
+    except Exception:
+        return ""
+    return wrote if wrote and version_key(wrote) > version_key(__version__) else ""
+
+
 def create_app(cfg: Config, engine: Optional[RAGEngine] = None, warmup: bool = True,
                desktop: bool = False) -> FastAPI:
     jobs = Jobs()
@@ -237,7 +250,7 @@ def create_app(cfg: Config, engine: Optional[RAGEngine] = None, warmup: bool = T
             state["error"] = None
         except Exception as exc:
             state["engine"] = None
-            state["error"] = f"{exc.__class__.__name__}: {exc}"
+            state["error"] = "index_damaged" if backup.is_damage(exc) else f"{exc.__class__.__name__}: {exc}"
 
     if engine is None:
         build_engine(cfg)
@@ -277,6 +290,10 @@ def create_app(cfg: Config, engine: Optional[RAGEngine] = None, warmup: bool = T
     @app.exception_handler(LibraryBusy)
     async def library_busy(_request: Request, exc: LibraryBusy):
         return JSONResponse({"detail": exc.code()}, status_code=409)
+
+    @app.exception_handler(LibraryNewer)
+    async def library_newer(_request: Request, exc: LibraryNewer):
+        return JSONResponse({"detail": f"library_newer|{exc.needed}"}, status_code=409)
 
     app.state.jobs = jobs
     app.state.state = state
@@ -358,7 +375,7 @@ def create_app(cfg: Config, engine: Optional[RAGEngine] = None, warmup: bool = T
                 "buckets": e.store.buckets() if e else [], "roots": e.store.roots() if e else [],
                 "missing_documents": sum(b["missing"] for b in e.store.buckets()) if e else 0,
                 "models": {**{s: getattr(c, s).model for s in SERVICES}, "llm_fast": c.llm_fast.model},
-                "stats": stats, "domains": domains, "error": state["error"],
+                "newer_library": newer_library(e), "stats": stats, "domains": domains, "error": state["error"],
                 "allow_upload": c.server.allow_upload and not c.read_only,
                 "personal": personal_info(), "org": org.public_status(c),
                 "mirror": dict(mirrors.status(), read_only=c.read_only)}
@@ -818,6 +835,7 @@ def create_app(cfg: Config, engine: Optional[RAGEngine] = None, warmup: bool = T
         e = eng()
         if not personal:
             e.shared.lock.check()       # said at once, not by a job that fails
+            e.shared._check_writer()
         job = jobs.create(kind)
 
         def status(st: dict) -> None:
@@ -1079,6 +1097,44 @@ def create_app(cfg: Config, engine: Optional[RAGEngine] = None, warmup: bool = T
             raise HTTPException(409, "indexing is running; remove the document when it has finished")
         entry = e.shared.exclude_document(doc_id)
         return {"ok": True, "title": entry["title"], "path": entry["rel_path"]}
+
+    # --------------------------------------------------------------- backups
+    @app.get("/api/library/backups", dependencies=admin_guard)
+    def library_backups():
+        """The copies of the shared library's index (techrag.backup); also when the index itself cannot be opened."""
+        return backup.listing(state["cfg"].db_path)
+
+    def _own_library() -> Path:
+        if state["cfg"].read_only:
+            raise HTTPException(403, "the library is opened read-only")
+        if jobs.running():
+            raise HTTPException(409, "indexing is running; try again when it has finished")
+        return state["cfg"].db_path
+
+    @app.post("/api/library/backups", dependencies=admin_guard)
+    def library_backup():
+        try:
+            made = backup.make(_own_library(), force=True)
+        except backup.IndexDamaged:
+            raise HTTPException(500, "index_damaged")
+        except (OSError, sqlite3.Error) as exc:
+            raise HTTPException(500, f"no copy was made ({exc.__class__.__name__}: {exc})")
+        return {"ok": made is not None, "name": made.name if made else ""}
+
+    @app.post("/api/library/backups/restore", dependencies=admin_guard)
+    def library_backup_restore(req: BackupRequest):
+        """Go back to a copy; the index in its place is kept under another name."""
+        try:
+            kept = backup.restore(_own_library(), req.name)
+        except FileNotFoundError:
+            raise HTTPException(404, "no such copy")
+        except (OSError, sqlite3.Error, backup.IndexDamaged) as exc:       # somebody has the file open; the network is gone
+            raise HTTPException(500, f"not restored ({exc.__class__.__name__}: {exc}); the index is unchanged")
+        with engine_lock:
+            build_engine(state["cfg"])
+        if state["error"]:
+            raise HTTPException(500, state["error"])
+        return {"ok": True, "kept": kept}
 
     @app.get("/api/library/removed", dependencies=admin_guard)
     def library_removed():

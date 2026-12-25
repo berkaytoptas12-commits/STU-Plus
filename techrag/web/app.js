@@ -138,6 +138,14 @@ const I18N = {
     adminSettingsHint: "Cevaplama, gelişmiş ayarlar, bağlantı güvenliği, görsel model, embedding ve reranker: Admin › Ayarlar.",
     adminSettingsIntro: "Admin ayarları: görsel model, embedding ve reranker sunucuları, cevaplama, gelişmiş ayarlar ve bağlantı güvenliği. Ortak API anahtarı ve sohbet modeli Ayarlar penceresindedir.",
     advMaxTokens: "Cevap uzunluğu sınırı (token)", advThinkTokens: "Düşünme için ek yer (token; düşünme açıkken sınıra eklenir)",
+    admBackups: "Yedekler", admBackupsHint: "Kütüphane değiştirilmeden önce dizinin günde en çok bir kopyası alınır, son iki kopya saklanır. Dizin bozulursa buradan geri dönülür; belgelerin kendisi etkilenmez.",
+    admBackupsNone: "Henüz yedek yok. İlk yedek bir sonraki taramada alınır.", backupNow: "Şimdi yedekle", backupMaking: "Kopyalanıyor…", backupMade: "Yedek alındı.",
+    backupNotMade: "Yedek alınmadı: kütüphane boş ya da diskte yeterli yer yok.", backupLine: "{0} belge · {1} MB", backupRestoreTitle: "Yedeğe dön",
+    backupRestoreText: "Kütüphane {0} tarihli hâline döner. O tarihten sonra eklenen belgeler bir sonraki “Yeniden tara” ile yeniden işlenir. Şimdiki dizin silinmez, başka adla saklanır.",
+    backupRestoring: "Yedek geri yükleniyor…", backupRestored: "Yedeğe dönüldü. Önceki dizin {0} adıyla duruyor. Şimdi “Yeniden tara” deyin.",
+    err_index_damaged: "Kütüphanenin dizin dosyası bozulmuş, okunamıyor.", damagedAdmin: "Admin › Ortak kütüphane › Yedekler bölümünden geri yükleyin.", damagedUser: "Yöneticinize haber verin; belgeleriniz ve sohbetleriniz etkilenmez.",
+    newerLibrary: "Bu kütüphaneyi daha yeni bir sürüm ({0}) hazırlamış; sizdeki {1}. Yeni sürümü yöneticinizden alın.",
+    libraryNewer: "Bu kütüphaneyi değiştirmek için en az {0} sürümü gerekir; sizdeki {1}. Soru sorabilirsiniz, ama indekslemek için programı güncelleyin.",
     libraryBusy: "Ortak kütüphaneye şu anda {0} ({1}) yazıyor; başlangıç: {2}. İki kişi aynı anda yazarsa indeks bozulabilir. Onun işi bitince yeniden deneyin.",
     rebuildNote: "“Tamamen yeniden oluştur” işaretli: değişmemiş olanlar da dahil bütün belgeler ({0}) baştan işlenir. Bu uzun sürebilir.",
     advContext: "Model bağlam uzunluğu (token)", ctxInfo: "sunucunun bildirdiği: {0} · kullanılan: {1}",
@@ -563,6 +571,14 @@ const I18N = {
     adminSettingsHint: "Answering, advanced settings, connection security, vision model, embedding and reranker: Admin › Settings.",
     adminSettingsIntro: "Admin settings: the vision, embedding and reranker servers, answering, advanced settings and connection security. The shared API key and the chat model are in the Settings window.",
     advMaxTokens: "Length limit of an answer (tokens)", advThinkTokens: "Extra room for thinking (tokens; added to the limit while the model thinks)",
+    admBackups: "Copies", admBackupsHint: "Before the library is changed its index is copied, at most once a day; the last two copies are kept. If the index is damaged you can go back to one; the documents themselves are not affected.",
+    admBackupsNone: "No copy yet. The first is made with the next rescan.", backupNow: "Copy now", backupMaking: "Copying…", backupMade: "The copy was made.",
+    backupNotMade: "No copy was made: the library is empty or the disk is too full.", backupLine: "{0} documents · {1} MB", backupRestoreTitle: "Go back to a copy",
+    backupRestoreText: "The library goes back to its state of {0}. Documents added after that are processed again by the next “Rescan”. The present index is not deleted but kept under another name.",
+    backupRestoring: "Going back to the copy…", backupRestored: "The copy is in use. The former index is kept as {0}. Now click “Rescan”.",
+    err_index_damaged: "The library's index file is damaged and cannot be read.", damagedAdmin: "Go back to a copy in Admin › Shared library › Copies.", damagedUser: "Tell your administrator; your documents and conversations are not affected.",
+    newerLibrary: "This library was prepared by a later version ({0}); yours is {1}. Ask your administrator for the new version.",
+    libraryNewer: "Changing this library needs version {0} or later; yours is {1}. You can ask questions, but update the app to index.",
     libraryBusy: "The shared library is being written by {0} ({1}) now, since {2}. Two people writing at once could damage the index. Try again when they are done.",
     rebuildNote: "“Full rebuild” is ticked: all documents ({0}), unchanged ones included, are processed from scratch. This can take long.",
     advContext: "Model context length (tokens)", ctxInfo: "server reports: {0} · used: {1}",
@@ -974,6 +990,8 @@ async function api(path, opts = {}) {
       const [, user, machine, since] = String(msg).split("|");
       msg = t("libraryBusy", user, machine, fmtTime(since));
     }
+    if (msg === "index_damaged") msg = damagedText();
+    if (String(msg).startsWith("library_newer|")) msg = t("libraryNewer", String(msg).split("|")[1], (state.info || {}).version || "");
     if (res.status === 403 && msg === "admin_required") {
       msg = t("adminLocked");
       if (path !== "/api/info") loadInfo().catch(() => {});   // the list may have changed since the page loaded
@@ -982,6 +1000,7 @@ async function api(path, opts = {}) {
   }
   return res;
 }
+const damagedText = () => `${t("err_index_damaged")} ${t(isAdmin() ? "damagedAdmin" : "damagedUser")}`;
 const getJSON = async (p) => (await api(p)).json();
 const postJSON = async (p, body, method = "POST") =>
   (await api(p, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })).json();
@@ -1160,7 +1179,8 @@ function renderInfo() {
   $("#btn-personal-rescan").hidden = pers.can_add === false;
   const banner = $("#banner");
   const missing = SERVICES.filter((s) => s !== "vision" && !i.models[s]);
-  if (i.error) { banner.hidden = false; banner.textContent = `${t("errorPrefix")}: ${i.error}`; }
+  if (i.error) { banner.hidden = false; banner.textContent = `${t("errorPrefix")}: ${i.error === "index_damaged" ? damagedText() : i.error}`; }
+  else if (i.newer_library) { banner.hidden = false; banner.textContent = t("newerLibrary", i.newer_library, i.version); }
   else if (i.legacy_documents && !i.read_only && isAdmin()) { banner.hidden = false; banner.textContent = `${t("legacyNotice", i.legacy_documents)} → ${t("admin")} › ${t("admShared")} › ${t("migrate")}`; }
   else if (mirrorCopying(i)) { banner.hidden = false; banner.textContent = mirrorBannerText(i.mirror); }
   else if (i.org && i.org.path && (i.org.cached || !i.org.loaded)) { banner.hidden = false; banner.textContent = orgLine(i.org); }
@@ -2393,7 +2413,7 @@ function scanHtml(sc) {
     : `<p>${t("nothingFound")}</p>`}<p class="small"><b>${esc(t("totalDocs", sc.documents))}</b></p>${notes.length ? `<ul class="small scan-notes">${notes.join("")}</ul>` : ""}`;
 }
 
-function confirmDialog(title, html, canGo) {
+function confirmDialog(title, html, canGo, go = "") {
   return new Promise((resolve) => {
     const dlg = $("#dlg-folder");
     $("#folder-title").textContent = title;
@@ -2401,6 +2421,7 @@ function confirmDialog(title, html, canGo) {
     $("#folder-status").textContent = "";
     $("#btn-folder-go").disabled = !canGo;
     $$("#dlg-folder [data-i18n]").forEach((x) => { x.textContent = t(x.dataset.i18n); });
+    if (go) $("#btn-folder-go").textContent = go;
     const done = () => { dlg.removeEventListener("close", done); resolve(dlg.returnValue === "default"); };
     dlg.addEventListener("close", done);
     dlg.returnValue = "";
@@ -3570,6 +3591,7 @@ function renderAdminLibrary() {
     + `<div class="roots-buckets"><b>${esc(t("rootsBuckets"))}:</b> ${buckets || "—"}</div>`;
   renderAdminDocs();
   loadRemoved();
+  loadBackups();
 }
 
 // The shared library's documents in Admin: one can be taken out of the index (its file stays where it is and
@@ -3614,6 +3636,49 @@ async function removeShared(doc) {
     renderAdminDocs();
     loadRemoved();
   } catch (e) { st.textContent = `${t("errorPrefix")}: ${e.message}`; }
+}
+// Copies of the library's index (techrag/backup.py), also when the index itself cannot be opened.
+async function loadBackups() {
+  const box = $("#adm-backups");
+  let list = [];
+  try { list = await getJSON("/api/library/backups"); } catch (e) { box.innerHTML = `<p class="bad">${esc(e.message)}</p>`; return; }
+  const ro = (state.info || {}).read_only;
+  $("#btn-backup").hidden = !!ro;
+  $("#adm-backups-count").textContent = list.length ? `(${list.length})` : "";
+  box.innerHTML = list.length ? "" : `<p class="muted">${esc(t("admBackupsNone"))}</p>`;
+  const ul = document.createElement("ul");
+  ul.className = "adm-doc-list";
+  for (const b of list) {
+    const li = document.createElement("li");
+    li.innerHTML = `<span class="adm-doc-name">${esc(fmtTime(b.made))}</span> <span class="muted">${esc(t("backupLine", b.documents, Math.max(1, Math.round(b.size / 1048576))))}</span>${ro
+      ? "" : ` <button type="button" class="ghost small backup-restore">${esc(t("restore"))}</button>`}`;
+    const btn = $(".backup-restore", li);
+    if (btn) btn.addEventListener("click", async () => {
+      if (!(await confirmDialog(t("backupRestoreTitle"), `<p>${esc(t("backupRestoreText", fmtTime(b.made)))}</p>`, true, t("restore")))) return;
+      btn.disabled = true;
+      $("#adm-backups-status").textContent = t("backupRestoring");
+      try {
+        const r = await postJSON("/api/library/backups/restore", { name: b.name });
+        $("#adm-backups-status").textContent = t("backupRestored", r.kept);
+        await loadInfo();
+        await loadDocs();
+      } catch (e) { $("#adm-backups-status").textContent = `${t("errorPrefix")}: ${e.message}`; }
+      btn.disabled = false;
+    });
+    ul.append(li);
+  }
+  if (list.length) box.append(ul);
+}
+async function backupNow() {
+  const btn = $("#btn-backup"), line = $("#adm-backups-status");
+  btn.disabled = true;
+  line.textContent = t("backupMaking");
+  try {
+    const r = await postJSON("/api/library/backups", {});
+    line.textContent = t(r.ok ? "backupMade" : "backupNotMade");
+    loadBackups();
+  } catch (e) { line.textContent = `${t("errorPrefix")}: ${e.message}`; }
+  btn.disabled = false;
 }
 async function loadRemoved() {
   const box = $("#adm-removed");
@@ -3950,6 +4015,7 @@ function bind() {
     if (!turns.length) { $("#chat-export-status").textContent = t("exportEmpty"); return; }
     exportTurns(b, b.dataset.format, state.conv.title || "", turns, $("#chat-export-status"));
   }));
+  $("#btn-backup").addEventListener("click", backupNow);
   $$(".side-tab").forEach((b) => b.addEventListener("click", () => showSide(b.dataset.side)));
   $("#btn-pending-cancel").addEventListener("click", () => setPending(null));
   $$("dialog [data-close]").forEach((b) => b.addEventListener("click", () => b.closest("dialog").close("cancel")));

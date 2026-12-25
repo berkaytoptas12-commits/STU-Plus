@@ -547,3 +547,27 @@ def test_the_answers_buttons_fit_into_a_narrow_window(ui):  # noqa: F811
     ui.wait_for_selector(".msg.assistant .msg-actions:not([hidden])")
     assert ui.evaluate("""() => { const m = document.querySelector('.msg.assistant').getBoundingClientRect();
         return [...document.querySelectorAll('.msg.assistant .msg-actions button')].filter((b) => b.offsetParent && b.getBoundingClientRect().right > m.right + 1).length; }""") == 0
+
+
+def test_backups_are_listed_made_and_put_back(ui):  # noqa: F811
+    _admin(ui, "adm-library")
+    ui.evaluate("() => { document.querySelector('#adm-backups-box').open = true; }")
+    ui.wait_for_function("() => /Henüz yedek yok/.test(document.querySelector('#adm-backups').textContent)")
+    ui.click("#btn-backup")
+    ui.wait_for_selector("#adm-backups .backup-restore")
+    assert "3 belge" in ui.inner_text("#adm-backups") and "Yedek alındı" in ui.inner_text("#adm-backups-status")
+    ui.click("#adm-backups .backup-restore")
+    assert ui.inner_text("#btn-folder-go") == "Geri al" and "başka adla saklanır" in ui.inner_text("#folder-body")
+    ui.click("#btn-folder-go")
+    ui.wait_for_function("() => /Yedeğe dönüldü/.test(document.querySelector('#adm-backups-status').textContent)")
+
+
+def test_the_banner_names_a_damaged_index_and_an_old_app(ui):  # noqa: F811
+    info = ui.evaluate("async () => (await (await fetch('/api/info')).json())")
+    ui.route("**/api/info", lambda r: r.fulfill(json={**info, "error": "index_damaged"}))
+    ui.evaluate("() => loadInfo()")
+    assert "dizin dosyası bozulmuş" in ui.inner_text("#banner") and "Yedekler" in ui.inner_text("#banner")
+    ui.unroute("**/api/info")
+    ui.route("**/api/info", lambda r: r.fulfill(json={**info, "newer_library": "9.1.0"}))
+    ui.evaluate("() => loadInfo()")
+    assert "9.1.0" in ui.inner_text("#banner") and "yöneticinizden" in ui.inner_text("#banner")

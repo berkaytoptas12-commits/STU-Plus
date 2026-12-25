@@ -28,6 +28,7 @@ from typing import Callable, Optional
 
 import numpy as np
 
+from techrag import backup
 from techrag.config import Config
 from techrag.domains import DomainRegistry
 from techrag.embeddings import Embedder
@@ -55,6 +56,7 @@ def _alone(func):
     @wraps(func)
     def alone(self, *args, **kw):
         with self.store.lock.hold():
+            backup.before_writing(self.store.db_path)
             return func(self, *args, **kw)
     return alone
 

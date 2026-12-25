@@ -9,7 +9,7 @@ from urllib.parse import urlparse
 
 import httpx
 
-from techrag import tls
+from techrag import backup, tls
 from techrag.config import ServiceConfig, TLSConfig
 
 # Process-wide TLS trust settings (set from the loaded config; see techrag/tls.py).
@@ -63,6 +63,8 @@ def error_code(exc: BaseException) -> str:
             break
         if isinstance(e, MemoryError):
             return "memory"
+        if backup.is_damage(e):
+            return "index_damaged"
         if isinstance(e, httpx.TimeoutException):
             return "timeout"
         code = getattr(e, "code", "")
