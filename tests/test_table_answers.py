@@ -122,8 +122,13 @@ def test_a_value_under_the_wrong_heading_never_reaches_the_answer(engine, fake):
     assert any("Min (ns): 295" in s for s in seen)
 
 
+@pytest.mark.parametrize("read", [True, False])
 @pytest.mark.parametrize("centred", [False, True])
-def test_another_parameters_value_in_a_table_without_lines(tmp_path, centred):
+def test_another_parameters_value_in_a_table_without_lines(tmp_path, monkeypatch, centred, read):
+    """``read``: with the table read by where its words stand (techrag.ingest.unruled), and where it was not recognised. A name stands
+    once for three rows there, and no line says for which."""
+    if not read:
+        monkeypatch.setattr("techrag.ingest.unruled.find", lambda *a: [])
     names = [("Refresh cycle", "tRFC1"), ("Fine granularity", "tRFC2")]
     values = {("tRFC1", "4 Gb"): "260", ("tRFC1", "8 Gb"): "350", ("tRFC1", "16 Gb"): "550",
               ("tRFC2", "4 Gb"): "160", ("tRFC2", "8 Gb"): "261", ("tRFC2", "16 Gb"): "351"}
@@ -144,8 +149,9 @@ def test_another_parameters_value_in_a_table_without_lines(tmp_path, centred):
                 put(r, c, x)
     path = tmp_path / "u.pdf"
     d.save(str(path))
-    geom = load_pdf(path).pages[1]
-    assert not geom.tables
+    doc = load_pdf(path)
+    geom = doc.pages[1]
+    assert any("|  |  | 16 Gb | 550 | ns |" in b.text for b in doc.blocks) == read and not geom.tables
     right = 0
     for name, sym in names:
         for dens in ("4 Gb", "8 Gb", "16 Gb"):

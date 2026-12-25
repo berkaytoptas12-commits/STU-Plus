@@ -7,9 +7,10 @@ import re
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
 from pathlib import Path
-from typing import Callable, Optional
+from typing import Callable, Optional, Sequence
 
 from techrag.geometry import PageGeom, TableGrid, Word, row_key, superscript_lines
+from techrag.ingest import unruled
 
 SUPPORTED_SUFFIXES = {".pdf", ".txt", ".md", ".markdown", ".html", ".htm", ".docx", ".xlsx", ".xlsm"}
 
@@ -19,7 +20,9 @@ TEXT_KIND = "text"
 # change keep their embedding). 2: table cells as printed, with their places; merged cells; turned pages.
 # 3: scanned pages; a value of an unruled table must stand in its own parameter's row.
 # 4: statements at the edge of a page are no longer taken for its header or footer (techrag.ingest.cleaning).
-READER_VERSION = 4
+# 5: tables without lines, or with lines only above and below their rows (techrag.ingest.unruled); dotted lines of signs the font
+#    has no name for no longer make a page unreadable.
+READER_VERSION = 5
 
 
 @dataclass
@@ -237,6 +240,48 @@ def _continued(table: PdfTable, before: Optional[PdfTable]) -> Optional[PdfTable
                      before.grid.head, before.grid.head_key, before.grid.head_page)
     body = [table.header, *table.body]
     return PdfTable(_markdown("", before.header, body), before.header, body, grid, table.bbox)
+
+
+def _with_unruled(ruled: list[PdfTable], words: list, marks, page_no: int) -> tuple[list[PdfTable], list[tuple[PdfTable, set[int]]]]:
+    """(the ruled tables that stay, the tables without lines with the words they take). A ruled table whose lines do not part its rows
+    gives way to the same table read by its words, if that takes in all of it."""
+    crowded = [t for t in ruled if t.grid and unruled.crowded(t.grid.rows, words)]
+    found = unruled.find(words, [t.bbox for t in ruled if t not in crowded])
+    keep = [t for t in ruled if t not in crowded]
+    for t in crowded:
+        x0, y0, x1, y1 = t.bbox
+        own = {i for i, w in enumerate(words) if x0 <= (w[0] + w[2]) / 2 <= x1 and y0 <= (w[1] + w[3]) / 2 <= y1}
+        if not any(len(own & f.words) >= 0.9 * len(own) for f in found):
+            keep.append(t)
+            found = [f for f in found if not own & f.words]
+    out = []
+    for f in found:
+        header = [_marked(h, boxes, marks) for h, boxes in zip(f.header, f.head_boxes)]
+        body = [[_cell(_marked(c, [box] if box else [], marks)) for c, box in zip(row, boxes)] for row, boxes in zip(f.body, f.boxes)]
+        header = [_cell(h) for h in header]
+        grid = TableGrid([row_key(r) for r in body], [list(r) for r in f.boxes], [list(c) for c in f.head_boxes], row_key(header), page_no)
+        if any(r[0] is None and sum(b is not None for b in r) > 1 for r in f.boxes):
+            grid = None         # a name printed once for several rows: no line says for which. No value is tied to a name by it
+        out.append((PdfTable(_markdown("", header, body), header, body, grid, f.bbox), f.words))
+    return sorted(keep, key=lambda t: t.bbox[1]), out
+
+
+def _marked(text: str, boxes: Sequence, marks) -> str:
+    for box in boxes:
+        text = _mark_cell(text, box, marks)
+    return text
+
+
+def _without(text: str, block: int, words: list, taken: set[int]) -> str:
+    """A text block without the words that stand in a table."""
+    mine = [(w[6], i, w) for i, w in enumerate(words) if w[5] == block]
+    if not any(i in taken for _, i, _ in mine):
+        return text
+    lines: dict[int, list[str]] = {}
+    for line, i, w in mine:
+        if i not in taken:
+            lines.setdefault(line, []).append(str(w[4]))
+    return "\n".join(" ".join(x) for x in lines.values())
 
 
 _NEW_TABLE = re.compile(r"\b(?:table|tab\.|tablo)\s*[a-z]?\d", re.I)
@@ -487,10 +532,10 @@ def load_pdf(path: Path, extract_tables: bool = True, ocr: Optional[OcrOptions] 
             pass
         # Table detection looks for ruling lines; pages without vector drawings cannot have such tables,
         # and skipping them makes ingestion of long text-only chapters much faster.
+        ruled, words, loose = [], page.get_text("words") if extract_tables else [], []
         if extract_tables and stats.drawings >= 4:
             try:
                 found = page.find_tables()
-                words = page.get_text("words")
                 ruled = [t for t in (_read_table(t, marks, page_no, back, words) for t in found.tables) if t]
                 lowest = max(found.tables, key=lambda t: t.bbox[3], default=None)
                 if ruled and not page.rotation:
@@ -502,19 +547,30 @@ def load_pdf(path: Path, extract_tables: bool = True, ocr: Optional[OcrOptions] 
                 if lowest is not None and len(lowest.rows) == 1 and not page.rotation:      # the header alone at the foot of a page
                     alone = _read_table(lowest, marks, page_no, back, words, lone_header=True)
                     before = alone if alone and _ends_page(alone, words, page.rect.height) else before
-                tables = [(t.bbox, t.markdown) for t in ruled]
-                if page_no in geoms:
-                    geoms[page_no].tables = [t.grid for t in ruled if t.grid and _placed(t.grid, geoms[page_no])]
             except Exception as exc:  # table detection is best-effort
                 warnings.append(f"p.{page_no}: table extraction failed ({exc.__class__.__name__})")
+        stats.pdf_tables = len(ruled)
+        if extract_tables and not page.rotation and not lost:
+            try:
+                ruled, loose = _with_unruled(ruled, words, marks, page_no)
+            except Exception as exc:
+                warnings.append(f"p.{page_no}: tables without lines not read ({exc.__class__.__name__})")
+        tables = [(t.bbox, t.markdown) for t in [*ruled, *(t for t, _ in loose)]]
+        in_loose = {i for _, used in loose for i in used}
+        if page_no in geoms:
+            geoms[page_no].tables = [t.grid for t in [*ruled, *(t for t, _ in loose)] if t.grid and _placed(t.grid, geoms[page_no])]
 
         items: list[tuple[float, Block]] = []
         for b in _in_reading_order(page.get_text("blocks", sort=True), turn):
             x0, y0, x1, y1, text, _no, btype = b[:7]
             if btype != 0 or not text.strip() or lost:
                 continue
-            if any(_overlap_ratio((x0, y0, x1, y1), tb) > 0.5 for tb, _ in tables):
+            if any(_overlap_ratio((x0, y0, x1, y1), t.bbox) > 0.5 for t in ruled):
                 continue
+            if in_loose:                        # what is in a table without lines leaves the text word by word: nothing else goes with it
+                text = _without(text, _no, words, in_loose)
+                if not text.strip():
+                    continue
             if sup_lines:
                 text = _mark_text(text, (x0, y0, x1, y1), sup_lines)
             items.append((_turned((x0, y0, x1, y1), turn)[1], Block(page_no, text, bbox=(x0, y0, x1, y1))))
@@ -536,7 +592,6 @@ def load_pdf(path: Path, extract_tables: bool = True, ocr: Optional[OcrOptions] 
                 pos = next((i for i, (y, _) in enumerate(items) if y > clip[1]), len(items))
                 items[pos:pos] = [(clip[1], b) for b in found_text]
 
-        stats.pdf_tables = len(tables)
         if not items or sum(len(b.text) for _, b in items) < 20:
             if stats.images:
                 empty_pages += 1

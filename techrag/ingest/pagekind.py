@@ -15,6 +15,7 @@ Only looks; nothing is read or changed here. ``look`` takes some milliseconds a 
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -51,7 +52,9 @@ def common(words: list) -> int:
 
 def nonsense(words: list) -> bool:
     """Whether a text layer consists of characters no text has."""
-    text = "".join(str(w[4]) for w in words)
+    text = unicodedata.normalize("NFKC", "".join(str(w[4]) for w in words))
+    # one sign many times over is a dotted line ("Total ......... 12") whose sign the font has no name for: it says nothing
+    text = re.sub(r"\s+", "", re.sub(r"(.)\1{2,}", r"\1", text))
     # (letters from the Cyrillic block on are other scripts, not nonsense; private characters and U+FFFD are)
     odd = sum(ch not in _LETTERS and ch not in _SIGNS and not (0x0370 <= ord(ch) < 0xE000 and ch.isalpha()) for ch in text)
     return len(text) >= 60 and odd > 0.15 * len(text)
