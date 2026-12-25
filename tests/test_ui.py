@@ -554,7 +554,8 @@ def test_evaluation_dialog_runs_a_question_file(ui, tmp_path):
     assert "Doğrulanmış benchmark değil" in result and "1/1" in result and "%100" in result
     assert "ölçülmedi" in result, "a rate with denominator 0 is shown as not measured"
     ui.click("#eval-history summary")
-    assert "set.yaml" in ui.inner_text("#eval-reports")
+    # (the list is fetched right after "Tamamlandı" is written)
+    ui.wait_for_function("() => document.querySelector('#eval-reports').textContent.includes('set.yaml')", timeout=10000)
 
 
 def test_advanced_settings_are_shown_and_saved(ui):
