@@ -5,8 +5,8 @@ the formula's source, and the check of numbers and units would see a number with
 
 * ``readable`` turns formulas and HTML marks of an answer into ordinary characters ("350 ns", "tRFC", "≤"). The answer is
   shown, checked and saved in that form.
-* ``checkable`` is what the check of values reads: also without emphasis, with Turkish endings taken off unit words and with
-  powers of ten and hexadecimal numbers in one spelling. It is applied to the source as well where the spelling may differ.
+* ``checkable`` is what the check of values reads: also without emphasis, with Turkish endings taken off unit words, with
+  numbers before a unit in figures ("üç yüz elli nanosaniye") and with powers of ten and hexadecimal numbers in one spelling. It is applied to the source as well where the spelling may differ.
 """
 
 from __future__ import annotations
@@ -65,6 +65,14 @@ def _formula(text: str) -> str:
     return re.sub(r"[ \t]{2,}", " ", text).strip()
 
 
+def _marks(text: str) -> str:
+    """Sub- and superscripts written without $...$: "V_{DD}", "10^{-12}"; an escaped underscore ("R\\_ON"); "I$^2$C"."""
+    text = re.sub(r"\$\^\{?(\d{1,2})\}?\$", lambda m: _power(m.group(1)), text)
+    text = re.sub(r"(?<=[A-Za-z])_\{([A-Za-z0-9 ,/()+-]{1,20})\}", r"\1", text)
+    text = re.sub(r"(?<=[\w)])\^\{([-+−]?\w{1,6})\}", lambda m: _power(m.group(1)), text)
+    return re.sub(r"(?<=\w)\\_(?=\w)", "_", text)
+
+
 def _loose(text: str) -> str:
     """Formula commands written without $...$: only the known ones, nothing else of the line is touched."""
     text = re.sub(r"\s*\^\s*\{?\\circ\}?\s*", "°", text)
@@ -89,6 +97,8 @@ def _html(text: str) -> str:
 def _readable(text: str) -> str:
     if "$" in text or "\\(" in text or "\\[" in text:
         text = _MATH.sub(lambda m: _formula(next(g for g in m.groups() if g is not None)), text)
+    if "{" in text or "\\_" in text or "$^" in text:
+        text = _marks(text)
     if "\\" in text and _LOOSE.search(text):
         text = _loose(text)
     return _html(text) if "<" in text or "&" in text or "\u00a0" in text or "\u202f" in text or "\u2009" in text else text
@@ -96,7 +106,7 @@ def _readable(text: str) -> str:
 
 def readable(text: str) -> str:
     """An answer with its formulas as ordinary characters; code stays as written."""
-    if not text or not re.search(r"[$\\<&\u00a0\u202f\u2009]", text):
+    if not text or not re.search(r"[$\\<&{\u00a0\u202f\u2009]", text):
         return text
     return "".join(p if p.startswith("`") else _readable(p) for p in _CODE.split(text))
 
@@ -115,6 +125,53 @@ def _exponent(text: str) -> str:
     return str(int(text.replace("−", "-").replace("–", "-")))
 
 
+# ------------------------------------------------------------------------------------ numbers written in words
+_ONES = {w: n for words in ("bir iki üç dört beş altı yedi sekiz dokuz", "one two three four five six seven eight nine ten eleven twelve "
+                            "thirteen fourteen fifteen sixteen seventeen eighteen nineteen") for n, w in enumerate(words.split(), 1)}
+_TENS = {w: 10 * n for words, first in (("on yirmi otuz kırk elli altmış yetmiş seksen doksan", 1),
+                                        ("twenty thirty forty fifty sixty seventy eighty ninety", 2)) for n, w in enumerate(words.split(), first)}
+_SCALES = {"yüz": 100, "hundred": 100, "bin": 1000, "thousand": 1000, "milyon": 10**6, "million": 10**6}
+_ZERO = {"sıfır": 0, "zero": 0}
+_WORD = "|".join(sorted({*_ONES, *_TENS, *_SCALES, *_ZERO}, key=len, reverse=True))
+_WORDS = re.compile(rf"(?<!\w)(?P<percent>yüzde\s+)?(?P<n>(?:{_WORD})+(?:(?:\s+(?:and\s+)?|-)(?:{_WORD})+)*(?:\s+(?:virgül|nokta|point)(?:(?:\s+|-)(?:{_WORD})+)+)?"
+                    r"(?P<half>\s+buçuk)?)(?=\s+(?P<unit>[^\s.,;:()|]+)|\W|$)", re.I)
+
+
+def _in_words(text: str) -> int:
+    total = part = 0
+    for w in re.findall(_WORD, text):
+        if w in _SCALES and _SCALES[w] > 100:
+            total, part = total + (part or 1) * _SCALES[w], 0
+        elif w in _SCALES:
+            part = (part or 1) * 100
+        else:
+            part += _ONES.get(w) or _TENS.get(w) or 0
+    return total + part
+
+
+def _number_words(text: str) -> str:
+    """"üç yüz elli nanosaniye", "one point two volts", "yüzde beş" with their numbers in figures. Only before a unit: "iki" of
+    "iki aygıt" and the "on" and "bin" of an English sentence stay words."""
+    def figures(m: re.Match) -> str:
+        words = m.group("n").replace("İ", "i").lower()
+        unit = m.group("unit") or ""
+        spelled = bool(re.fullmatch(_TR_UNIT, unit)) or len(unit) > 3 and is_unit_token(unit)
+        lone = len(re.findall(_WORD, words)) == 1 and not m.group("half")
+        if not m.group("percent") and (not (spelled or is_unit_token(unit)) or lone and (
+                words in ("bir", "one") or not spelled and (words in ("on", "bin") or len(unit) == 1 and unit not in "VΩ"))):
+            return m.group(0)       # ("the two A sides" are no amperes)
+        whole, _, rest = re.sub(r"\s+buçuk$", "", words).partition(next((w for w in (" virgül", " nokta", " point") if w in words), "\0"))
+        number = str(_in_words(whole))
+        if rest:                    # "virgül on dört" is 14, "point one four" is 1 4
+            parts = re.findall(_WORD, rest)
+            number += "." + ("".join(str(_in_words(w)) for w in parts) if "point" in words else
+                             "0" * sum(w in _ZERO for w in parts) + (str(_in_words(rest)) if any(w not in _ZERO for w in parts) else ""))
+        elif m.group("half"):
+            number += ".5"
+        return ("%" if m.group("percent") else "") + number
+    return _WORDS.sub(figures, text)
+
+
 def checkable(text: str) -> str:
     """The text the values are looked for in: one spelling for what means the same."""
     text = readable(text)
@@ -128,4 +185,4 @@ def checkable(text: str) -> str:
     # "350 (us)"; one letter in brackets is a mark as often as a unit ("Tablo 3 (A)")
     text = _BRACKET_UNIT.sub(lambda m: f" {m.group(1)}" if (len(m.group(1)) > 1 or m.group(1) in "Ω%") and is_unit_token(m.group(1))
                              else m.group(0), text)
-    return _TR_UNIT.sub(r"\1", text)
+    return _number_words(_TR_UNIT.sub(r"\1", text))

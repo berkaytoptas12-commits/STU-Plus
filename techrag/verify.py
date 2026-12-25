@@ -368,7 +368,10 @@ _QUALIFIER_WORDS = {
     "min": re.compile(r"\b(?:min(?:imum)?|en az|asgari|en düşük|en küçük|alt sınır)\b", re.I),
     "typ": re.compile(r"\b(?:typ(?:ical)?|nom(?:inal)?|tipik)\b", re.I),
     "max": re.compile(r"\b(?:max(?:imum)?|maks(?:imum)?|en fazla|en çok|azami|en yüksek|en büyük|üst sınır)\b", re.I)}
-_NUMBER_CELL = re.compile(r"[<>≤≥~]?\s*([-+±]?\d+(?:[.,]\d+)*)(?:\s*(\S{1,8}))?")
+_CELL_NUMBER = r"([-+±]?\d+(?:[.,]\d+)*)(?:\s*([^\s\d.,<>≤≥~–—-][^\s–—]{0,7}?))?"
+_NUMBER_CELL = re.compile(rf"[<>≤≥~=]?\s*{_CELL_NUMBER}(?:\s*(?:-|–|—|~|\.\.\.?|…|to|ile)\s*{_CELL_NUMBER})?")
+_VALUE_HEADING = re.compile(r"\b(?:değer\w*|value|sınır\w*|limit|aralık|range)\b", re.I)
+_ORDER_HEADING = re.compile(r"(?:#|n[or°]\.?|sıra(?:\s*no\.?)?|s\.?\s*no\.?|adım|step|item|satır|row|index|idx|madde)", re.I)
 
 
 def _qualifier(heading: str) -> str:
@@ -387,21 +390,67 @@ def _heading_unit(heading: str) -> str:
     return last if len(last) > 1 and is_unit_token(last) and unit_info(last) else ""
 
 
-def _row_values(c: Claim) -> list[tuple[str, str, str]]:
-    """(number, unit, qualifier) of each number cell of a table row, the unit from its own cell, its heading or the row's
-    unit column."""
+def _bare_label(text: str) -> tuple[str, str]:
+    """("tAA", "max") for "tAA (max)", ("", "max") for "Max (ns)": what a label names, and the one end of a range it says."""
+    q = _qualifier(text)
+    if not q:
+        return text, ""
+    rest = _QUALIFIER_WORDS[q].sub(" ", text)
+    rest = re.sub(r"[(\[]\s*([^()\[\]]{0,10}?)\s*[)\]]", lambda m: " " if not m.group(1) or unit_info(m.group(1)) else m.group(0), rest)
+    return " ".join(rest.strip(" .,:;*_()[]").split()), q
+
+
+def _is_order(c: Claim, i: int, cell: str) -> bool:
+    """A cell that only numbers the rows ("#", "No", "Adım") states nothing."""
+    return i < len(c.header) and bool(_ORDER_HEADING.fullmatch(c.header[i].strip(" *"))) and bool(re.fullmatch(r"\W*\d{1,3}\W*", cell))
+
+
+def _row_text(c: Claim) -> str:
+    """The claim as its values are looked for in it: a table row without the numbers of its rows."""
+    if not c.header:
+        return c.text
+    return "| " + " | ".join("" if _is_order(c, i, CITATION.sub("", x)) else x for i, x in enumerate(_cells(c.text))) + " |"
+
+
+@dataclass
+class RowValue:
+    number: str
+    unit: str = ""
+    loose: bool = False         # the unit is the row's; whether it belongs to this column, too, is not said
+    qualifier: str = ""         # min | typ | max
+    label: str = ""             # what the value is of
+
+
+def _row_values(c: Claim) -> list[RowValue]:
+    """Each number cell of a table row, the unit from its own cell, its heading or the row's unit column. "Min" and "Max" stand
+    in the heading, in the cell itself or - a table lying on its side, "tAA max" - in the row's label."""
     cells = [checkable(CITATION.sub(" ", x)).strip() for x in _cells(c.text)]
     row_unit = next((x for i, x in enumerate(cells) if i < len(c.header) and re.search(r"\b(?:units?|birim\w*)\b", c.header[i], re.I)
                      and unit_info(x)), "") or next((x for x in reversed(cells) if x and not re.search(r"\d", x) and unit_info(x)
                                                      and (len(x) > 1 or x in "VAΩW%")), "")
+    first = next((x for x in cells if re.search(r"[^\W\d]", x)), "")
+    name, side = _bare_label(first)
+    if " " in name:
+        side = ""               # "Maximum average refresh interval" is a name, not the maximum of something
+    side_unit = _heading_unit(first) if side and not name else ""
     out = []
     for i, x in enumerate(cells):
+        if _is_order(c, i, x):
+            continue
+        own = _qualifier(x)
+        if own:
+            x = _QUALIFIER_WORDS[own].sub(" ", x)
+            x = re.sub(r"[(\[]\s*[)\]]", " ", x).strip(" .:=,")
         m = _NUMBER_CELL.fullmatch(x)
-        if not m or m.group(2) and not unit_info(m.group(2)):
+        if not m or any(u and not unit_info(u) for u in (m.group(2), m.group(4))):
             continue
         head = checkable(c.header[i]) if i < len(c.header) else ""
-        unit = m.group(2) or _heading_unit(head) or row_unit
-        out.append((m.group(1), unit, _qualifier(head)))
+        told = _heading_unit(head) or side_unit
+        for number, unit in ((m.group(1), m.group(2) or m.group(4)), (m.group(3), m.group(4))):
+            if number:
+                q = "" if m.group(3) else own or _qualifier(head) or side
+                out.append(RowValue(number, unit or told or row_unit, not (unit or told) and not (q or not head or _VALUE_HEADING.search(head)),
+                                    q, name or head))
     return out
 
 
@@ -433,8 +482,9 @@ def _listed_under(src, number: str, label: str) -> Optional[set[str]]:
         if i + 1 < len(lines) and _SEP.match(lines[i + 1].strip()):
             head = cells
             continue
+        side = _qualifier(" ".join(x for x in cells if not re.search(r"\d", x)))        # "tAA (max)" as the row's name
         for j, cell in enumerate(cells):
-            if j < len(head) and (q := _qualifier(head[j])) and any(_same_number(number, n) for n in _bare_numbers(cell)):
+            if (q := (_qualifier(head[j]) if j < len(head) else "") or side) and any(_same_number(number, n) for n in _bare_numbers(cell)):
                 every.add(q)
                 if want & set(re.findall(r"\w{2,}", " ".join(cells[:3]).lower())):
                     own.add(q)
@@ -447,19 +497,19 @@ def _check_row(c: Claim, docs: list, qty: dict, fail: Callable) -> list[dict]:
     """A table row read with its headings: the unit and the column (min/typ/max) belong to the value as much as in a
     sentence. Returns the origins of the values whose unit was found; what a source contradicts fails."""
     out = []
-    label = next((x for x in _cells(c.text) if re.search(r"[^\W\d]", x)), "")
-    for number, unit, qualifier in _row_values(c):
+    for v in _row_values(c):
+        number, unit, qualifier = v.number, v.unit, v.qualifier
         q = _quantity(number, unit) if unit else None
         if q is not None and docs:
             hit = [s.n for s in docs if any(q.matches(x) for x in qty[s.n])]
             if hit:
                 out.append({"text": f"{number} {unit}", "from": "document", "sources": hit, "number": number})
-            elif any(_same_number(number, x.number) for s in docs for x in qty[s.n]):
+            elif any(_same_number(number, x.number) and (not v.loose or x.base == q.base) for s in docs for x in qty[s.n]):
                 fail("value_not_found", f"value '{number} {unit}' not found in the cited sources (they give this number with another "
                      "unit)", value=f"{number} {unit}", elsewhere=[])
                 continue
         if qualifier and docs:
-            listed = [_listed_under(s, number, label) for s in docs]
+            listed = [_listed_under(s, number, v.label) for s in docs]
             found = set().union(*(x for x in listed if x))
             if None not in listed and found and qualifier not in found:
                 fail("value_other_column", f"value '{number}' is given as {'/'.join(sorted(found))} in the cited sources, not as "
@@ -513,7 +563,7 @@ def deterministic_check(claims: list[Claim], registry) -> None:
         user_calcs = [s for s in calcs if any("user" in i.get("kinds", []) for i in s.extra.get("inputs", []))]
         pools = [("document", good_docs), ("user", users + user_calcs),
                  ("calculation", [s for s in calcs if s not in user_calcs])]
-        text = checkable(CITATION.sub(" ", c.text))
+        text = checkable(CITATION.sub(" ", _row_text(c)))
         quantities = find_quantities(text)
         in_row = _check_row(c, good_docs, qty_all, fail) if c.header else []
         for q in quantities:

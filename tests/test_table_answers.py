@@ -155,3 +155,68 @@ def test_another_parameters_value_in_a_table_without_lines(tmp_path, centred):
                 assert not ok or v == values[sym, dens], (sym, dens, v)
                 right += ok
     assert right == (2 if centred else 6), "names centred over their rows leave the rows beside them unsure"
+
+
+# ------------------------------------------------------------------------------------------------ 0.1.13
+
+@pytest.mark.parametrize("text,want", [
+    ("üç yüz elli nanosaniyedir", "350 nanosaniye"), ("Üç yüz elli ns", "350 ns"), ("üçyüzelli ns", "350 ns"), ("İki volttan", "2 volt"),
+    ("three hundred and fifty nanoseconds", "350 nanoseconds"), ("thirty-four ohms", "34 ohms"), ("one point one four V", "1.14 V"),
+    ("bir virgül on dört volt", "1.14 volt"), ("bir virgül sıfır beş V", "1.05 V"), ("iki buçuk volt", "2.5 volt"), ("yüzde beş", "%5"),
+    ("iki bin dört yüz MT/s", "2400 MT/s"),
+    # no value: words of the sentence
+    ("bir saniye", "bir saniye"), ("iki aygıt", "iki aygıt"), ("the speed bin MHz", "the speed bin MHz"), ("on MHz clocks", "on MHz clocks"),
+    ("the two A sides", "the two A sides"), ("one of two", "one of two"), ("yüzünden", "yüzünden")])
+def test_numbers_in_words_before_a_unit(text, want):
+    assert checkable(text) == want
+
+
+def test_a_wrong_value_in_words_is_stopped():
+    assert codes(PROSE, "tRFC üç yüz elli nanosaniyedir [1].") == [] == codes(PROSE, "tRFC is three hundred fifty ns [1].")
+    assert codes(PROSE, "tRFC üç yüz elli mikrosaniyedir [1].") == ["value_not_found"] == codes(PROSE, "tRFC is three hundred ns [1].")
+    assert codes("tRFC shall be three hundred and fifty nanoseconds.", "tRFC 350 ns olmalıdır [1].") == [], "in the source, too"
+
+
+@pytest.mark.parametrize("text,want", [
+    ("V_{DD} = 1.2 V", "VDD = 1.2 V"), ("V_{IH(AC)}", "VIH(AC)"), ("I$^2$C", "I²C"), (r"R\_ON", "R_ON"), ("10^{-12}", "10^-12"),
+    ("{a: 1} f(x){y}", "{a: 1} f(x){y}"), ("`V_{DD}`", "`V_{DD}`")])
+def test_marks_without_a_formula(text, want):
+    assert readable(text) == want
+
+
+MORE = """Table 3 Timing
+| Parameter | Symbol | Min | Max | Unit |
+|---|---|---|---|---|
+| CAS latency | CL | 22 | - | nCK |
+| Internal read to data | tAA | 13.75 | 18 | ns |
+| Refresh | tREFI | - | 7.8 | us |
+| Supply | VDD | 1.14 | 1.26 | V |
+| Exit | tXS | 1 | - | us |
+Steps: 12 V is applied first."""
+
+
+@pytest.mark.parametrize("head,cells,want", [
+    # the number of a row is no value
+    (["#", "Parametre", "Min", "Birim"], ["1", "tAA", "13,75", "ns [1]"], []), (["No", "Parametre", "Min (ns)"], ["12", "tAA", "13,75 [1]"], []),
+    (["Sıra", "Parametre", "Min (ns)"], ["47.", "tAA", "13,75 [1]"], []),
+    # the row's unit need not be that of every column
+    (["Aygıt", "CL", "tAA", "Birim"], ["A", "22", "13.75", "ns [1]"], []),
+    # ranges
+    (["Parametre", "Aralık (V)"], ["VDD", "1.14–1.26 [1]"], []), (["Parametre", "Aralık"], ["VDD", "1.14 - 1.26 V [1]"], []),
+    (["Parametre", "Aralık (mV)"], ["VDD", "1.14–1.26 [1]"], ["value_not_found"] * 2),
+    (["Parametre", "Aralık", "Birim"], ["VDD", "1.14 – 1.26", "mV [1]"], ["value_not_found"] * 2),
+    # min and max in the cell, in the row's name, or a table on its side
+    (["Parametre", "Sınır (us)"], ["tAA", "min 13.75 [1]"], ["value_not_found"]), (["Parametre", "Sınır (ns)"], ["tAA", "min 13.75 [1]"], []),
+    (["Parametre", "Sınır (ns)"], ["tAA", "13.75 (max) [1]"], ["value_other_column"]),
+    (["Özellik", "Değer"], ["tAA max", "13.75 ns [1]"], ["value_other_column"]), (["Özellik", "Değer"], ["tAA (max)", "18 ns [1]"], []),
+    (["", "tAA", "tREFI"], ["Max", "18 ns", "7.8 us [1]"], []), (["", "tAA", "tREFI"], ["Max", "13.75 ns", "7.8 us [1]"], ["value_other_column"]),
+    (["", "tAA", "VDD"], ["Min / Max", "13.75 ns", "1.26 V [1]"], []),
+    (["Özellik", "Değer"], ["Maximum wait of the controller", "13.75 ns [1]"], [])])
+def test_more_shapes_of_a_row(head, cells, want):
+    assert codes(MORE, row(head, cells)) == want
+
+
+def test_a_source_that_says_max_in_the_name_of_a_row():
+    source = "| Item | Value | Unit |\n|---|---|---|\n| tAA (max) | 18 | ns |\n| Minimum pulse width | 5 | ns |"
+    assert codes(source, row(["Parametre", "Max (ns)"], ["tAA", "18 [1]"])) == []
+    assert codes(source, row(["Parametre", "Min (ns)"], ["tAA", "18 [1]"])) == ["value_other_column"]
