@@ -1,6 +1,22 @@
 
 ## STU Plus — Windows masaüstü uygulaması
 
+### 0.1.16 — çizgisiz tablolar, PowerPoint, Word metin kutuları
+- **Kaldırıldı:** 0.1.15'teki **Araçlar** bölümü (parametre arama, belge karşılaştırma, gereksinim listesi).
+- **Çizgisiz tablolar okunur:** değerler başlıklarıyla birlikte okunur ve atıfta kendi yerinde işaretlenir. Emin olunmayan tablo
+  metin olarak kalır, tahmin edilmez.
+- **Önemli düzeltme, yalnızca yatay çizgili tablolar:** satırları tek hücreye yığılıyordu ("295 15 1.06"); hangi değerin hangi
+  satıra ait olduğu kayboluyordu.
+- **PowerPoint dosyaları** (.pptx) kütüphaneye eklenebilir; cevap slayt numarasını gösterir.
+- **Word dosyalarında metin kutuları** okunur.
+- **Önemli düzeltme, dipnotlar:** Word'de 295 ve küçük yazılmış 1, "2951" olarak okunuyordu.
+- **Önemli düzeltme, atılan sayfalar:** noktalı satırları özel işaretlerle basılmış bir sayfa "okunamayan yazı" sanılıp tamamen
+  atılabiliyordu.
+- **Yapmanız gereken:** Admin › Ortak kütüphane › **Yeniden tara** (kişisel belgeler için **Yeniden indeksle**). Belgeler bir kez
+  yeniden okunur; model sunucularına yalnızca değişen parçalar gönderilir.
+- Doğrulanan: testler ve internette herkese açık gerçek belgeler (standart değil). Gerçek model sunucusu ve gerçek standartlarla
+  denenmedi.
+
 ### 0.1.15 — Araçlar: parametre arama, belge karşılaştırma, gereksinim listesi
 - **Araçlar** düğmesi (üstte): üç yeni sayfa. Model kullanılmaz, sonuç hemen gelir; satıra tıklayınca belgenin sayfası işaretli açılır.
   - **Parametre ara:** tRFC, VDD gibi bir değeri bütün belgelerde birden bulur.

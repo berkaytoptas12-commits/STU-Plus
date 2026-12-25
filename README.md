@@ -24,7 +24,7 @@ göstermez. Bu, hatasızlık garantisi değildir — denetimler yanlışların b
 ```mermaid
 flowchart TB
     subgraph Ingest["İndeksleme (bir kez, kütüphaneyi hazırlayan kişi)"]
-        A["PDF / DOCX / MD"] --> B["PyMuPDF: metin, yer imleri, cetvelli tablolar,<br/>her sayfanın kelime konumları (döndürme + CropBox ile)"]
+        A["PDF / DOCX / XLSX / PPTX / MD"] --> B["PyMuPDF: metin, yer imleri, cetvelli tablolar,<br/>her sayfanın kelime konumları (döndürme + CropBox ile)"]
         B --> C["Temizlik: üst/alt bilgi, sayfa no, içindekiler sayfaları"]
         C --> M["Meta veri: standart/sürüm varlığı (DDR5, PCIe 5.0 …), doküman serisi,<br/>sürüm, revizyon, tür (base / errata / ECN / guide), eski revizyon tespiti"]
         C --> V["Tablo sayfaları -> VLM (görüntü + metin katmanı)<br/>-> her değer HÜCRE düzeyinde metin katmanına bağlanır<br/>(satır etiketi + sütun başlığı + birim + koşul)"]
@@ -55,6 +55,7 @@ flowchart TB
 | Tablo hücresinin yanlış okunması (min/max yer değişimi, yanlış birim, yanlış satır) | VLM yalnızca yapı önerir. Her değer, PDF metin katmanında **parametre satırı ile sütun başlığının (ve çok seviyeli başlıkta grup başlığının) kesiştiği tek hücrede** bulunmalı; birim satırda/başlıkta yazmalı; koşullar (8 Gb, DDR4-3200 …) sayfada ve gerekiyorsa aynı satırda olmalı. Sayfada başka yerde geçen aynı sayı kabul edilmez; iki eşit aday varsa belirsizdir. Aynı koşulu taşıyan başka bir parametrenin değeri de kabul edilmez ("8 Gb" hem tRFC1 hem tRFC2 satırında yazar). Doğrulanamayan satır **cevapta kullanılmaz** (araçla da geri alınamaz). `max(10 ns, 4 tCK)` gibi ifadeler tek sayıya indirgenmez; bilinmeyen birimler ve "1,200" gibi belirsiz sayı biçimleri SI değerine çevrilmez. |
 | Tablonun biçimi (birleşik hücre, iki katlı başlık, yan sayfa) | Çizgili her PDF tablosunun **hangi hücresinin sayfada nerede durduğu** indekse yazılır; değer aranmaz, kendi hücresinden bilinir. Birkaç satıra yayılan ad (tRFC1 → 4 Gb / 8 Gb / 16 Gb) her satıra, iki katlı başlık tek ada ("DDR4-3200 / Min") yazılır; tablonun içine basılmış ad üst satıra alınır. Sonraki sayfada başlıksız süren tablo önceki sayfanın başlığını alır (başlık satırı sayfanın altında tek başına kalmışsa da): yalnızca tablo sayfanın sonunda bitip yenisinin başında sürüyorsa, sütunları aynıysa ve arada yeni bir tablo adı yoksa. Yan (`/Rotate`) sayfalarda tablo ile metin aynı yönde karşılaştırılır. Çizgisiz tablolarda ve eski indekslerde kelime konumlarıyla aranır. |
 | Değer doğru, parametre yanlış ("tRCD 350 ns", kaynakta tRFC) | Cevap bir değeri sembolüyle veriyorsa kaynağa bakılır: o değer kaynakta geçtiği her yerde başka bir parametreye aitse ifade durdurulur. Emin olunamayan yerde karar denetçinindir. |
+| Çizgisi olmayan ya da yalnızca üstünde altında çizgi olan tablo | Satır ve sütunlar kelimelerin sayfadaki yerinden çıkarılır; değer başlığıyla birlikte tablo olarak okunur ve kendi hücresinde işaretlenir. Yalnızca açık olan alınır: başlıksız sütun, birbirine giren sütunlar ya da iki yere ait olabilecek bir başlık varsa tablo kurulmaz, metin olduğu gibi kalır. Boş hücre üstteki satırdan doldurulmaz. |
 | Çizgisiz tabloda başka parametrenin değeri | Hücre sınırı çizilmemiş tablolarda değerin yanındaki ad okunur: değer başka bir parametrenin satırındaysa kabul edilmez, hangisine ait olduğu belli değilse "doğrulanmadı" kalır. |
 | Taranmış (resim) sayfa | Metin katmanı olmayan sayfalar program içindeki OCR ile okunur (bilgisayarın kendisinde, internet ve model gerekmez). Tablo çizgileri resimden bulunur, her hücre ayrı okunur. İçinde rakam olan her kelime iki kez daha, farklı büyüklükte okunur; okumalar tutmuyorsa değer yerine **[?]** yazılır, **tahmin edilmez** ve hiçbir ifadeyi doğrulayamaz. Ondalık noktası görülüp okunmayan sayı da böyledir. Eğik (5 dereceye kadar), yan yatmış ya da ters taranmış sayfa önce düzeltilir; işaret yine sayfanın göründüğü yere konur. Taranmış sayfaya dayanan cevapta bu ayrıca yazar. OCR yine de yanılabilir: değeri sayfadan kontrol edin. |
 | VLM birleştirmesinde veri kaybı | Birleştirme **tablo bazındadır**: yalnızca doğrulanmış ve içerik + konum + başlıkla güvenilir eşleşen PDF tablosu değiştirilir. Doğrulanmayan VLM tablosu hiçbir şeyin yerine geçmez; orijinal PDF metni kanıt olarak kalır, VLM sürümü yalnızca aramada kullanılır. Arama böyle bir tabloyu bulursa model sayfanın PDF metnini alır, eşleşmeyen VLM tablosu da yanına **atıf yapılamaz bir okuma yardımı** olarak eklenir (hangi değerin hangi satır/sütuna ait olduğunu görmek için). Doğrulama, denetçi ve kanıt konumu yalnızca PDF metnine bakar; yalnızca okuma yardımında geçen bir değer "doğrulanamadı" sayılır. Gösterilen rerank puanı da modele verilen metnin puanıdır. |
@@ -508,6 +509,11 @@ işlenmez (mevcut tablolar korunur), yeni/değişen belgelere ve yeniden indeksl
   ("Pinler!A4:E28"). Değerler Excel'in gösterdiği gibi alınır (yüzde, birimli sayı biçimi, tarih), birleşik hücre kapsadığı her
   satırda sayılır, hücre notları eklenir. Formül hesaplanmaz, Excel'in kaydettiği sonuç okunur. Gizli sayfa, satır ve sütunlar
   alınmaz; dosya başına en çok 20.000 satır. Eski `.xls` biçimi okunmaz.
+* **PowerPoint dosyaları** (`.pptx`, `.pptm`): her slayt bir sayfa, başlığı bir bölüm olur; tablolar tablo olarak, konuşmacı notları
+  "Speaker notes" diye okunur. Gizli slaytlar, grafikler ve çizimler alınmaz; kaç tane oldukları belgenin uyarılarında yazar. Eski
+  `.ppt` biçimi okunmaz.
+* **Word dosyaları** (`.docx`): metin kutuları bağlı oldukları paragrafın ardından okunur. Word ve PowerPoint'te küçük yazılmış dipnot
+  işareti değere karışmaz (295 ve küçük 1 → "295⁽¹⁾", 2951 değil).
 * Daha önce indekslenmiş belgeler bir sonraki **Yeniden tara**'da kısaca kontrol edilir (sayfalarında bunlardan biri var mı);
   yalnızca gerekenler yeniden işlenir.
 * Orijinal PDF'ler değiştirilmez: vurgular yalnızca arayüz katmanında çizilir, PDF'e annotation yazılmaz.
@@ -1055,7 +1061,7 @@ girerek açıyorsa model sunucuları için **"Sistem proxy ayarlarını kullan"*
   sıradaki kaynağı seçer; doğru bağlamda olup olmadığına denetçi karar verir.
 * Kaynağın kendi cümlesini modele sorma, sahte model sunucusuyla test edildi; gerçek modelin doğru cümleyi ne sıklıkta
   gösterdiği ölçülmedi. İşaretlenen cümlenin kaynakta aynen geçtiği kesindir, ifadeyi desteklediği modelin görüşüdür.
-* Word belgelerinde metin kutuları ve denklemler okunmaz (belgenin uyarılarında yazar); izlenen değişiklikler kabul edilmiş
+* Word ve PowerPoint belgelerinde denklemler okunmaz (belgenin uyarılarında yazar); izlenen değişiklikler kabul edilmiş
   hâliyle okunur (silinen metin alınmaz).
 * Üst/alt simge ayırt etme yazı boyutuna ve taban çizgisine dayanır; sentetik PDF'lerle test edildi. Dipnot işaretini
   normal boyutta basan veya alt simgeyi aynı boyutta kaydıran belgelerde ayırt edilemez. Taşan parametre adı en
@@ -1066,6 +1072,10 @@ girerek açıyorsa model sunucuları için **"Sistem proxy ayarlarını kullan"*
 * Okuma yardımı yalnızca aramanın bulduğu eşleşmeyen tablolar için eklenir; PDF metninde tablo değerleri birimden
   ayrı ve karışık sırada geliyorsa doğru değer bile "doğrulanamadı" olarak çıkarılabilir. Yeniden puanlama, bu
   durum olduğunda reranker'a bir istek daha gönderir.
+* Çizgisiz tablo okuma gerçek belgelerle ölçüldü (ICDAR 2013 tablo yarışmasının 67 belgesi; standart değil, rapor ve istatistik
+  belgeleri): okunan 41 tablodaki 5542 değerin hepsi doğru satır ve sütundaydı (56'sında yarışmanın cevap anahtarı bir sütun eksikti). Bu
+  türden 66 tablonun 25'i yeterince açık olmadığı için tablo olarak alınmadı, metin olarak kaldı. Standart biçiminde hazırlanmış, ayarlamada kullanılmayan 1200 yapay tablonun 1142'si okundu; 19.221 değerin
+  hepsi doğruydu. Taranmış sayfalarda çizgisiz tabloların çoğu okunamaz, metin olarak kalır. Gerçek JEDEC/MIL belgelerinde denenmedi.
 * Tasarım dilindeki bir soruyu standardın gereksinimine bağlamak modelin bilgisine ve muhakemesine dayanır;
   sahte model sunucusuyla mekanizma test edildi, gerçek modelin bu bağı ne sıklıkta kurduğu ölçülmedi. Denetçi,
   dayandığı gereksinim kaynakta açıkça yazmayan bir sonucu yine "desteklenmiyor" bulabilir (bu durumda gösterilmez).
@@ -1107,7 +1117,7 @@ techrag/
   query.py         planlayıcı;  domains.py  koleksiyon/standart varlıkları, TR->EN terimler
   clarify.py       netleştirici sorular (eksik koşul, yalnız indeksten seçenekler, bekleyen soruyla birleştirme)
   ingest/          loaders, pagekind (sayfanın yazısına güvenilir mi), ocr ve ocrpool (taranmış sayfalar, ayrı süreçlerde),
-                   excel, cleaning, structure, chunker, metadata (seri/sürüm/revizyon), vlm (hücre doğrulama),
+                   unruled (çizgisiz tablolar), excel, slides (PowerPoint), cleaning, structure, chunker, metadata (seri/sürüm/revizyon), vlm (hücre doğrulama),
                    sources (belge klasörü tarama, bucket'lar, değişiklik planı),
                    pipeline (artımlı senkronizasyon, tablo bazında birleştirme, eski indeks geçişi, yeniden deneme),
                    quality (kalite raporu kayıtları, gizli bilgi temizliği)

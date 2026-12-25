@@ -153,8 +153,8 @@ def _sections_from_headings(blocks: list[Block]) -> list[SectionedBlock]:
 
 def assign_sections(doc: LoadedDocument, blocks: list[Block]) -> list[SectionedBlock]:
     toc = doc.toc
-    if Path(doc.path).suffix.lower() in (".docx", ".xlsx", ".xlsm"):
-        return _sections_from_headings(blocks)  # their headings are marked: paragraph styles, names of sheets
+    if Path(doc.path).suffix.lower() in (".docx", ".xlsx", ".xlsm", ".pptx", ".pptm"):
+        return _sections_from_headings(blocks)  # their headings are marked: paragraph styles, names of sheets, titles of slides
     # A chapter-only outline on a long document is too coarse; numbered headings do better then.
     if len(toc) >= 3 and (max(t[0] for t in toc) >= 2 or len(toc) >= doc.n_pages / 10):
         return _sections_from_toc(blocks, toc)

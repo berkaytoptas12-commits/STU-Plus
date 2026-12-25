@@ -59,6 +59,26 @@ def _ocr(tmp: Path) -> str:
     return f"{len(words)} words in a helper process"
 
 
+def _slides(tmp: Path) -> str:
+    """The reader of presentations is in the package."""
+    import zipfile
+
+    from techrag.ingest.loaders import load_document
+
+    names = ('xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" '
+             'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"')
+    kind = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+    rel = '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="{}" Target="{}"/></Relationships>'
+    with zipfile.ZipFile(tmp / "s.pptx", "w") as z:
+        z.writestr("_rels/.rels", rel.format(f"{kind}/officeDocument", "ppt/presentation.xml"))
+        z.writestr("ppt/presentation.xml", f'<p:presentation {names}><p:sldIdLst><p:sldId id="256" r:id="rId1"/></p:sldIdLst></p:presentation>')
+        z.writestr("ppt/_rels/presentation.xml.rels", rel.format(f"{kind}/slide", "slides/slide1.xml"))
+        z.writestr("ppt/slides/slide1.xml", f"<p:sld {names}><p:cSld><p:spTree><p:sp><p:txBody><a:p><a:r><a:t>VDD is 1.1 V</a:t></a:r></a:p></p:txBody></p:sp>"
+                                            "</p:spTree></p:cSld></p:sld>")
+    assert [b.text for b in load_document(tmp / "s.pptx").blocks] == ["# Slide 1", "VDD is 1.1 V"]
+    return "read"
+
+
 def _excel(tmp: Path) -> str:
     """The reader of Excel workbooks is in the package."""
     import openpyxl
@@ -121,6 +141,7 @@ def run() -> dict:
             assert checks["eval_questions"] > 0, "the example question set is not bundled"
         checks["ocr"] = _ocr(Path(tmp))
         checks["excel"] = _excel(Path(tmp))
+        checks["slides"] = _slides(Path(tmp))
         from techrag import export
 
         turn = {"q": "DDR4 tRFC?", "final": {"answer": "tRFC **350 ns** [1].\n\n| a | b |\n|---|---|\n| 1 | ş |", "verification": {"status": "supported", "kept": 1},

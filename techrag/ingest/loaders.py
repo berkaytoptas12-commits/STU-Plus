@@ -9,10 +9,10 @@ from html.parser import HTMLParser
 from pathlib import Path
 from typing import Callable, Optional, Sequence
 
-from techrag.geometry import PageGeom, TableGrid, Word, row_key, superscript_lines
+from techrag.geometry import PageGeom, TableGrid, Word, raised_text, row_key, superscript_lines
 from techrag.ingest import unruled
 
-SUPPORTED_SUFFIXES = {".pdf", ".txt", ".md", ".markdown", ".html", ".htm", ".docx", ".xlsx", ".xlsm"}
+SUPPORTED_SUFFIXES = {".pdf", ".txt", ".md", ".markdown", ".html", ".htm", ".docx", ".xlsx", ".xlsm", ".pptx", ".pptm"}
 
 TABLE_KIND = "table"
 TEXT_KIND = "text"
@@ -89,6 +89,8 @@ def load_document(path: Path, extract_tables: bool = True, ocr: Optional[OcrOpti
         return load_docx(path)
     if suffix in (".xlsx", ".xlsm"):
         return load_excel(path)
+    if suffix in (".pptx", ".pptm"):
+        return load_slides(path)
     raise ValueError(f"Unsupported file type: {path}")
 
 
@@ -752,6 +754,34 @@ def _as_shown(body) -> None:
         parent.remove(el)
 
 
+def _word_text(para) -> str:
+    """A paragraph's text with its raised marks set apart."""
+    from docx.text.hyperlink import Hyperlink
+
+    runs = [r for x in para.iter_inner_content() for r in (x.runs if isinstance(x, Hyperlink) else [x])]
+    if not any(r.font.superscript for r in runs):
+        return para.text.strip()
+    out = ""
+    for k, r in enumerate(runs):
+        out += raised_text(out, r.text, runs[k + 1].text if k + 1 < len(runs) else "") if r.font.superscript else r.text
+    return out.strip()
+
+
+def _text_boxes(element) -> list:
+    """The text boxes that hang on a paragraph or a table, each once: Word writes a box twice, the second time for older versions
+    (mc:Fallback). A box within a box comes with the outer one."""
+    out = []
+    for box in element.iter(_W + "txbxContent"):
+        above = []
+        for a in box.iterancestors():
+            if a is element:
+                break
+            above.append(a.tag)
+        if _W + "txbxContent" not in above and not any(x.endswith("}Fallback") for x in above):
+            out.append(box)
+    return out
+
+
 def load_docx(path: Path) -> LoadedDocument:
     try:
         import docx  # python-docx
@@ -764,42 +794,39 @@ def load_docx(path: Path) -> LoadedDocument:
     toc: list[tuple[int, str, int]] = []
     warnings: list[str] = []
     _as_shown(d.element.body)
-    # Word writes a text box twice, the second time for older versions (mc:Fallback)
-    boxes = sum(1 for b in d.element.body.iter(_W + "txbxContent")
-                if not any(a.tag.endswith("}Fallback") for a in b.iterancestors()))
-    if boxes:
-        warnings.append(f"{boxes} text box(es) are not read; put their text into the document's body")
     equations = sum(1 for _ in d.element.body.iter("{http://schemas.openxmlformats.org/officeDocument/2006/math}oMath"))
     if equations:
         warnings.append(f"{equations} equation(s) are not read; the text around them is")
-    for child in d.element.body.iterchildren():
-        tag = child.tag.rsplit("}", 1)[-1]
-        if tag == "p":
-            para = Paragraph(child, d)
-            text = para.text.strip()
-            if not text:
+
+    def read(parent, in_box: bool) -> None:
+        for child in parent.iterchildren():
+            tag = child.tag.rsplit("}", 1)[-1]
+            if tag == "p":
+                para = Paragraph(child, d)
+                text = _word_text(para)
+                style = (para.style.name or "").lower() if para.style is not None else ""
+                m = re.match(r"heading\s*(\d)", style)
+                if text and not re.match(r"toc\s*\d|table of figures", style):         # (not Word's own table of contents)
+                    if m and not in_box:
+                        toc.append((int(m.group(1)), text, 1))
+                        # The style says it is a heading: mark it like Markdown, so sections are assigned from the real
+                        # headings and never from a body line that merely starts with a heading's words.
+                        text = "#" * max(1, min(int(m.group(1)), 6)) + " " + text
+                    blocks.append(Block(1, text))
+            elif tag == "tbl":
+                rows = [[_cell(" ".join(_word_text(p) for p in c.paragraphs)) for c in row.cells] for row in Table(child, d).rows]
+                rows = [r for r in rows if any(r)]
+                if len(rows) >= 2:
+                    width = max(len(r) for r in rows)
+                    rows = [r + [""] * (width - len(r)) for r in rows]
+                    blocks.append(Block(1, _markdown("", rows[0], rows[1:]), TABLE_KIND))
+                elif in_box and rows:
+                    blocks.append(Block(1, " ".join(x for x in rows[0] if x)))
+            else:
                 continue
-            style = (para.style.name or "").lower() if para.style is not None else ""
-            if re.match(r"toc\s*\d|table of figures", style):
-                continue        # Word's own table of contents
-            m = re.match(r"heading\s*(\d)", style)
-            if m:
-                toc.append((int(m.group(1)), text, 1))
-                # The style says it is a heading: mark it like Markdown, so sections are assigned from the real
-                # headings and never from a body line that merely starts with a heading's words.
-                text = "#" * max(1, min(int(m.group(1)), 6)) + " " + text
-            blocks.append(Block(1, text))
-        elif tag == "tbl":
-            rows = [[_cell(c.text) for c in row.cells] for row in Table(child, d).rows]
-            rows = [r for r in rows if any(r)]
-            if len(rows) >= 2:
-                width = max(len(r) for r in rows)
-                rows = [r + [""] * (width - len(r)) for r in rows]
-                md = "\n".join(
-                    ["| " + " | ".join(rows[0]) + " |", "|" + "---|" * width]
-                    + ["| " + " | ".join(r) + " |" for r in rows[1:]]
-                )
-                blocks.append(Block(1, md, TABLE_KIND))
+            for box in _text_boxes(child):          # after what it hangs on
+                read(box, True)
+    read(d.element.body, False)
     return LoadedDocument(path, title_from_path(path), blocks, 1, toc, warnings=warnings)
 
 
@@ -810,3 +837,12 @@ def load_excel(path: Path) -> LoadedDocument:
     blocks, outline, sheets, warnings = excel.read(path)
     return LoadedDocument(path, title_from_path(path), [Block(n, text, TABLE_KIND if kind == "table" else TEXT_KIND) for n, kind, text in blocks],
                           sheets, outline, warnings=warnings)
+
+
+def load_slides(path: Path) -> LoadedDocument:
+    """A presentation (techrag.ingest.slides): a slide is a page and a section."""
+    from techrag.ingest import slides
+
+    blocks, outline, n, warnings = slides.read(path)
+    return LoadedDocument(path, title_from_path(path), [Block(k, text, TABLE_KIND if kind == "table" else TEXT_KIND) for k, kind, text in blocks],
+                          n, outline, warnings=warnings)

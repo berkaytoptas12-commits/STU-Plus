@@ -122,6 +122,20 @@ _UNIT_BASE = re.compile(r"(?:[munpkMGTµ]?(?:m|s|Hz|V|A|W|F|H|Ω|ohm|g))")
 _NOT_MARKS = {"st", "nd", "rd", "th", "TM", "SM"}
 
 
+def raised_text(before: str, mark: str, after: str) -> str:
+    """A raised piece of text in a Word or PowerPoint file as it goes into the text: "295" with a small 1 is 295⁽1⁾, no 2951;
+    "10" with a small -12 is 10^-12. A raised character inside a word (I²C), an ordinal (1st) or a unit's exponent (mm²) stays."""
+    base = re.search(r"\S*$", before).group(0)
+    text = mark.strip()
+    if not base or not text or re.match(r"\w", after):
+        return mark
+    if _POWER.fullmatch(text) and base.endswith("10"):
+        return f"^{text}"
+    if text in _NOT_MARKS or _UNIT_BASE.fullmatch(base) and text in ("2", "3") or not _MARK_TEXT.fullmatch(text):
+        return mark
+    return f"⁽{text}⁾"
+
+
 def superscript_lines(page) -> list[SupLine]:
     """Lines of a PyMuPDF page with raised marks glued to the end of a word. A span is a mark when MuPDF flags it
     as superscript, or when it is clearly smaller and raised above the line's baseline. A small space the text

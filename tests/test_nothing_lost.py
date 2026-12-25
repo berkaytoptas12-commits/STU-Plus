@@ -68,7 +68,8 @@ def test_word_parts_that_are_not_read_are_reported(tmp_path):
                f'<w:p {W}><w:r><w:pict><v:shape xmlns:v="urn:schemas-microsoft-com:vml"><v:textbox><w:txbxContent>'
                f'<w:p>{run("Note in a box")}</w:p></w:txbxContent></v:textbox></v:shape></w:pict></w:r></w:p>')
     notes = " ".join(doc.warnings).lower()
-    assert "equation" in notes and "text box" in notes, doc.warnings
+    assert "equation" in notes and "text box" not in notes, doc.warnings
+    assert [b.text for b in doc.blocks][1:] == ["t =", "Note in a box"]
     assert word(tmp_path, f"<w:p {W}>{run('Plain text.')}</w:p>").warnings == []
 
 

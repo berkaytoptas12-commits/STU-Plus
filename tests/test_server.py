@@ -162,7 +162,7 @@ def test_document_folder_endpoints(client, tmp_path):
     root = tmp_path / "Teknik Belgeler"
     simple_pdf(root / "PCIe" / "Base.pdf", "PCI Express Base Specification 5.0", "LTSSM.")
     simple_pdf(root / "DDR" / "DDR5" / "Specification.pdf", "JEDEC DDR5 SDRAM", "tRFC is 295 ns.")
-    (root / "notes.pptx").write_bytes(b"x")
+    (root / "notes.vsdx").write_bytes(b"x")
     pv = client.post("/api/folders/preview", json={"path": str(root)}).json()
     assert pv["scan"]["documents"] == 2 and pv["scan"]["unsupported_count"] == 1 and not pv["known"]
     assert {b["name"] for b in pv["scan"]["buckets"]} == {"PCIe", "DDR"}

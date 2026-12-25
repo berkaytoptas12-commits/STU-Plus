@@ -43,7 +43,7 @@ def tree(tmp_path) -> Path:
                                                                encoding="utf-8")
     (root / "Genel Notlar.md").write_text("# Notlar\n\nBu klasör test belgelerini içerir.\n", encoding="utf-8")
     (root / "Boş Klasör").mkdir()
-    (root / "PCIe" / "tablo.pptx").write_bytes(b"PK\x03\x04 not a document")
+    (root / "PCIe" / "tablo.vsdx").write_bytes(b"PK\x03\x04 not a document")
     (root / "DDR" / "resim.png").write_bytes(b"\x89PNG")
     (root / "Ethernet" / "bozuk.pdf").write_bytes(b"%PDF-1.7 this is not really a pdf")
     return root
