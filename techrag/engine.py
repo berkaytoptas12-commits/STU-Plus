@@ -547,8 +547,9 @@ class RAGEngine:
     def _own_answer(self, question: str, history: Sequence[dict], domains: Optional[Sequence[str]], doc_ids: Optional[Sequence[int]],
                     buckets: Optional[Sequence[str]]) -> Optional[tuple[str, str]]:
         """(status, answer) to a message about the library itself or a greeting: no search, no model."""
-        docs = [d for d in self.store.documents() if (not domains or d.domain in domains)
-                and (not (doc_ids or buckets) or d.id in (doc_ids or ()) or d.bucket_id in (buckets or ()))]
+        def docs() -> list:
+            return [d for d in self.store.documents() if (not domains or d.domain in domains)
+                    and (not (doc_ids or buckets) or d.id in (doc_ids or ()) or d.bucket_id in (buckets or ()))]
         return smalltalk.reply(question, docs, question_language(question, history, self.planner.language), scoped=bool(domains or doc_ids or buckets))
 
     def ask_stream(self, question: str, history: Optional[Sequence[dict]] = None,
@@ -569,8 +570,8 @@ class RAGEngine:
         reply = clarify.merge_reply(question, clarification)
         if reply:
             question = reply.question
-        own = None if clarification else self._own_answer(question, history, domains, doc_ids, buckets)
-        if own:
+        own = None if reply else self._own_answer(question, history, domains, doc_ids, buckets)
+        if own and not (clarification and own[0] == smalltalk.GREETING):        # ("tamam" may be a reply to what was asked)
             yield self._final_short(own[1], own[0], {"total": round(time.time() - t0, 3)}, Scope())
             return
         yield {"type": "status", "stage": "planning"}

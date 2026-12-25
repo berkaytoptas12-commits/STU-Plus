@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 from collections import defaultdict
-from typing import Optional, Sequence
+from typing import Callable, Optional, Sequence
 
 from techrag.library import PERSONAL_BUCKET_PREFIX
 
@@ -64,8 +64,8 @@ def _about(d) -> set[str]:
     return {*words, *(p for w in words for p in re.split(r"[.\-]", w) if len(p) > 1)}
 
 
-def reply(message: str, docs: Sequence, lang: str, scoped: bool = False) -> Optional[tuple[str, str]]:
-    """(kind, answer), or None: the message is for the normal way. ``docs``: the documents in scope."""
+def reply(message: str, docs: Callable[[], Sequence], lang: str, scoped: bool = False) -> Optional[tuple[str, str]]:
+    """(kind, answer), or None: the message is for the normal way. ``docs()``: the documents in scope."""
     w = _TEXT.get(lang, _TEXT["en"])
     words = _words(message)
     flat = " ".join(words)
@@ -81,7 +81,7 @@ def reply(message: str, docs: Sequence, lang: str, scoped: bool = False) -> Opti
     if not asked or (have & {"belge", "document", "standart", "standard"} and re.search(r"\b(?:bu|this|that|the) (?:belge|document|standart|standard)\b", flat)):
         return None
     rest = [x for x in words if x not in _MANY | _ONE | _ASK | _THERE | _FILL]
-    chosen = [d for d in docs if all(x in _about(d) for x in rest)]
+    chosen = [d for d in docs() if all(x in _about(d) for x in rest)]
     if rest and not chosen:
         return None                 # "which documents define tRFC?"
     return LIBRARY, _listing(chosen, " ".join(x for x in re.findall(r"[^\s,?!]+", message) if set(_words(x)) & set(rest)), w, scoped)

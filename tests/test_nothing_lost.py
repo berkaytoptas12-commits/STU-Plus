@@ -217,3 +217,11 @@ def test_a_temperature_ends_a_sentence(text, n):
     from techrag.verify import split_sentences
 
     assert len(split_sentences(text)) == n
+
+
+def test_a_footer_in_words_that_differs_by_its_page_number_is_dropped():
+    from techrag.ingest.cleaning import remove_headers_footers
+    from techrag.ingest.loaders import Block
+
+    blocks = [Block(n, "\n".join([*(f"Text {n}{i} of the page." for i in range(9)), f"This copy is licensed. Page {n}"])) for n in range(1, 9)]
+    assert "licensed" not in " ".join(b.text for b in remove_headers_footers(blocks, 8))

@@ -24,8 +24,8 @@ from techrag.verify import _heading_unit, _qualifier, split_sentences
 
 MUST, NEVER, SHOULD = "must", "never", "should"
 _NEVER = re.compile(r"\b(?:shall|must|may|can)\s*not\b|\b(?:is|are)\s+(?:not\s+(?:permitted|allowed)|prohibited|forbidden)\b|"
-                    r"\w+(?:mamalı|memeli)(?:d[ıi]r)?\b|\byasak(?:tır)?\b", re.I)
-_MUST = re.compile(r"\bshall\b|\bmust\b|\b(?:is|are)\s+(?:required|mandatory)\b|\w+(?:malı|meli)(?:d[ıi]r)?\b|\bzorunlu(?:dur)?\b|"
+                    r"\b\w{2,}(?:mamalı|memeli)(?:d[ıi]r)?\b|\byasak(?:tır)?\b", re.I)
+_MUST = re.compile(r"\bshall\b|\bmust\b|\b(?:is|are)\s+(?:required|mandatory)\b|\b(?!temeli|ameli|emeli)\w{2,}(?:malı|meli)(?:d[ıi]r)?\b|\bzorunlu(?:dur)?\b|"
                    r"\bgerek(?:ir|mektedir|lidir)\b", re.I)
 _SHOULD = re.compile(r"\bshould\b|\b(?:is|are)\s+recommended\b|\bönerilir\b|\btavsiye\s+edilir\b", re.I)
 # Sentences about the words themselves: 'The word "shall" indicates a mandatory requirement.'
@@ -37,6 +37,8 @@ _LABEL_HEAD = re.compile(r"\b(?:param\w*|symbol|sembol|name|ad[ıi]?|description
                          r"speed|hız|grade|bin|mode|mod|organi[sz]ation|temperature|sıcaklık|notes?|not|no|#|unit\w*|birim\w*|group|grup|type|tür|"
                          r"characteristic\w*|test|command|komut|state|durum)\b", re.I)
 _VALUE_HEAD = re.compile(r"\b(?:min\w*|max\w*|maks\w*|typ\w*|tipik|nom\w*|value|değer\w*|limit\w*|rating)\b", re.I)
+_TABLE_NO = re.compile(r"^\s*(?:table|tablo)\s+[A-Z]?[\d.\-–]+[a-z]?\b|\(?\bcont(?:inued|['’.]d?)?\)?|\bdevam[ıi]?\b", re.I)
+_ASIDE_HEAD = re.compile(r"\b(?:units?|birim\w*|notes?|not)\b", re.I)
 _SYMBOL_CELL = re.compile(r"(?:t[A-Z]\w*|[VIRCZTf][A-Z][\w()]*|[A-Z]{2,8}\d*)(?:_\w+)*(?:\([^)]*\))?")
 
 
@@ -192,13 +194,14 @@ def value_columns(r: Row) -> list[int]:
     named = [i for i, h in enumerate(r.header) if _VALUE_HEAD.search(h) and i < len(r.cells)]
     if named:
         return named
-    return [i for i, h in enumerate(r.header) if 0 < i < len(r.cells) and not _LABEL_HEAD.search(h)]
+    rest = [i for i in range(1, min(len(r.header), len(r.cells))) if not _ASIDE_HEAD.search(r.header[i])]
+    return [i for i in rest if not _LABEL_HEAD.search(r.header[i])] or rest      # ("Pin | Signal": the signal is what the pin has)
 
 
 def _labels(r: Row) -> list[str]:
     values = set(value_columns(r))
     return [c for i, c in enumerate(r.cells) if i not in values and c and not re.fullmatch(r"[-–—]+", c)
-            and not (i < len(r.header) and re.search(r"\b(?:units?|birim\w*|notes?|not)\b", r.header[i], re.I))]
+            and not (i < len(r.header) and _ASIDE_HEAD.search(r.header[i]))]
 
 
 def lookup(store, query: str, doc_ids: Optional[Sequence[int]] = None, limit: int = 200, english: Sequence[str] = ()) -> dict:
@@ -223,11 +226,10 @@ def _find(store, words: list[list[str]], doc_ids: Optional[Sequence[int]], limit
     for r in rows(found):
         cells = [_plain(c) for c in r.cells]
         around = "".join(cells) + _plain(r.caption + " ".join(r.header))
-        names = [_plain(x) for x in _labels(r)] + [_plain(h) for h in r.header]
-        if not has(around) or not any(w in n for n in names for w in want[0]):
+        named = [any(w in c for w in want[0]) for c in cells]
+        if not has(around) or not (any(named) or any(w in _plain(h) for h in r.header for w in want[0])):
             continue
-        values = value_columns(r)
-        if not any(re.search(r"\d", r.cells[i]) for i in values):
+        if not any(re.search(r"\d", c) for c, n in zip(r.cells, named) if not n):       # it says nothing about it
             continue
         rank = 0 if any(w in cells for w in want[0]) else 1 if any(c.startswith(w) for c in cells for w in want[0]) else 2
         table.append((rank, r))
@@ -268,6 +270,8 @@ def _name(r: Row) -> tuple[str, str, str]:
     """(shown, compared, compared by symbol) name of a row. The last one is the symbol with the conditions: the words of a name
     change between revisions more often than its symbol."""
     labels = _labels(r)
+    if labels and not any(re.search(r"[^\W\d_]{2}", x) for x in labels):         # "14": of which table? A pin, a bit, a step
+        labels.insert(0, _TABLE_NO.sub("", r.caption).strip(" -–—:.") or paragraph(r.section)[1])
     symbol = next((x for x in labels if _symbol(x)), "")
     short = [x for x in labels if x == symbol or re.search(r"\d", x) and len(x) < 40] if symbol else []
     return " · ".join(labels), "\x1f".join(_plain(x) for x in labels), "\x1f".join(_plain(x) for x in short)

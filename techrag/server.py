@@ -1139,6 +1139,11 @@ def create_app(cfg: Config, engine: Optional[RAGEngine] = None, warmup: bool = T
     def tool_lookup(q: str, doc: list[int] = Query(default=[])):
         from techrag import facts
 
+        docs = eng().store.documents()
+        if doc or any(d.missing for d in docs):         # a document whose file is gone gives no answers, here neither
+            doc = [d.id for d in docs if not d.missing and (not doc or d.id in doc)]
+            if not doc:
+                return {"rows": [], "sentences": [], "more": False}
         return facts.lookup(eng().store, q[:120], doc or None, english=eng().domains.expand_terms(q[:120]))
 
     @app.get("/api/tools/requirements/{doc_id}", dependencies=guard)

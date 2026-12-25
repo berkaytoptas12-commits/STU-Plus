@@ -50,7 +50,7 @@ def _table_text(line: str) -> bool:
 
 
 # "Interface 22 shall provide:" as the last line of a page is a statement, whatever other pages end with.
-_DEMANDS = re.compile(r"\b(?:shall|must|should|may|is|are)\b", re.I)
+_DEMANDS = re.compile(r"\b(?:shall|must|should)\b", re.I)
 
 
 def _has_value(line: str) -> bool:

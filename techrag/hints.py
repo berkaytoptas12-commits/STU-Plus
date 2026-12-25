@@ -25,7 +25,7 @@ _LIMITS = [
     ("typ", re.compile(r"\b(?:typ(?:ical(?:ly)?)?|nom(?:inal)?|tipik)\b", re.I))]
 _NEGATED = re.compile(r"\b(?:not|never|cannot|prohibited|forbidden|neither|nor)\b|n['’]t\b|\bno\s+(?!\d)|\b(?:değil\w*|yasak\w*|hiçbir|yok(?:tur)?)\b|"
                       r"\b\w{2,}(?:maz|mez|mamalı|memeli|mıyor|miyor|muyor|müyor|mamıştır|memiştir)(?:lar|ler)?(?:d[ıiuü]r)?\b", re.I)
-_BOUND = re.compile(r"\b(?:shall|must|mandatory|required)\b|\bzorunlu\w*|\bşart(?:tır)?\b|\w+(?:malı|meli)(?:d[ıi]r)?(?:lar|ler)?\b|\bgerek(?:ir|lidir|mektedir)\b", re.I)
+_BOUND = re.compile(r"\b(?:shall|must|mandatory|required)\b|\bzorunlu\w*|\bşart(?:tır)?\b|\b(?!temeli|ameli|emeli)\w{2,}(?:malı|meli)(?:d[ıi]r)?(?:lar|ler)?\b|\bgerek(?:ir|lidir|mektedir)\b", re.I)
 _FREE = re.compile(r"\b(?:should|recommended|optional(?:ly)?|may)\b|\bönerilir\b|\btavsiye\b|\bisteğe bağlı\b|\bopsiyonel\w*|\w+(?:abilir|ebilir)(?:ler)?\b", re.I)
 _EXCEPT = re.compile(r"\b(?:except|unless|only (?:if|when|for|in)|provided that|other than|with the exception)\b[^.;]*", re.I)
 _SAYS_EXCEPT = re.compile(r"\b(?:except|unless|only|provided|other than|if|when|hariç|dışında|yalnızca|yalnız|sadece|ancak|koşul\w*|durum\w*|takdirde|sürece|ise|iken|\w+(?:sa|se|ken))\b", re.I)

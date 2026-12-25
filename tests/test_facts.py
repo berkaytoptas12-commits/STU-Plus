@@ -24,7 +24,7 @@ def chunk(text, kind="text", page=1, last=None, section="4 Requirements > 4.2 Ti
 @pytest.mark.parametrize("text,kind", [
     ("The terminal shall respond within 12.0 us.", "must"), ("The bus must not be driven during reset.", "never"), ("Operation above 125 C is not permitted.", "never"),
     ("A pull-up resistor should be used.", "should"), ("Shielding is required.", "must"), ("Denetleyici 12 us içinde yanıt vermelidir.", "must"),
-    ("Hat sürülmemelidir.", "never"), ("Ekranlı kablo önerilir.", "should"),
+    ("Bu maddenin temeli ölçümdür.", ""), ("Hat sürülmemelidir.", "never"), ("Ekranlı kablo önerilir.", "should"),
     ("The terminal may respond earlier.", ""), ("The bus has two conductors.", ""), ('The word "shall" indicates a mandatory requirement.', ""),
     ("The term shall is used for requirements.", "")])
 def test_what_a_sentence_demands(text, kind):
@@ -242,3 +242,29 @@ def test_a_turkish_name_is_searched_by_its_english_terms(client):
     assert "refresh" in r["asked"] and [s["text"][:31] for s in r["sentences"]] == ["The refresh cycle time tRFC for"] * 2
     assert "asked" not in client.get("/api/tools/lookup", params={"q": "tRFC"}).json()
     assert client.get("/api/tools/lookup", params={"q": "tazeleme gerilimi"}).json()["rows"] == []
+
+
+def test_a_document_whose_file_is_gone_is_not_searched(client, engine):
+    old = next(d for d in engine.store.documents() if "79-4" in d.path)
+    with engine.shared.connect() as con:
+        con.execute("UPDATE documents SET missing=1 WHERE id=?", (old.id,))
+    engine.catalog.invalidate() if hasattr(engine.catalog, "invalidate") else None
+    assert [r["cells"][1] for r in client.get("/api/tools/lookup", params={"q": "tRFC"}).json()["rows"]] == ["295"]
+    assert client.get("/api/tools/lookup", params={"q": "tRFC", "doc": [old.id]}).json()["rows"] == []
+
+
+def test_rows_named_by_a_number_belong_to_their_table():
+    """Pin 14 and bit 14 are not one thing; the number of a table changes between revisions, its title rarely."""
+    def table(caption, head, *rows_):
+        return chunk("\n".join([caption, f"| {head} |", "|---|---|", *(f"| {a} | {b} |" for a, b in rows_)]), "table")
+    a = [table("Table 3 Connector pins", "Pin | Signal", (14, "RESET_n"), (15, "CK_t")), table("Table 4 Mode register 1", "Bit | Signal", (14, "RFU"), (15, "ODT"))]
+    b = [table("Table 5 Connector pins (cont'd)", "Pin | Signal", (14, "ALERT_n"), (15, "CK_t")), table("Table 6 Mode register 1", "Bit | Signal", (14, "RFU"), (15, "ODT"))]
+    d = facts.compare(a, b)["values"]
+    assert [(x["new"]["label"], x["old"]["value"], x["new"]["value"]) for x in d["changed"]] == [("Connector pins · 14", "RESET_n", "ALERT_n")]
+    assert d["same"] == 3 and not d["added"] and not d["removed"]
+
+
+def test_a_signal_is_found_by_its_pin():
+    text = "Table 3 Connector pins\n| Pin | Signal | Note |\n|---|---|---|\n| 14 | RESET_n | 1 |\n| 15 | CK_t | - |\n| - | RESET_n | - |"
+    store = SimpleNamespace(chunks_with_words=lambda *a: [chunk(text, "table")], page_geom=lambda *a: None)
+    assert [r["cells"][0] for r in facts.lookup(store, "RESET_n")["rows"]] == ["14"]
